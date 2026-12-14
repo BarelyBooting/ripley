@@ -63,7 +63,7 @@ The device tests run their own SSH server inside the test process, on the device
 
 A green CI run is not a full test pass. The `ci.yml` workflow runs the JVM unit tests, lint, the build and the host native tests. It cannot run everything:
 
-- Two unit tests skip on GitHub because they need files that are not public. `RipMuxSplitTest#corpusStreamsInvariantUnderSplits` needs a private collection of historical RIP files, and `RipTextWindowTest#productionCaptureMainMenuShowsNoStaleText` needs a private capture of a live board. A synthetic fixture covers the same rule as the second one. A skipped test did not pass; it did not run. Issue #20 tracks making these skips visible in the CI summary.
+- Two unit tests skip on GitHub because they need files that are not public. `RipMuxSplitTest#corpusStreamsInvariantUnderSplits` needs a private collection of historical RIP files, and `RipTextWindowTest#productionCaptureMainMenuShowsNoStaleText` needs a private capture of a live board. A synthetic fixture covers the same rule as the second one. A skipped test did not pass; it did not run. Issue #17 tracks making these skips visible in the CI summary.
 - CI runs no device tests. The device suite (`connectedDebugAndroidTest`) and the local lab tests run on the maintainer's machine against emulators. The manual `extended.yml` workflow runs part of the device suite, without the lab and persistence tests, and lists those as not run.
 
 The per-release counts for the device suites are in [COMPATIBILITY.md](../COMPATIBILITY.md) and the release notes. The full qualification record is kept privately with the release.
