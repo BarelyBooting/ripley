@@ -44,4 +44,15 @@ class AboutTextTest {
         assertEquals(listOf(AboutText.NO_OWNERSHIP), AboutText.missingStatements(withoutOwnership))
         assertEquals(3, AboutText.missingStatements("").size)
     }
+
+    /** #21: the published policy address, exactly, over HTTPS. */
+    @Test
+    fun privacyPolicyLinkPointsAtThePublishedPolicy() {
+        assertEquals("https://barelybooting.com/ripley/privacy/", AboutText.PRIVACY_POLICY_URL)
+        assertEquals("Privacy policy", AboutText.PRIVACY_POLICY_LABEL)
+        assertTrue(AboutText.PRIVACY_POLICY_NO_BROWSER.endsWith(AboutText.PRIVACY_POLICY_URL))
+        listOf(AboutText.PRIVACY_POLICY_LABEL, AboutText.PRIVACY_POLICY_NOTE, AboutText.PRIVACY_POLICY_NO_BROWSER).forEach {
+            assertFalse(it.contains('\u2014'), "em dash in: $it")
+        }
+    }
 }
