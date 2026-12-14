@@ -61,7 +61,11 @@ jobs:
         run: |
           set -euo pipefail
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKM" --licenses > /dev/null
+          # The answers come from a file, not from `yes`: the runner ignores SIGPIPE, so `yes` gets EPIPE and
+          # exits 1 when sdkmanager stops reading, which fails the step under pipefail. With no pipe, the
+          # step fails only when sdkmanager itself fails (including running out of answers).
+          for _ in $(seq 64); do echo y; done > "$RUNNER_TEMP/sdk-license-answers"
+          "$SDKM" --licenses < "$RUNNER_TEMP/sdk-license-answers" > /dev/null
           "$SDKM" --install "$ANDROID_PLATFORM" "$ANDROID_BUILD_TOOLS" "$ANDROID_NDK" "$ANDROID_CMAKE"
 
       - name: Enable KVM

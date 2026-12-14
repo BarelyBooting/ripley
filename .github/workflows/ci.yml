@@ -69,7 +69,11 @@ jobs:
           set -euo pipefail
           SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           test -x "$SDKM" || { echo "sdkmanager not found at $SDKM"; exit 1; }
-          yes | "$SDKM" --licenses > /dev/null
+          # The answers come from a file, not from `yes`: the runner ignores SIGPIPE, so `yes` gets EPIPE and
+          # exits 1 when sdkmanager stops reading, which fails the step under pipefail. With no pipe, the
+          # step fails only when sdkmanager itself fails (including running out of answers).
+          for _ in $(seq 64); do echo y; done > "$RUNNER_TEMP/sdk-license-answers"
+          "$SDKM" --licenses < "$RUNNER_TEMP/sdk-license-answers" > /dev/null
           "$SDKM" --install "$ANDROID_PLATFORM" "$ANDROID_BUILD_TOOLS" "$ANDROID_NDK" "$ANDROID_CMAKE"
 
       # Builds clone RIPlib from GitHub at configure time (app/src/main/cpp/CMakeLists.txt), pinned by
@@ -153,9 +157,14 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/bin"
-          for t in mem_bound_test work_bound_test clip_line_test; do
+          for t in mem_bound_test work_bound_test; do
             bash tests/sec/build_sec.sh "tests/sec/$t.c" "$RUNNER_TEMP/bin/$t" fast
           done
+          # clip_line_test links drawing.c alone (the recipe in its header). build_sec.sh links all of RIPlib,
+          # which needs the host stubs (palette_*_rgb565, riplib_host_tx) that only the bounds tests define.
+          gcc -O2 -g -Wall -Wextra -std=c11 -I "$RIPLIB_DIR/include" -I "$RIPLIB_DIR/src" \
+            -I app/src/main/cpp -I app/src/main/cpp/standin \
+            tests/sec/clip_line_test.c "$RIPLIB_DIR/src/drawing.c" -lm -o "$RUNNER_TEMP/bin/clip_line_test"
 
       - name: Memory bound
         run: timeout 600 "$RUNNER_TEMP/bin/mem_bound_test"
