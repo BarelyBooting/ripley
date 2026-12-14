@@ -1,6 +1,6 @@
 # RIPley user guide
 
-This guide covers RIPley 0.9.0. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
+This guide covers RIPley 0.9.1. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
 
 ## The home screen
 
@@ -11,9 +11,17 @@ From the home screen you can also:
 - tap **Add BBS** to create a new entry;
 - open a board's menu (⋮) to edit or delete it, and tap the star to pin or unpin it;
 - open the **Offline graphics demo**, which draws a built-in RIP picture with no network use;
-- open **About and licenses**, which shows the RIPscrip attribution and every bundled license text.
+- open **About and licenses**, which shows the RIPscrip attribution, a **Privacy policy** link, **Clear connection data** and every bundled license text.
 
-Deleting a saved board does not delete its trusted SSH host key. If you add the same board again later, RIPley still checks that it presents the same key.
+Deleting a saved board also deletes RIPley's record of your most recent connection if it was to that board. It does not delete the board's trusted SSH host key. If you add the same board again later, RIPley still checks that it presents the same key.
+
+## Clearing connection data
+
+**Clear connection data** under About removes the record of your most recent connection (host, port, protocol, graphics setting and SSH username). Your saved BBS list stays as it is.
+
+In the confirmation dialog you can also tick **Also remove all trusted SSH host keys**. Then every SSH board shows its key fingerprint again the next time you connect, and you need to verify it before you log in. Leave the box unticked to keep your trusted keys.
+
+The **Privacy policy** link opens <https://barelybooting.com/ripley/privacy/> in your browser. RIPley does not load it until you tap the link.
 
 ## Adding or editing a BBS
 
