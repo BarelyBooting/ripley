@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MIT
+# Unsigned release build for comparison with a local build. Started by hand. It has no secrets, does not
+# sign anything and does not create a GitHub Release: release signing stays on the maintainer's machine
+# (docs/BUILD.md). The output is a workflow artifact holding the unsigned APK and AAB with SHA256SUMS.
+name: Unsigned release build (manual)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-build-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  JAVA_VERSION: "25"
+  ANDROID_PLATFORM: "platforms;android-37.1"
+  ANDROID_BUILD_TOOLS: "build-tools;37.0.0"
+  ANDROID_NDK: "ndk;30.0.16248370"
+  ANDROID_CMAKE: "cmake;4.1.2"
+
+jobs:
+  unsigned:
+    name: Unsigned APK and AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      # No Gradle cache at all here, so the build starts from a clean dependency download.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-disabled: true
+
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null
+          "$SDKM" --install "$ANDROID_PLATFORM" "$ANDROID_BUILD_TOOLS" "$ANDROID_NDK" "$ANDROID_CMAKE"
+
+      - name: Build
+        run: ./gradlew --no-daemon --console=plain :app:assembleRelease :app:bundleRelease
+
+      - name: Collect outputs and checksums
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          cp app/build/outputs/apk/release/*.apk app/build/outputs/bundle/release/*.aab out/
+          git rev-parse HEAD > out/SOURCE-COMMIT
+          ( cd out && sha256sum ./*.apk ./*.aab SOURCE-COMMIT > SHA256SUMS )
+          cat out/SHA256SUMS | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-release-${{ github.sha }}
+          path: out/
+          retention-days: 30
+          if-no-files-found: error

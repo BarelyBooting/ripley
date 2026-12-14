@@ -1,0 +1,92 @@
+name: Bug report
+description: Something in RIPley does not work as it should.
+labels: ["bug", "needs-reproduction"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. Issues are public, so please leave out passwords, private hostnames or IP addresses, session logs with personal details, and anything else you would not post on a public board. If you think you have found a security problem, do not open an issue. Report it privately from the repository's Security tab instead (see SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: RIPley version
+      description: Shown on the About screen, for example 0.9.0.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Android device and version
+      description: For example "Pixel 8, Android 16". Say if this happened on an emulator.
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Connection protocol
+      options:
+        - SSH
+        - Telnet
+        - Offline graphics demo (no connection)
+        - Not connection related
+    validations:
+      required: true
+  - type: dropdown
+    id: graphics
+    attributes:
+      label: Graphics mode
+      options:
+        - RIP 1.54
+        - RIP 2.0 (experimental)
+        - ANSI only
+        - Not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: input
+    attributes:
+      label: Input
+      description: How you were typing when the problem happened.
+      multiple: true
+      options:
+        - Instant mode
+        - Compose mode
+        - On-screen keyboard
+        - Bluetooth or USB keyboard
+        - Shortcut bar
+        - Not input related
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What did you do, in order? If it only happens on one BBS, say what kind of screen or door you were on, without naming a private system.
+      placeholder: |
+        1. Connect to a BBS over SSH
+        2. Open the main menu
+        3. Tap ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Screenshots or other evidence (optional)
+      description: Crop or blur handles, host key fingerprints of private systems, addresses and anything personal before you attach it.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before you submit
+      options:
+        - label: This report contains no passwords, private host details or personal information.
+          required: true

@@ -1,0 +1,215 @@
+package com.barelybooting.rip.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.barelybooting.rip.data.SavedBbs
+import com.barelybooting.rip.data.SavedBbsList
+import com.barelybooting.rip.session.GraphicsMode
+
+const val HOME_TAG = "home-screen"
+const val BBS_CARD_TAG = "bbs-card"
+const val ADD_BBS_TEXT = "Add BBS"
+
+private fun GraphicsMode.short() = when (this) {
+    GraphicsMode.RIP_154 -> "RIP 1.54"
+    GraphicsMode.RIP_20 -> "RIP 2.0 (experimental)"
+    GraphicsMode.ANSI_ONLY -> "ANSI only"
+}
+
+/**
+ * Home: the saved BBS list. One tap connects (SSH asks for the password in a masked, secure dialog; Telnet shows
+ * the cleartext warning every time, as rc3 did). Favorites are pinned on top, then recent, then the rest.
+ */
+@Composable
+fun HomeScreen(
+    profiles: List<SavedBbs>?,
+    onConnect: (SavedBbs, password: String) -> Unit,
+    onAdd: () -> Unit,
+    onEdit: (SavedBbs) -> Unit,
+    onDelete: (SavedBbs) -> Unit,
+    onToggleFavourite: (SavedBbs) -> Unit,
+    onDemo: () -> Unit,
+    onAbout: () -> Unit,
+) {
+    var askPassword by remember { mutableStateOf<SavedBbs?>(null) }
+    var askTelnet by remember { mutableStateOf<SavedBbs?>(null) }
+    var askDelete by remember { mutableStateOf<SavedBbs?>(null) }
+
+    fun tap(b: SavedBbs) {
+        if (b.ssh) askPassword = b else askTelnet = b
+    }
+
+    Box(Modifier.fillMaxSize().safeDrawingPadding().testTag(HOME_TAG), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 640.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("RIPley", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+            Text(
+                "A modern Android terminal for classic bulletin board systems.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(ADD_BBS_TEXT) }
+
+            when {
+                profiles == null -> Text("Loading saved BBSes…", style = MaterialTheme.typography.bodyMedium)
+                profiles.isEmpty() -> Text(
+                    "No saved BBSes yet. Tap Add BBS and enter its host and port. It stays here for one-tap " +
+                        "connects. Passwords are never saved.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                else -> SavedBbsList.sections(profiles).forEach { (section, items) ->
+                    Text(
+                        section.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(top = 8.dp).semantics { heading() },
+                    )
+                    items.forEach { b ->
+                        BbsCard(b, onTap = { tap(b) }, onEdit = { onEdit(b) }, onDelete = { askDelete = b },
+                            onToggleFavourite = { onToggleFavourite(b) })
+                    }
+                }
+            }
+
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Kept low-key (0.9.0): text buttons, so Add BBS and the saved list stay the main things on screen.
+                TextButton(onClick = onDemo, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    Text("Offline graphics demo")
+                }
+                TextButton(onClick = onAbout, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    Text("About and licenses")
+                }
+            }
+        }
+    }
+
+    askPassword?.let { b ->
+        MaskedEntryDialog(
+            title = "Connect to ${b.displayName}",
+            label = "SSH password (not saved)",
+            explanation = "Step 1 of 2, SSH: signs in to the server as ${b.sshUser}. Used for this connection only, " +
+                "never stored. Step 2 is the BBS's own login, which it asks for in the terminal.",
+            sendLabel = "Connect",
+            allowNoEnter = false,
+            onSend = { pw, _ -> askPassword = null; onConnect(b, pw) },
+            onCancel = { askPassword = null },
+        )
+    }
+    askTelnet?.let { b ->
+        TelnetWarningDialog(onConnect = { askTelnet = null; onConnect(b, "") }, onCancel = { askTelnet = null })
+    }
+    askDelete?.let { b ->
+        AlertDialog(
+            onDismissRequest = { askDelete = null },
+            title = { Text("Delete ${b.displayName}?") },
+            text = {
+                Text(
+                    "The saved entry is removed from this phone. A trusted SSH host key for ${b.host}:${b.port} is " +
+                        "kept, so reconnecting later still checks the same identity.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { askDelete = null; onDelete(b) },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { askDelete = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun BbsCard(
+    b: SavedBbs,
+    onTap: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onToggleFavourite: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    ElevatedCard(Modifier.fillMaxWidth().testTag(BBS_CARD_TAG)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clickable(role = Role.Button, onClickLabel = "Connect", onClick = onTap)
+                    .semantics { contentDescription = "Connect to ${b.displayName}" }
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(b.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${b.host}:${b.port}", style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val proto = if (b.ssh) "SSH" else "Telnet (unencrypted)"
+                val who = buildList {
+                    if (b.ssh && b.sshUser.isNotEmpty()) add("user ${b.sshUser}")
+                    if (b.bbsHandle.isNotEmpty()) add("handle ${b.bbsHandle}")
+                }.joinToString(" · ")
+                Text(
+                    listOf(proto, b.graphics.short(), who).filter { it.isNotEmpty() }.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (b.ssh) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                )
+            }
+            TextButton(
+                onClick = onToggleFavourite,
+                modifier = Modifier.heightIn(min = 48.dp).semantics {
+                    contentDescription = if (b.favourite) "Unpin ${b.displayName}" else "Pin ${b.displayName} to Favorites"
+                    stateDescription = if (b.favourite) "Pinned" else "Not pinned"
+                },
+            ) { Text(if (b.favourite) "★" else "☆", style = MaterialTheme.typography.titleLarge) }
+            Box {
+                TextButton(
+                    onClick = { menu = true },
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "More for ${b.displayName}" },
+                ) { Text("⋮", style = MaterialTheme.typography.titleLarge) }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
+                    DropdownMenuItem(text = { Text("Delete…") }, onClick = { menu = false; onDelete() })
+                }
+            }
+        }
+    }
+}

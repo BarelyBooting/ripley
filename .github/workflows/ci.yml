@@ -1,0 +1,167 @@
+# SPDX-License-Identifier: MIT
+# Checks on every pull request and on pushes to main. No secrets and no signing: this workflow only
+# reads the repository, builds unsigned artifacts and uploads logs when a step fails.
+#
+# Every step is judged by its exit code. A step that cannot run (a missing tool, a failed download)
+# fails the job; nothing here turns "could not run" into a pass.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Toolchain, matching app/build.gradle.kts and gradle/libs.versions.toml. Change these together.
+  JAVA_VERSION: "25"
+  ANDROID_PLATFORM: "platforms;android-37.1"
+  ANDROID_BUILD_TOOLS: "build-tools;37.0.0"
+  ANDROID_NDK: "ndk;30.0.16248370"
+  ANDROID_CMAKE: "cmake;4.1.2"
+  RIPLIB_URL: https://github.com/BradHawthorne/riplib.git
+
+jobs:
+  wrapper:
+    name: Gradle wrapper validation
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+  android:
+    name: Build, unit tests, lint
+    needs: wrapper
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      # The Gradle cache is written only by pushes to main. Pull requests, including ones from forks,
+      # read it but never write it, so a pull request cannot plant content in a later main build.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.event_name != 'push' || github.ref != 'refs/heads/main' }}
+          add-job-summary: on-failure
+
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$SDKM" || { echo "sdkmanager not found at $SDKM"; exit 1; }
+          yes | "$SDKM" --licenses > /dev/null
+          "$SDKM" --install "$ANDROID_PLATFORM" "$ANDROID_BUILD_TOOLS" "$ANDROID_NDK" "$ANDROID_CMAKE"
+
+      # Builds clone RIPlib from GitHub at configure time (app/src/main/cpp/CMakeLists.txt), pinned by
+      # commit, and the patch step refuses any other commit.
+      - name: Unit tests
+        run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest
+
+      - name: Lint
+        run: ./gradlew --no-daemon --console=plain :app:lintDebug
+
+      - name: Debug and unsigned release builds
+        run: ./gradlew --no-daemon --console=plain :app:assembleDebug :app:assembleRelease
+
+      - name: Excluded historical data is absent from the release APK
+        run: |
+          set -euo pipefail
+          PIN=$(sed -n 's/^set(RIPLEY_RIPLIB_PIN \([0-9a-f]\{40\}\))$/\1/p' app/src/main/cpp/CMakeLists.txt)
+          test -n "$PIN" || { echo "could not read the RIPlib pin from CMakeLists.txt"; exit 1; }
+          git init -q "$RUNNER_TEMP/riplib-pinned"
+          git -C "$RUNNER_TEMP/riplib-pinned" fetch -q --depth=1 "$RIPLIB_URL" "$PIN"
+          git -C "$RUNNER_TEMP/riplib-pinned" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/riplib-pinned" rev-parse HEAD)" = "$PIN"
+          APK=$(ls app/build/outputs/apk/release/*.apk)
+          python3 -I tools/riplib-standin/verify_exclusions.py --pinned "$RUNNER_TEMP/riplib-pinned" \
+            --scratch "$RUNNER_TEMP/exclusions" --target "$APK" --selftest
+
+      - name: Checksums of the unsigned outputs
+        run: |
+          set -euo pipefail
+          sha256sum app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk | tee "$RUNNER_TEMP/SHA256SUMS"
+          {
+            echo '### Unsigned build outputs (not for distribution)'
+            echo '```'
+            cat "$RUNNER_TEMP/SHA256SUMS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload reports (only if a step failed)
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android-reports
+          path: |
+            app/build/reports/
+            app/build/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  host-native:
+    name: Host native bounds tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Same patch the app build applies (app/src/main/cpp/patches/apply-patch.cmake), run on its own
+      # against a fresh checkout of the pinned commit.
+      - name: Fetch and patch the pinned RIPlib
+        run: |
+          set -euo pipefail
+          PIN=$(sed -n 's/^set(RIPLEY_RIPLIB_PIN \([0-9a-f]\{40\}\))$/\1/p' app/src/main/cpp/CMakeLists.txt)
+          test -n "$PIN" || { echo "could not read the RIPlib pin from CMakeLists.txt"; exit 1; }
+          D="$RUNNER_TEMP/riplib"
+          git init -q "$D"
+          git -C "$D" fetch -q --depth=1 "$RIPLIB_URL" "$PIN"
+          git -C "$D" checkout -q --detach FETCH_HEAD
+          ( cd "$D" && cmake -DRIPLEY_STANDIN_DIR="$GITHUB_WORKSPACE/app/src/main/cpp/standin" \
+              -DRIPLEY_PIN="$PIN" -DRIPLEY_PATCH_STAMP="ci-$GITHUB_SHA" \
+              -P "$GITHUB_WORKSPACE/app/src/main/cpp/patches/apply-patch.cmake" )
+          echo "RIPLIB_DIR=$D" >> "$GITHUB_ENV"
+
+      - name: Native surface check (no file, process or network APIs)
+        run: python3 -I tests/sec/check_native_surface.py "$RIPLIB_DIR"
+
+      - name: Build the bounds tests
+        env:
+          EXTRA_CFLAGS: -pthread
+          LDLIBS: -lm -pthread
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          for t in mem_bound_test work_bound_test clip_line_test; do
+            bash tests/sec/build_sec.sh "tests/sec/$t.c" "$RUNNER_TEMP/bin/$t" fast
+          done
+
+      - name: Memory bound
+        run: timeout 600 "$RUNNER_TEMP/bin/mem_bound_test"
+
+      - name: Work bound
+        run: timeout 900 "$RUNNER_TEMP/bin/work_bound_test" 1 tests/native-host/synthetic/*.rip
+
+      - name: Long-line clipping (a hang is the failure)
+        run: timeout 300 "$RUNNER_TEMP/bin/clip_line_test"

@@ -1,0 +1,86 @@
+package com.barelybooting.rip.session
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+class ConnectFormTest {
+    private val g = GraphicsMode.RIP_154
+
+    @Test
+    fun validSshForm_producesATrimmedProfile() {
+        val r = ConnectForm.validate(" bbs.example.org ", "2222", " tony ", true, g)
+        assertEquals(Profile("bbs.example.org", "2222", "tony", true, g), r.profile)
+        assertNull(r.firstInvalid)
+    }
+
+    @Test
+    fun emptyHost_isRefusedWithAMessage_andNoProfile() {
+        val r = ConnectForm.validate("", "22", "tony", true, g)
+        assertNull(r.profile)
+        assertEquals(ConnectForm.HOST_ERROR, r.hostError)
+        assertEquals(FormField.HOST, r.firstInvalid)
+    }
+
+    @Test
+    fun badPortValues_areRefused() {
+        for (p in listOf("", "0", "65536", "abc", "-1")) {
+            val r = ConnectForm.validate("h", p, "u", true, g)
+            assertNull(r.profile, "port '$p' accepted")
+            assertEquals(ConnectForm.PORT_ERROR, r.portError)
+        }
+        assertNotNull(ConnectForm.validate("h", "65535", "u", true, g).profile)
+        assertNotNull(ConnectForm.validate("h", "1", "u", true, g).profile)
+    }
+
+    @Test
+    fun hostWithSpaceOrSlash_orTooLong_isRefused() {
+        assertNull(ConnectForm.validate("a b", "22", "u", true, g).profile)
+        assertNull(ConnectForm.validate("a/b", "22", "u", true, g).profile)
+        assertNull(ConnectForm.validate("a".repeat(254), "22", "u", true, g).profile)
+        assertNotNull(ConnectForm.validate("a".repeat(253), "22", "u", true, g).profile)
+    }
+
+    @Test
+    fun userIsRequiredForSshOnly() {
+        assertEquals(FormField.USER, ConnectForm.validate("h", "22", "  ", true, g).firstInvalid)
+        assertNotNull(ConnectForm.validate("h", "23", "", false, g).profile)
+    }
+
+    @Test
+    fun firstInvalid_followsFormOrder() {
+        assertEquals(FormField.HOST, ConnectForm.validate("", "0", "", true, g).firstInvalid)
+        assertEquals(FormField.PORT, ConnectForm.validate("h", "0", "", true, g).firstInvalid)
+    }
+
+    @Test
+    fun untouched_isTrueOnlyForTheStartingForm() {
+        assertTrue(ConnectForm.isUntouched(true, "", "22", "", GraphicsMode.RIP_154))
+        assertFalse(ConnectForm.isUntouched(false, "", "22", "", GraphicsMode.RIP_154), "protocol changed")
+        assertFalse(ConnectForm.isUntouched(true, "x", "22", "", GraphicsMode.RIP_154), "host typed")
+        assertFalse(ConnectForm.isUntouched(true, "", "22", "u", GraphicsMode.RIP_154), "user typed")
+        assertFalse(ConnectForm.isUntouched(true, "", "2222", "", GraphicsMode.RIP_154), "port changed")
+        assertFalse(ConnectForm.isUntouched(true, "", "22", "", GraphicsMode.ANSI_ONLY), "graphics changed")
+    }
+
+    /** 0.9.0: switching protocol moves a default port, never a port the user chose (both directions). */
+    @Test
+    fun protocolSwitch_followsDefaults_keepsCustomPorts() {
+        assertEquals("23", ConnectForm.portAfterProtocolSwitch("22", toSsh = false))
+        assertEquals("22", ConnectForm.portAfterProtocolSwitch("23", toSsh = true))
+        assertEquals("23", ConnectForm.portAfterProtocolSwitch("", toSsh = false))
+        assertEquals("2222", ConnectForm.portAfterProtocolSwitch("2222", toSsh = false))
+        assertEquals("2323", ConnectForm.portAfterProtocolSwitch("2323", toSsh = true))
+        assertEquals("2222", ConnectForm.portAfterProtocolSwitch(ConnectForm.portAfterProtocolSwitch("2222", false), true))
+    }
+
+    @Test
+    fun advancedSummary_namesGraphicsAndHandle() {
+        assertEquals("RIP 1.54 graphics", ConnectForm.advancedSummary(GraphicsMode.RIP_154, ""))
+        assertEquals("ANSI only, handle reminder set", ConnectForm.advancedSummary(GraphicsMode.ANSI_ONLY, "sysop"))
+        assertTrue(ConnectForm.advancedSummary(GraphicsMode.RIP_20, " ").contains("experimental"))
+    }
+}

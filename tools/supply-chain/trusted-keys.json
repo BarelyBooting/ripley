@@ -1,0 +1,17 @@
+{
+ "_comment": "Keys enabled in gradle/verification-metadata.xml. A key is listed ONLY if its fingerprint was read from a publisher-controlled source, not from a keyserver or from the repository serving the artifacts. Everything else is checksum-only. Evidence per key is in docs/release/SUPPLY-CHAIN.md.",
+ "keys": [
+  {"name": "Google androidx/Android signing key (primary 7721F63BD38B4796, four signing subkeys that sign our androidx.* and com.android.* artifacts)",
+   "source": "aosp",
+   "primary": "EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796",
+   "signing_subkeys": ["0E225917414670F4442C250DFD533C07C264648F", "0F06FF86BEEAF4E71866EE5232EE5355A6BC6E42", "A5F483CD733A4EBAEA378B2AE88979FB9B30ACF2", "8461EFA0E74ABAE010DE66994EB27DB2A3B88B8B"],
+   "groups": ["^androidx[.].*", "^com[.]android[.].*", "com.android"],
+   "evidence": "androidx-main gradle/verification-keyring.keys and gradle/verification-metadata.xml (android.googlesource.com/platform/frameworks/support), fetched 2026-12-06; subkey 8461EFA0...8B8B also printed on developer.android.com/build/dependency-verification"},
+  {"name": "Apache MINA signing key (primary 2D06E41326CC1A8258B1937C081CA8E4186AA7B6)",
+   "source": "apache-mina",
+   "primary": "2D06E41326CC1A8258B1937C081CA8E4186AA7B6",
+   "signing_subkeys": ["594ABF33ED102DF53F83CE43CFBB963ECC4F9C3A"],
+   "groups": ["org.apache.sshd"],
+   "evidence": "https://downloads.apache.org/mina/KEYS, fetched 2026-12-06"}
+ ]
+}

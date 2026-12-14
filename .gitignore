@@ -1,0 +1,42 @@
+# Build outputs and caches
+build/
+.gradle/
+.cxx/
+.externalNativeBuild/
+*.iml
+.idea/
+__pycache__/
+*.pyc
+
+# Local configuration (SDK path, personal settings)
+local.properties
+*.local
+
+# Signing material: never commit a key store, key, certificate request or signing configuration.
+# Release signing happens on the maintainer's machine, never in this repository or in CI.
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.der
+*.csr
+keystore.properties
+signing.properties
+*.idsig
+
+# Built packages: releases are attached to GitHub Releases, not committed
+*.apk
+*.aab
+*.apks
+
+# Private test material: real BBS captures, recordings and test evidence stay local
+corpus-private/
+captures/
+evidence-private/
+work-*/
+
+# Editor and OS clutter
+.DS_Store
+Thumbs.db

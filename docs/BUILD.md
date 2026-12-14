@@ -1,0 +1,84 @@
+# Building RIPley from source
+
+Official releases are signed by the maintainer with the RIPley release key. Its certificate SHA-256 is `ef663a9d32cfba3711d0bfe97fefbf4e64b98b720acb1bdae196688a94856be6`. Builds from this page are unsigned or debug-signed and cannot update an official install.
+
+This builds an unsigned release APK and a debug APK from a clean clone. The versions below are read from the build files; if they disagree with this page, the build files win.
+
+## What you need
+
+| Tool | Version | Set in |
+|---|---|---|
+| JDK | 25 | `app/build.gradle.kts` (`jvmToolchain(25)`) |
+| Gradle | 9.9.3, through the wrapper | `gradle/wrapper/gradle-wrapper.properties` |
+| Android Gradle Plugin | 9.5.3 | `gradle/libs.versions.toml` |
+| Kotlin | 2.4.21 | `gradle/libs.versions.toml` |
+| Android SDK platform | API 37, minor level 1 (`platforms;android-37.1`) | `app/build.gradle.kts` (`compileSdk`) |
+| Android NDK | 30.0.16248370 | `app/build.gradle.kts` (`ndkVersion`) |
+| CMake | 4.1.2 (SDK package `cmake;4.1.2`) | `app/build.gradle.kts` |
+| Git | any recent version | used by CMake to fetch RIPlib |
+
+Install the SDK pieces with `sdkmanager`:
+
+    sdkmanager "platforms;android-37.1" "ndk;30.0.16248370" "cmake;4.1.2" "platform-tools"
+
+Point Gradle at the SDK, either with `ANDROID_HOME` or a `local.properties` file in the repository root (it is git-ignored):
+
+    sdk.dir=/path/to/Android/sdk
+
+Run Gradle with JDK 25 as `JAVA_HOME`. Older JDKs have failed with this Gradle version.
+
+## Network access on the first build
+
+The first build downloads three things:
+
+1. **Gradle itself.** The wrapper checks the download against the SHA-256 in `gradle/wrapper/gradle-wrapper.properties` (`distributionSha256Sum`).
+2. **Maven dependencies** from Google Maven and Maven Central. Every artifact is checked against the SHA-256 recorded in `gradle/verification-metadata.xml`. A dependency that is missing from that file, or whose checksum differs, fails the build.
+3. **RIPlib**, the C RIPscrip renderer, cloned from `https://github.com/BradHawthorne/riplib.git` by CMake at configure time. It is pinned to commit `cc1186c9b012e56566a1f1b8d3ff788a85821ee8` in `app/src/main/cpp/CMakeLists.txt`. At every configure, `app/src/main/cpp/patches/` removes RIPlib's historical font, icon and table data and substitutes the freely licensed stand-ins from `app/src/main/cpp/standin/`. The step fails if the expected markers are missing.
+
+PGP signature checking is turned off in `gradle/verification-metadata.xml` for now, so the dependency check proves the files match the recorded checksums, not that each publisher signed them.
+
+## Build
+
+From the repository root:
+
+    ./gradlew :app:assembleRelease      # unsigned release APK
+    ./gradlew :app:assembleDebug        # debug APK, signed with your local debug key
+
+Outputs:
+
+- `app/build/outputs/apk/release/app-release-unsigned.apk`
+- `app/build/outputs/apk/debug/app-debug.apk`
+
+An unsigned APK cannot be installed. To try your own build on a phone, use the debug APK, or sign the release APK with your own key using `zipalign` and `apksigner` from the SDK build tools. Android will not install your build over an official release, or the other way round, because the signing keys differ. Uninstalling to switch removes saved BBS entries and trusted host keys.
+
+## Tests
+
+    ./gradlew :app:testDebugUnitTest    # JVM unit tests
+    ./gradlew :app:lintDebug            # Android lint
+    ./gradlew :app:connectedDebugAndroidTest   # device tests, needs an emulator or phone
+
+The device tests run their own SSH server inside the test process, on the device's loopback address. A few tests need a local test BBS. When a required prerequisite is missing, the run must report it as could-not-run, never as a pass. Report any test that silently passes in that situation as a bug.
+
+### What CI does not test
+
+A green CI run is not a full test pass. The `ci.yml` workflow runs the JVM unit tests, lint, the build and the host native tests. It cannot run everything:
+
+- Two unit tests skip on GitHub because they need files that are not public. `RipMuxSplitTest#corpusStreamsInvariantUnderSplits` needs a private collection of historical RIP files, and `RipTextWindowTest#productionCaptureMainMenuShowsNoStaleText` needs a private capture of a live board. A synthetic fixture covers the same rule as the second one. A skipped test did not pass; it did not run. Issue #20 tracks making these skips visible in the CI summary.
+- CI runs no device tests. The device suite (`connectedDebugAndroidTest`) and the local lab tests run on the maintainer's machine against emulators. The manual `extended.yml` workflow runs part of the device suite, without the lab and persistence tests, and lists those as not run.
+
+The per-release counts for the device suites are in [COMPATIBILITY.md](../COMPATIBILITY.md) and the release notes. The full qualification record is kept privately with the release.
+
+## Comparing your build with a release
+
+Release APKs on GitHub are signed by the maintainer. Your build will not be byte-identical to them, and we do not claim that signed builds are reproducible.
+
+What you can compare:
+
+- the unsigned APK's contents (the `classes*.dex` files, native libraries, resources and assets) against the same entries in the release APK, ignoring the signature files and the APK Signing Block;
+- the version name and version code (`aapt2 dump badging <apk>`).
+
+We have not yet measured whether two clean builds of the same commit produce identical unsigned APKs. Things that can make them differ include the absolute build path, which the native build records, and packaging metadata such as timestamps. If you compare builds, a report of what differed is welcome.
+
+## Versioning
+
+`app/build.gradle.kts` holds four numbers (major, minor, patch, release candidate). The version code is derived from them and always increases: `MAJOR*1000000 + MINOR*10000 + PATCH*100 + N` for release candidate N, or `+ 99` for a final release. 0.9.0 is version code 90099.

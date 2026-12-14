@@ -1,0 +1,117 @@
+# RIPley
+
+A modern Android terminal for classic bulletin board systems.
+
+RIPley: Retro BBS Terminal connects to BBSes over SSH or Telnet. It shows ANSI text in an 80x25 grid and draws RIPscrip graphics, the 640x400 vector pictures with clickable buttons that some boards sent in the 1990s. Plenty of boards still run today, many of them reachable over the internet. RIPley is meant to be a decent native Android client for them, RIP graphics included.
+
+It is free software. RIPley's own code is under the MIT License.
+
+**Status: public beta, v0.9.0.** It has been tested on emulators and, as the RC7 build, on a physical Android phone, and it still has rough edges. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
+
+| | |
+|---|---|
+| ![Home screen](docs/images/home.png) | ![Add BBS form](docs/images/add-bbs.png) |
+| ![Offline graphics demo with the session controls](docs/images/terminal.png) | ![SSH host-key check on first connection](docs/images/hostkey.png) |
+
+The screenshots were taken on an Android emulator with made-up example boards and a local test server. They are examples, not proof that every board works.
+
+## Install
+
+RIPley is distributed as an APK on the [GitHub Releases](https://github.com/BarelyBooting/ripley/releases) page. It is not on Google Play.
+
+You need:
+
+- Android 10 or newer (API 29).
+- A 64-bit ARM phone (`arm64-v8a`). The release is one universal APK that also includes `x86_64` code for emulators. 32-bit ARM devices are not supported.
+
+Steps:
+
+1. Download `RIPley-0.9.0.apk` and `SHA256SUMS` from the release.
+2. Check the file. On Linux or macOS run `sha256sum -c SHA256SUMS` (on Windows, `certutil -hashfile <file> SHA256` and compare by eye).
+3. Optionally, check the signature with the Android SDK's `apksigner verify --print-certs <file>`. The certificate SHA-256 digest must be `ef663a9d32cfba3711d0bfe97fefbf4e64b98b720acb1bdae196688a94856be6` (in colon form, `EF:66:3A:9D:32:CF:BA:37:11:D0:BF:E9:7F:EF:BF:4E:64:B9:8B:72:0A:CB:1B:DA:E1:96:68:8A:94:85:6B:E6`), from the certificate "CN=RIPley release signing key, O=RIPley".
+4. Copy the APK to the phone, open it from Files, and allow "Install unknown apps" for that app when Android asks. You can turn that permission off again afterwards.
+
+If you ran a private pre-release build, read the upgrade note in the release notes first. v0.9.0 is signed with a new, dedicated release key, so Android will not install it over those builds: you must uninstall the test build first, then install 0.9.0. Uninstalling RIPley deletes your saved BBS list and the SSH host keys you trusted. RIPley never stores passwords, so none are lost. After reinstalling, each SSH board asks you to verify its key again. Android backup does not bring the data back, so write down your BBS list before you uninstall.
+
+## First connection
+
+1. Open RIPley and tap **Add BBS**.
+2. Pick **SSH (encrypted)** or **Telnet (unencrypted)**. The port follows the protocol (22 or 23) unless you typed your own.
+3. Enter the host name or IP address. For SSH, also enter the SSH username.
+4. Leave **Graphics compatibility** on RIP 1.54 unless you have a reason to change it.
+5. Tap **Connect**, or **Save** to keep the entry for later.
+
+For SSH, RIPley asks for the SSH password when you connect. It is used for that one connection and never saved. Most boards then show their own login screen in the terminal, where you log in with your BBS handle and password as usual.
+
+There is also an **Offline graphics demo** on the home screen that draws a built-in RIP picture without touching the network.
+
+The [user guide](docs/USER-GUIDE.md) covers the terminal screen, the key bar and the input modes in more detail.
+
+## SSH, Telnet and host keys
+
+SSH is encrypted. Telnet is not: everything you type on a Telnet session, including your BBS password, crosses the network in clear text. RIPley warns you before every Telnet connection. Use SSH when the board offers it.
+
+SSH host keys are checked strictly:
+
+- The first time you connect to a host, RIPley shows the server's key fingerprint and asks whether to trust it. No password is sent before you accept, and not answering within 60 seconds counts as a refusal.
+- If a host you trusted later presents a different key, RIPley refuses the connection and shows both fingerprints. A changed key can mean the board moved to a new server, or that someone is intercepting the connection. Ask the sysop through some other channel. Replacing the saved key takes a separate, explicit confirmation.
+
+SSH login is by password (or keyboard-interactive). Public-key login is not supported yet.
+
+## Graphics
+
+Each saved BBS has a graphics setting:
+
+- **RIP 1.54** (default). The RIPscrip version most boards expect.
+- **RIP 2.0 (experimental).** Based on a draft 2.0 text and not checked against a shipping 2.0 terminal. Use it only if a board asks for it.
+- **ANSI only.** No RIP probe is sent. Use this if a board's graphics look wrong.
+
+During a session you can switch between the RIP picture and the plain ANSI text view of the same session. RIPley never recolors or stretches the board's artwork.
+
+Text inside RIP pictures is drawn with freely licensed stand-in fonts, because the original Borland and TeleGrafix font files cannot be redistributed. It will not look exactly like RIPterm did. Built-in RIP icons are not included for the same reason.
+
+## Typing
+
+There are two typing modes:
+
+- **Instant**: each key goes to the board as you press it. This suits menus, door games and anything that reacts to single keys.
+- **Compose**: you type a line in a box and press **Send**. This suits messages and chat.
+
+A key bar gives you Ctrl, Esc, Tab, Backspace, Enter, the four arrow keys and more, with function and navigation keys one tap away. Hardware and Bluetooth keyboards also work. When a board asks for a password, the **Password** button lets you type it hidden. Hidden entries are sent to the board and then forgotten. They are not shown, kept in history or saved.
+
+## Privacy
+
+RIPley has no telemetry, analytics, advertising, crash reporting or accounts, and no server of its own. It asks for one permission, Internet access, and connects only to the hosts you enter.
+
+Stored on the phone, in the app's private storage:
+
+- your saved BBS entries (name, host, port, protocol, graphics setting, SSH username, the optional BBS handle reminder, favorite flag and the time of your last connection);
+- the SSH host keys you chose to trust.
+
+Not stored: passwords and session contents. Cloud backup and device-to-device transfer are turned off for all of the app's data. To erase everything, clear the app's storage in Android settings or uninstall it.
+
+## Reporting problems
+
+- Bugs, compatibility reports and feature ideas: [GitHub Issues](https://github.com/BarelyBooting/ripley/issues). Please do not post passwords, private host names or unredacted logs.
+- Security problems: report them privately, as described in [SECURITY.md](SECURITY.md).
+- Contributing code or docs: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Building from source
+
+See [docs/BUILD.md](docs/BUILD.md). The build produces an unsigned APK. Release APKs on GitHub are signed by the maintainer.
+
+## License
+
+RIPley's own source code is licensed under the MIT License, Copyright (c) 2026 Tony Atkins. See [LICENSE](LICENSE).
+
+Third-party parts keep their own licenses: the RIPlib renderer (MIT), the Dominus font (SIL Open Font License 1.1), the Hershey stroke fonts (Hershey use notice), the DosWorld dwbgi PO fonts in the source tree (CC0 1.0), AndroidX and Kotlin libraries (Apache 2.0), JSch (BSD and ISC) and others. See [NOTICE](NOTICE) and [THIRD_PARTY.md](THIRD_PARTY.md). The app shows the same license texts under About.
+
+## RIPscrip and TeleGrafix
+
+This product uses RIPscrip, a graphics protocol language published by TeleGrafix Communications, Inc. as the RIPscrip Graphics Protocol Specification, Revision 1.54 (1993). RIPscrip, RIPaint, RIPdraw, and RIPterm are trademarks of TeleGrafix Communications, Inc.
+
+RIPley is an independent implementation and is not affiliated with or endorsed by TeleGrafix Communications, Inc. RIPley claims no current ownership of RIPscrip, RIPaint, RIPdraw, RIPterm, or any other TeleGrafix mark.
+
+## How it was made
+
+RIPley was built with AI coding agents working under a human owner who makes the decisions and approves releases. [AI-DEVELOPMENT.md](AI-DEVELOPMENT.md) explains how.

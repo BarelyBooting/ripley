@@ -1,0 +1,130 @@
+package com.barelybooting.rip.protocol
+
+import java.io.ByteArrayOutputStream
+import java.io.OutputStream
+import java.nio.charset.StandardCharsets
+
+/**
+ * Incremental Telnet framing. Negotiation and data writes share one lock.
+ * Port of the alpha's Wire.java: binary, echo, SGA, TTYPE, NAWS.
+ */
+class Wire(
+    private val out: OutputStream,
+    private val data: (Int) -> Unit,
+) {
+    private var state = 0
+    private var command = 0
+    private var option = 0
+    private var cr = false
+    private val local = BooleanArray(256)
+    private val remote = BooleanArray(256)
+    private val sub = ByteArrayOutputStream()
+
+    private fun raw(vararg b: Int) {
+        for (x in b) out.write(x)
+        out.flush()
+    }
+
+    @Synchronized
+    fun accept(input: Int) {
+        val b = input and 255
+        when (state) {
+            0 -> if (b == 255) state = 1 else deliver(b)
+            1 -> when {
+                b == 255 -> { deliver(b); state = 0 }
+                b in 251..254 -> { command = b; state = 2 }
+                b == 250 -> state = 3
+                else -> state = 0
+            }
+            2 -> { negotiate(command, b); state = 0 }
+            3 -> { option = b; sub.reset(); state = 4 }
+            4 -> when {
+                b == 255 -> state = 5
+                sub.size() < 1024 -> sub.write(b)
+                else -> state = 6
+            }
+            5 -> when {
+                b == 240 -> {
+                    if (option == 24 && local[24] && sub.size() == 1 && sub.toByteArray()[0].toInt() == 1) {
+                        out.write(byteArrayOf(255.toByte(), 250.toByte(), 24, 0))
+                        out.write("ANSI".toByteArray(StandardCharsets.US_ASCII))
+                        raw(255, 240)
+                    }
+                    state = 0
+                }
+                b == 255 -> {
+                    if (sub.size() < 1024) {
+                        sub.write(255)
+                        state = 4
+                    } else {
+                        state = 6
+                    }
+                }
+                else -> state = 6
+            }
+            6 -> if (b == 255) state = 7
+            7 -> state = if (b == 240) 0 else 6
+            else -> state = 0
+        }
+    }
+
+    private fun deliver(b: Int) {
+        if (!remote[0] && cr && b == 0) {
+            cr = false
+            return
+        }
+        cr = !remote[0] && b == 13
+        data(b)
+    }
+
+    private fun negotiate(cmd: Int, opt: Int) {
+        when (cmd) {
+            253 -> {
+                val allow = opt == 0 || opt == 3 || opt == 24 || opt == 31
+                if (!allow) {
+                    raw(255, 252, opt)
+                    return
+                }
+                if (!local[opt]) {
+                    local[opt] = true
+                    raw(255, 251, opt)
+                    if (opt == 31) raw(255, 250, 31, 0, 80, 0, 25, 255, 240)
+                }
+            }
+            254 -> if (local[opt]) {
+                local[opt] = false
+                raw(255, 252, opt)
+            }
+            251 -> {
+                val allow = opt == 0 || opt == 1 || opt == 3
+                if (!allow) {
+                    raw(255, 254, opt)
+                    return
+                }
+                if (!remote[opt]) {
+                    remote[opt] = true
+                    raw(255, 253, opt)
+                }
+            }
+            252 -> if (remote[opt]) {
+                remote[opt] = false
+                raw(255, 254, opt)
+            }
+        }
+    }
+
+    @Synchronized
+    fun send(bytes: ByteArray) {
+        for (i in bytes.indices) {
+            val b = bytes[i].toInt() and 255
+            out.write(b)
+            if (b == 255) out.write(255)
+            if (b == 13 && !local[0] &&
+                (i + 1 == bytes.size || (bytes[i + 1].toInt() != 10 && bytes[i + 1].toInt() != 0))
+            ) {
+                out.write(0)
+            }
+        }
+        out.flush()
+    }
+}

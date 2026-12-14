@@ -1,0 +1,140 @@
+package com.barelybooting.rip.session
+
+import com.barelybooting.rip.data.SavedBbs
+import com.barelybooting.rip.data.SavedBbsCodec
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+import java.io.File
+
+/**
+ * The four places a masked value could leak (Tony, 2026-12-13): composer history, session recording or scrollback
+ * capture, diagnostics or log export, profile export. Each test below names its path. Where a path does not exist in
+ * the app (recording, scrollback, diagnostics export), the test is a source tripwire that fails when one is added
+ * without this rule, and it has a planted-failure twin so the tripwire is known to fire.
+ */
+class MaskedInputTest {
+    private val secret = "hunter2-NOT-REAL"
+
+    // ---- Path 1: composer history ----
+
+    @Test
+    fun history_neverRecordsMaskedText_orAnythingSentAtAPasswordPrompt() {
+        val h = ComposerHistory()
+        assertFalse(h.record(secret, masked = true, atPasswordPrompt = false))
+        assertFalse(h.record(secret, masked = false, atPasswordPrompt = true))
+        assertTrue(h.record("hello", masked = false, atPasswordPrompt = false))
+        assertEquals(listOf("hello"), h.entries)
+        assertFalse(h.entries.any { secret in it })
+    }
+
+    @Test
+    fun history_recordsOrdinaryLines_dedupes_andIsBounded() {
+        val h = ComposerHistory(max = 3)
+        listOf("a", "b", "a", "c", "d").forEach { h.record(it, masked = false, atPasswordPrompt = false) }
+        assertEquals(listOf("a", "c", "d"), h.entries)
+        assertFalse(h.record("   ", masked = false, atPasswordPrompt = false))
+        h.clear()
+        assertTrue(h.entries.isEmpty())
+    }
+
+    @Test
+    fun passwordPrompt_isDetectedOnTheCursorLine_orTheLastLine() {
+        val rows = MutableList(25) { "" }
+        rows[3] = "Welcome to the board"
+        rows[4] = "Enter your password: "
+        assertTrue(PasswordPrompt.detect(rows, 4))
+        assertTrue(PasswordPrompt.detect(rows, -1))
+        rows[5] = "Main menu (Q)uit"
+        assertFalse(PasswordPrompt.detect(rows, 5))
+        assertFalse(PasswordPrompt.detect(List(25) { "" }, 0))
+        assertTrue(PasswordPrompt.detect(listOf("PW: "), 0))
+    }
+
+    @Test
+    fun passwordPrompt_rowsSplitsTheGrid() {
+        val chars = CharArray(80 * 25) { ' ' }
+        "Password:".forEachIndexed { i, c -> chars[80 * 2 + i] = c }
+        val rows = PasswordPrompt.rows(chars)
+        assertEquals(25, rows.size)
+        assertTrue(PasswordPrompt.detect(rows, 2))
+    }
+
+    @Test
+    fun maskedSend_isTheTextAndOptionalCr_only() {
+        assertEquals("$secret\r", MaskedSend.payload(secret, enter = true))
+        assertEquals(secret, MaskedSend.payload(secret, enter = false))
+    }
+
+    // ---- Path 4: profile export ----
+
+    @Test
+    fun profileExport_theStoredListNeverHoldsTheSecret() {
+        // Everything a profile can hold, filled, then encoded as stored (the only export of profiles that exists).
+        val b = SavedBbs("id", "Board", "bbs.example.org", 22, true, GraphicsMode.RIP_154, "tony", "Tony", true, 1L)
+        val stored = SavedBbsCodec.encode(listOf(b))
+        assertFalse(secret in stored)
+        // The connect request built from a profile carries no password either; the password is a separate argument.
+        assertFalse(Profile::class.java.declaredFields.any { "pass" in it.name.lowercase() })
+    }
+
+    // ---- Paths 2 and 3: recording/scrollback capture and diagnostics/log export (source tripwires) ----
+
+    private fun mainSources(): List<Pair<String, String>> {
+        var d: File? = File(System.getProperty("user.dir")).absoluteFile
+        while (d != null && !File(d, "app/src/main/AndroidManifest.xml").exists()) d = d.parentFile
+        val src = File(d ?: throw AssertionError("repo root not found"), "app/src/main/java")
+        return src.walkTopDown().filter { it.isFile && it.extension == "kt" }
+            .map { it.name to it.readText().lines().joinToString("\n") { l -> l.substringBefore("//") } }.toList()
+    }
+
+    /** Capturing the session (recording, scrollback, transcript) or exporting diagnostics would need one of these. */
+    private val captureTokens = listOf(
+        "MediaRecorder", "MediaProjection", "PixelCopy", "Scrollback", "scrollback", "Transcript", "transcript",
+        "SessionRecord", "sessionRecord",
+    )
+    private val logTokens = listOf(
+        "android.util.Log", "Log.d(", "Log.i(", "Log.v(", "Log.w(", "Log.e(", "Log.wtf(", "println(", "System.out",
+        "System.err", "printStackTrace", "Timber", "logcat", "FileProvider", "ACTION_SEND",
+    )
+
+    private fun hits(sources: List<Pair<String, String>>, tokens: List<String>) =
+        sources.flatMap { (name, code) -> tokens.filter { it in code }.map { "$it in $name" } }
+
+    @Test
+    fun recordingAndScrollbackCapture_doNotExist() {
+        val src = mainSources()
+        assertTrue(src.size >= 20, "population too small: ${src.size}")
+        assertEquals(emptyList<String>(), hits(src, captureTokens))
+    }
+
+    @Test
+    fun diagnosticsAndLogExport_doNotExist() {
+        val src = mainSources()
+        assertTrue(src.size >= 20, "population too small: ${src.size}")
+        assertEquals(emptyList<String>(), hits(src, logTokens))
+    }
+
+    @Test
+    fun theTripwiresFireOnPlantedCode() {
+        val planted = listOf(
+            "Planted.kt" to "fun f(s: String) { android.util.Log.d(\"x\", s) }",
+            "Planted2.kt" to "class SessionRecorder { val scrollback = mutableListOf<String>() }",
+        )
+        assertEquals(listOf("android.util.Log in Planted.kt", "Log.d( in Planted.kt"), hits(planted.take(1), logTokens))
+        assertEquals(listOf("scrollback in Planted2.kt", "SessionRecord in Planted2.kt"), hits(planted.drop(1), captureTokens))
+    }
+
+    @Test
+    fun maskedEntryAndComposer_keepTheirValueOutOfSavedState() {
+        // rememberSaveable would put the value in the saved-instance Bundle (recents, process restore).
+        val src = mainSources().toMap()
+        val masked = src.getValue("MaskedEntry.kt")
+        assertTrue("PasswordVisualTransformation" in masked && "SecureFlagPolicy.SecureOn" in masked && "FLAG_SECURE" in masked)
+        assertFalse("rememberSaveable" in masked)
+        val terminal = src.getValue("TerminalScreen.kt")
+        assertTrue("var input by remember { mutableStateOf(\"\") }" in terminal)
+        assertTrue("val history = remember { ComposerHistory() }" in terminal)
+    }
+}

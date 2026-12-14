@@ -1,0 +1,7 @@
+<resources>
+    <!-- Compose draws the application UI. This window theme only sets the first frame, in the same background as
+         the Compose theme (RipleyTheme), so light mode does not flash dark on start. -->
+    <style name="Theme.RIPley" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/ripley_window</item>
+    </style>
+</resources>

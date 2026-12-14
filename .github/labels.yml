@@ -1,0 +1,48 @@
+# Label set for the repository. GitHub does not read this file by itself. The maintainer applies it
+# once with `gh label create --force` (see the command plan), and again whenever the file changes.
+# Colors are hex without the leading #.
+- name: bug
+  color: d73a4a
+  description: Something does not work as documented
+- name: enhancement
+  color: a2eeef
+  description: A new feature or an improvement to an existing one
+- name: compatibility
+  color: 0e8a16
+  description: Behavior with a specific BBS, door, board software, device or Android version
+- name: ui-ux
+  color: c5def5
+  description: Layout, controls, wording or accessibility of the app itself
+- name: input
+  color: 5319e7
+  description: Keyboards, shortcut keys, Instant and Compose modes, focus
+- name: graphics
+  color: 1d76db
+  description: RIPscrip or ANSI rendering and touch mapping
+- name: ssh-telnet
+  color: 006b75
+  description: Connections, host keys, Telnet negotiation, disconnects
+- name: documentation
+  color: 0075ca
+  description: Documentation is missing, wrong or unclear
+- name: security
+  color: b60205
+  description: Security hardening tracked in public. Report vulnerabilities privately instead
+- name: needs-reproduction
+  color: fbca04
+  description: Not yet reproduced by the maintainer
+- name: accepted
+  color: 2ea44f
+  description: The maintainer has accepted this for work
+- name: deferred
+  color: cfd3d7
+  description: Reasonable, but not planned for now
+- name: release-blocker
+  color: 8b0000
+  description: Must be fixed or documented before the next release
+- name: duplicate
+  color: eeeeee
+  description: Already tracked in another issue
+- name: good-first-issue
+  color: 7057ff
+  description: Small and self-contained, a good first contribution

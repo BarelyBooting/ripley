@@ -1,0 +1,337 @@
+package com.barelybooting.rip.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.barelybooting.rip.data.SavedBbs
+import com.barelybooting.rip.session.ConnectForm
+import com.barelybooting.rip.session.FormField
+import com.barelybooting.rip.session.GraphicsMode
+
+const val EDITOR_TAG = "profile-editor"
+const val ADVANCED_TAG = "profile-advanced"
+
+/** Shown under the protocol choice while Telnet is selected (the dialog before connecting stays as well). */
+const val TELNET_NOTE = "Telnet is not encrypted. Anyone on the network path can read what you type, including passwords."
+
+/**
+ * Add or edit one saved BBS (the rc3 connect form, now the profile editor). Field labels are unchanged from rc3, so
+ * the device tests and users find the same words. The password is held in remember, never in saved state, and is
+ * never part of the saved profile.
+ *
+ * [onConnect] receives the entry to save and connect, and the password; [onSave] saves without connecting.
+ */
+@Composable
+fun ConnectScreen(
+    editing: SavedBbs?,
+    newId: () -> String,
+    onConnect: (entry: SavedBbs, isNew: Boolean, password: String) -> Unit,
+    onSave: (SavedBbs) -> Unit,
+    onCancel: () -> Unit,
+) {
+    val isNew = editing == null
+    var name by rememberSaveable { mutableStateOf(editing?.name.orEmpty()) }
+    var ssh by rememberSaveable { mutableStateOf(editing?.ssh ?: true) }
+    var host by rememberSaveable { mutableStateOf(editing?.host.orEmpty()) }
+    var port by rememberSaveable { mutableStateOf(editing?.port?.toString() ?: "22") }
+    var user by rememberSaveable { mutableStateOf(editing?.sshUser.orEmpty()) }
+    var handle by rememberSaveable { mutableStateOf(editing?.bbsHandle.orEmpty()) }
+    var favourite by rememberSaveable { mutableStateOf(editing?.favourite ?: false) }
+    var graphics by rememberSaveable { mutableStateOf(editing?.graphics ?: GraphicsMode.RIP_154) }
+    var advanced by rememberSaveable { mutableStateOf(false) }
+    val id = rememberSaveable { editing?.id ?: newId() }
+    var password by remember { mutableStateOf("") }
+    var hostError by remember { mutableStateOf<String?>(null) }
+    var portError by remember { mutableStateOf<String?>(null) }
+    var userError by remember { mutableStateOf<String?>(null) }
+    var pendingTelnet by remember { mutableStateOf<SavedBbs?>(null) }
+    var formError by remember { mutableStateOf<String?>(null) }
+    val hostFocus = remember { FocusRequester() }
+    val portFocus = remember { FocusRequester() }
+    val userFocus = remember { FocusRequester() }
+
+    // A typed password makes this a secure window (no screenshots or recording) until it is sent or cleared.
+    if (password.isNotEmpty()) SecureWindow()
+
+    // The first bad field takes focus (and scrolls into view) and a summary appears beside the button.
+    fun validated(): SavedBbs? {
+        val r = ConnectForm.validate(host, port, user, ssh, graphics)
+        hostError = r.hostError
+        portError = r.portError
+        userError = r.userError
+        formError = if (r.profile == null) ConnectForm.SUMMARY_ERROR else null
+        when (r.firstInvalid) {
+            FormField.HOST -> runCatching { hostFocus.requestFocus() }
+            FormField.PORT -> runCatching { portFocus.requestFocus() }
+            FormField.USER -> runCatching { userFocus.requestFocus() }
+            null -> Unit
+        }
+        val p = r.profile ?: return null
+        return SavedBbs(
+            id = id, name = name.trim(), host = p.host, port = p.port.toInt(), ssh = p.ssh, graphics = p.graphics,
+            sshUser = if (p.ssh) p.user else "", bbsHandle = handle.trim(), favourite = favourite,
+            lastConnectedMs = editing?.lastConnectedMs ?: 0L,
+        )
+    }
+
+    fun submit() {
+        val entry = validated() ?: return
+        if (entry.ssh) {
+            val pw = password
+            password = ""
+            onConnect(entry, isNew, pw)
+        } else {
+            pendingTelnet = entry
+        }
+    }
+
+    Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp)
+                .testTag(EDITOR_TAG),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onCancel, modifier = Modifier.heightIn(min = 48.dp)) { Text("‹ Back") }
+                Text(
+                    if (isNew) "Add BBS" else "Edit BBS",
+                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(60) },
+                label = { Text("Name (optional)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Text("Connection protocol", style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                listOf("SSH (encrypted)" to true, "Telnet (unencrypted)" to false).forEachIndexed { index, (label, isSsh) ->
+                    SegmentedButton(
+                        selected = ssh == isSsh,
+                        onClick = {
+                            if (ssh != isSsh) {
+                                ssh = isSsh
+                                // Follow the protocol's default port unless the user chose another one.
+                                port = ConnectForm.portAfterProtocolSwitch(port, isSsh)
+                            }
+                        },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = 2),
+                        label = { Text(label) },
+                    )
+                }
+            }
+
+            if (!ssh) {
+                Text(
+                    TELNET_NOTE,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
+            OutlinedTextField(
+                value = host,
+                onValueChange = { host = it; hostError = null; formError = null },
+                label = { Text("BBS host or IP") },
+                singleLine = true,
+                isError = hostError != null,
+                supportingText = hostError?.let { { Text(it) } },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                modifier = Modifier.fillMaxWidth().focusRequester(hostFocus),
+            )
+            OutlinedTextField(
+                value = port,
+                onValueChange = { port = it.filter(Char::isDigit).take(5); portError = null; formError = null },
+                label = { Text("Port") },
+                singleLine = true,
+                isError = portError != null,
+                supportingText = portError?.let { { Text(it) } },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier.fillMaxWidth().focusRequester(portFocus),
+            )
+
+            if (ssh) {
+                OutlinedTextField(
+                    value = user,
+                    onValueChange = { user = it; userError = null; formError = null },
+                    label = { Text("SSH username") },
+                    singleLine = true,
+                    isError = userError != null,
+                    supportingText = { Text(userError ?: "Opens the SSH connection. Your BBS may ask for its own login after that.") },
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                    modifier = Modifier.fillMaxWidth().focusRequester(userFocus),
+                )
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it },
+                    label = { Text("SSH password (not saved)") },
+                    supportingText = { Text("Sent only after you trust the server's key. Leave it empty if the BBS does not use one.") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .toggleable(value = favourite, onValueChange = { favourite = it }, role = Role.Checkbox),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = favourite, onCheckedChange = null)
+                Text("Pin to Favorites", modifier = Modifier.padding(start = 8.dp))
+            }
+
+            // 0.9.0: less common settings in an Advanced section. The header always names the graphics mode, so a
+            // saved non-default choice stays visible while the section is closed.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag(ADVANCED_TAG)
+                    .toggleable(value = advanced, onValueChange = { advanced = it }, role = Role.Button)
+                    .semantics { stateDescription = if (advanced) "Expanded" else "Collapsed" },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Advanced", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        ConnectForm.advancedSummary(graphics, handle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(if (advanced) "▲" else "▼", modifier = Modifier.padding(horizontal = 8.dp))
+            }
+            if (advanced) {
+                Text("Graphics compatibility", style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
+                GraphicsMode.entries.forEach { mode ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .selectable(selected = graphics == mode, onClick = { graphics = mode }, role = Role.RadioButton),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = graphics == mode, onClick = null)
+                        Text(mode.label, modifier = Modifier.padding(start = 8.dp))
+                    }
+                }
+                Text(
+                    "RIP 2.0 support is experimental and incomplete. If a board's art looks wrong, try ANSI only.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    value = handle,
+                    onValueChange = { handle = it.take(40) },
+                    label = { Text("BBS handle (optional)") },
+                    supportingText = { Text("A reminder of your BBS login name. RIPley never types it for you.") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            formError?.let {
+                Text(
+                    it,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            Button(onClick = ::submit, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("Connect")
+            }
+            Text(
+                "Connect also saves this BBS to your list. Passwords are never saved.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+                onClick = { validated()?.let(onSave) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text("Save")
+            }
+        }
+    }
+
+    pendingTelnet?.let { entry ->
+        TelnetWarningDialog(
+            onConnect = {
+                pendingTelnet = null
+                onConnect(entry, isNew, "")
+            },
+            onCancel = { pendingTelnet = null },
+        )
+    }
+}
+
+/** The cleartext warning, shown before every Telnet connect (unchanged from rc3). */
+@Composable
+fun TelnetWarningDialog(onConnect: () -> Unit, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text("Unencrypted connection") },
+        text = { Text("Telnet sends your login and all traffic without encryption. Continue?") },
+        confirmButton = { TextButton(onClick = onConnect) { Text("Connect") } },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
+    )
+}

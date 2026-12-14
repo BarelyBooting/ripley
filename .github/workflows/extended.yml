@@ -1,0 +1,122 @@
+# SPDX-License-Identifier: MIT
+# Instrumented device tests on an Android emulator. Started by hand from the Actions tab; never runs on
+# its own, and it is not a required check. No secrets.
+#
+# Scope: the device suite without the local lab tests (package ...device.lab, which need the lab
+# servers from tools/lab on the host) and without the two persistence phases (they must run as separate
+# instrumentation passes with the app process killed between them, which this workflow does not do yet).
+# Those excluded classes are reported below as NOT RUN in this workflow, never as passed.
+name: Device tests (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      api-level:
+        description: Emulator API level (minSdk is 29)
+        default: "36"
+        required: true
+      target:
+        description: System image target
+        default: google_apis
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: device-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  JAVA_VERSION: "25"
+  ANDROID_PLATFORM: "platforms;android-37.1"
+  ANDROID_BUILD_TOOLS: "build-tools;37.0.0"
+  ANDROID_NDK: "ndk;30.0.16248370"
+  ANDROID_CMAKE: "cmake;4.1.2"
+
+jobs:
+  device:
+    name: Emulator device suite (API ${{ inputs.api-level }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
+
+      - name: Install Android SDK packages
+        run: |
+          set -euo pipefail
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null
+          "$SDKM" --install "$ANDROID_PLATFORM" "$ANDROID_BUILD_TOOLS" "$ANDROID_NDK" "$ANDROID_CMAKE"
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Build the app and test APKs
+        run: ./gradlew --no-daemon --console=plain :app:assembleDebug :app:assembleDebugAndroidTest
+
+      - name: Run the device suite
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ inputs.api-level }}
+          target: ${{ inputs.target }}
+          arch: x86_64
+          disable-animations: true
+          script: ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notPackage=com.barelybooting.rip.device.lab -Pandroid.testInstrumentationRunnerArguments.notClass=com.barelybooting.rip.device.PersistenceSeedDeviceTest,com.barelybooting.rip.device.PersistenceRestartDeviceTest
+
+      # Counts come from the JUnit XML. Skipped tests (JUnit assumptions) are listed as SKIP, not PASS.
+      - name: Outcome summary
+        if: always()
+        run: |
+          python3 -I - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import glob, xml.etree.ElementTree as ET
+          files = glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True)
+          if not files:
+              print("### Device suite: COULD NOT RUN (no JUnit results were produced)")
+              raise SystemExit(0)
+          p = f = s = 0
+          skipped = []
+          for fn in files:
+              for tc in ET.parse(fn).getroot().iter("testcase"):
+                  name = tc.get("classname", "") + "." + tc.get("name", "")
+                  if tc.find("failure") is not None or tc.find("error") is not None:
+                      f += 1
+                  elif tc.find("skipped") is not None:
+                      s += 1
+                      skipped.append(name)
+                  else:
+                      p += 1
+          print(f"### Device suite: PASS {p}, FAIL {f}, SKIP {s}")
+          print("Not run in this workflow: the lab package (needs tools/lab servers) and the two persistence phases.")
+          for n in skipped:
+              print(f"- SKIP {n}")
+          PY
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: device-results-api-${{ inputs.api-level }}
+          path: |
+            app/build/outputs/androidTest-results/
+            app/build/reports/androidTests/
+          retention-days: 14
+          if-no-files-found: warn

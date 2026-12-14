@@ -1,0 +1,86 @@
+name: Compatibility report
+description: Tell us how RIPley worked, or did not work, with a BBS, door or device.
+labels: ["compatibility"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reports that something works are as useful as reports that it does not. Issues are public: leave out passwords, account names and anything personal. Only name a BBS or give its address if it is publicly listed and you have the sysop's permission to mention it here. Security problems go to private reporting on the repository's Security tab, never to an issue.
+  - type: dropdown
+    id: result
+    attributes:
+      label: Result
+      options:
+        - Worked
+        - Worked with problems
+        - Did not work
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: RIPley version
+      description: Shown on the About screen.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Android device and version
+      description: Say if this was an emulator.
+    validations:
+      required: true
+  - type: dropdown
+    id: protocol
+    attributes:
+      label: Connection protocol
+      options:
+        - SSH
+        - Telnet
+    validations:
+      required: true
+  - type: dropdown
+    id: graphics
+    attributes:
+      label: Graphics mode
+      multiple: true
+      options:
+        - RIP 1.54
+        - RIP 2.0 (experimental)
+        - ANSI only
+    validations:
+      required: true
+  - type: dropdown
+    id: keyboard
+    attributes:
+      label: Keyboard
+      multiple: true
+      options:
+        - On-screen keyboard, Instant mode
+        - On-screen keyboard, Compose mode
+        - Bluetooth or USB keyboard
+  - type: input
+    id: software
+    attributes:
+      label: BBS software or door (optional)
+      description: For example "Mystic BBS 1.12" or "Legend of the Red Dragon". The software name is enough; you do not need to name the board.
+  - type: textarea
+    id: details
+    attributes:
+      label: What worked and what did not
+      description: Which screens rendered correctly, which looked wrong, what input failed. Screenshots help, after you crop out handles and personal details.
+    validations:
+      required: true
+  - type: textarea
+    id: public-bbs
+    attributes:
+      label: Public BBS details (optional, sysop consent required)
+      description: Only fill this in for a publicly listed board whose sysop has agreed to it being named here.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Before you submit
+      options:
+        - label: This report contains no passwords, private host details or personal information.
+          required: true
+        - label: If I named a BBS above, it is public and its sysop agreed.

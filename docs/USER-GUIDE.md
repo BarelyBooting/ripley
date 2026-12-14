@@ -1,0 +1,99 @@
+# RIPley user guide
+
+This guide covers RIPley 0.9.0. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
+
+## The home screen
+
+The home screen lists your saved BBSes. Favorites are pinned at the top, then boards you connected to recently, then the rest. Tap a board to connect.
+
+From the home screen you can also:
+
+- tap **Add BBS** to create a new entry;
+- open a board's menu (⋮) to edit or delete it, and tap the star to pin or unpin it;
+- open the **Offline graphics demo**, which draws a built-in RIP picture with no network use;
+- open **About and licenses**, which shows the RIPscrip attribution and every bundled license text.
+
+Deleting a saved board does not delete its trusted SSH host key. If you add the same board again later, RIPley still checks that it presents the same key.
+
+## Adding or editing a BBS
+
+The form has these fields:
+
+- **Name** (optional). Shown in the list. If you leave it empty, the host name is shown instead.
+- **Connection protocol**: SSH (encrypted) or Telnet (unencrypted).
+- **BBS host or IP** and **Port**. The port switches between 22 and 23 when you change protocol, unless you typed a different port yourself.
+- **SSH username** (SSH only). This is the name for the SSH server, which is often different from your BBS handle. The board's sysop usually says what to use.
+- **BBS handle** (optional). A reminder of your login name on the board. RIPley shows it to you; it never types it for you.
+- **Graphics compatibility**: RIP 1.54 (the default), RIP 2.0 (experimental) or ANSI only. See below.
+- **Pin to Favorites**.
+
+**Save** keeps the entry. **Connect** connects straight away; RIPley remembers the board so you can reconnect with one tap, and it reuses an existing entry with the same host, port, protocol and username instead of adding a copy.
+
+### Logging in
+
+SSH boards usually have two logins:
+
+1. The SSH login. RIPley asks for the SSH password when you connect. It is used for that connection only and is never saved.
+2. The BBS's own login, which the board asks for in the terminal once you are connected.
+
+Telnet has no separate SSH step. You log in at the board's prompt, and everything you type, password included, is sent unencrypted. RIPley asks you to confirm before every Telnet connection.
+
+## Trusting an SSH host key
+
+The first time you connect to an SSH host, RIPley shows the server's key fingerprint. Compare it with the one the sysop publishes, if they publish one. Choose **Trust and continue** to save it and connect, or **Reject**. **Copy fingerprint** copies the fingerprint so you can paste it into a message or a search; it is the only thing RIPley ever puts on the clipboard. Pressing Back, dismissing the dialog, or waiting 60 seconds all count as Reject. No password is sent before the key is trusted.
+
+If a board you already trust presents a different key, RIPley refuses to connect and shows both fingerprints. That can be a server move or an attack, and the app cannot tell which. If the sysop confirms the new key, choose **Replace trusted key…** and confirm a second time. Otherwise keep refusing, which keeps the saved key and sends nothing.
+
+Host keys are tied to host and port. A saved board entry never overrides them.
+
+## The terminal screen
+
+The board's screen is at the top. RIP pictures keep their 4:3 shape and are never stretched; on a tall phone the space below is used for the controls.
+
+Under the picture:
+
+- **The status line** shows the host, port and protocol, or the reason a connection ended. Tap it to see the whole message.
+- **Disconnect** ends the session after asking "Disconnect?". Choose **Stay connected** to go back. If the connection has already dropped, it returns to the list without asking.
+- **RIP | ANSI** switches between the RIP picture and the plain text view of the same session. The current view is filled in. ANSI view helps when a picture hides text.
+- **Typing: Instant** (or **Typing: Compose**) switches the typing mode (below).
+- **Keyboard** (or **Hide keyboard**) shows or hides the on-screen keyboard. RIPley also raises and lowers it on its own (down for a RIP menu, up for a text screen), and one tap overrides that.
+
+### Typing modes
+
+In **Instant** mode each key is sent to the board as you press it. Use it for menus, door games and full-screen editors.
+
+In **Compose** mode you type a line in a text box and press **Send**, which sends the line and Enter. Lines you sent can be recalled from the history button.
+
+### The key bar
+
+The key bar sends terminal keys that a phone keyboard lacks, in two fixed rows that never scroll. The first row has **Ctrl**, **Esc**, **Bksp** (Backspace), **Enter** and the four arrows. The second has **Tab**, **Space**, **^C** (Ctrl-C), **PgUp**, **PgDn**, **Home**, **End** and **Fn**. **Fn** adds F1 to F12, **Ins** and **Del**.
+
+Tap **Ctrl** and then a letter to send a control code. While it is armed, the button turns red and reads **CTRL ON**, so you can tell without relying on color alone.
+
+### Passwords inside the terminal
+
+When the board asks for a password, use the **Password** button to type it hidden. A hidden entry is sent to the board and then forgotten: it is not shown, not kept in history and not saved. RIPley cannot recognize every board's password prompt automatically, so use the button whenever you are about to type something private.
+
+### Hardware keyboards
+
+USB and Bluetooth keyboards work in the terminal area: letters, Enter, Backspace, Esc, arrows, function keys and Ctrl combinations. See KNOWN-LIMITATIONS.md for an intermittent issue seen in testing.
+
+### Back
+
+- With the keyboard showing, Back hides the keyboard.
+- With the keyboard hidden during a live session, Back asks before disconnecting.
+- When not connected, Back works as usual.
+
+## RIP graphics
+
+Tap a RIP button or clickable area to use it. RIPley sends the board the reply that the picture defines. There is no mouse hover. If a tap does nothing, the picture may not define a clickable area there.
+
+Sound and music commands in RIP content are ignored. Text in RIP pictures uses freely licensed stand-in fonts, so it looks different from the original RIPterm. Built-in RIP icons are not included.
+
+## What is not there yet
+
+No file transfers (ZMODEM and friends), no scrollback, no copy and paste (except the host-key fingerprint in the trust dialog), no SSH key login, and no session logging. The terminal is a fixed 80x25 grid. [KNOWN-LIMITATIONS.md](../KNOWN-LIMITATIONS.md) has the full list.
+
+## Your data
+
+Saved on the phone: your BBS entries and the SSH host keys you chose to trust. Not saved: passwords and session contents. Nothing is sent anywhere except to the board you connect to. Cloud backup and device transfer are turned off. To erase everything, clear the app's storage in Android settings, or uninstall.

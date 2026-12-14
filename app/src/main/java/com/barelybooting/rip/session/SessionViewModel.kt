@@ -1,0 +1,391 @@
+package com.barelybooting.rip.session
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.barelybooting.rip.data.ProfileStore
+import com.barelybooting.rip.NativeRip
+import com.barelybooting.rip.protocol.Ansi
+import com.barelybooting.rip.protocol.RipMux
+import com.barelybooting.rip.protocol.encodeCp437
+import com.barelybooting.rip.transport.Connection
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.io.File
+import java.nio.charset.StandardCharsets
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+
+/** Which top-level screen is showing. */
+enum class Screen { CONNECT, TERMINAL }
+
+/** One rendered terminal state, copied from the engine under its lock. */
+class TerminalFrame(
+    val chars: CharArray,
+    val fg: IntArray,
+    val bg: IntArray,
+    val bitmap: Bitmap?,
+    val rip: Boolean,
+    /** Text cursor row (0..24), or -1 when unknown. Used by the viewport and the password-prompt hint (UI only). */
+    val cursorRow: Int = -1,
+    /**
+     * The RIP picture has something drawn on it. False before any RIP line, and after a RIP_RESET_WINDOWS or an erase
+     * that left the screen blank: the board is showing plain text, so the text gets the whole view (RC5: a blank
+     * picture above the text was the "large black area", owner screenshots 04-06 and 08).
+     */
+    val ripScene: Boolean = rip,
+    /** RIP text window (640x350 EGA pixels), or null for the full screen. See [RipTextWindow]. */
+    val textWindow: RipTextWindow.Window? = null,
+)
+
+/**
+ * Owns the one active session. Native and parser state is guarded by [engine], as in the alpha.
+ * UI state is exposed as StateFlow; the UI never touches the engine directly.
+ *
+ * Host-key questions block the reader thread on a [HostKeyDecision]. Each question is its own attempt: it is decided
+ * once, by an answer, the 60 s timeout, a dismissal, or a session stop, and the first decision wins. Process death
+ * ends every pending question, since its state exists only in this process.
+ */
+class SessionViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val profileStore = ProfileStore(application)
+
+    /** Null until the first saved profile is read from DataStore. */
+    val savedProfile: StateFlow<Profile?> =
+        profileStore.profile.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val engine = Any()
+    private val actions = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(64))
+    private val main = Handler(Looper.getMainLooper())
+    private val pixels = IntArray(640 * 400)
+
+    @Volatile private var conn: Connection? = null
+    @Volatile private var generation = 0
+    @Volatile private var ripRevision = 0L
+    /** Region changes only (RipRegionWatch); a tap is dropped when one arrived since the touch. */
+    @Volatile private var regionWatch = com.barelybooting.rip.protocol.RipRegionWatch()
+    @Volatile private var destroyed = false
+    private var ansi: Ansi? = null
+    private var mux: RipMux? = null
+    private var seenRip = false
+    private var textWindow: RipTextWindow? = null
+    private var sceneRevision = -1L
+    private var sceneDrawn = false
+
+    private val _screen = MutableStateFlow(Screen.CONNECT)
+    val screen: StateFlow<Screen> = _screen.asStateFlow()
+
+    private val _status = MutableStateFlow("")
+    val status: StateFlow<String> = _status.asStateFlow()
+
+    private val _frame = MutableStateFlow<TerminalFrame?>(null)
+    val frame: StateFlow<TerminalFrame?> = _frame.asStateFlow()
+
+    /** True when the user has chosen ANSI-only view over the RIP bitmap. */
+    private val _forceText = MutableStateFlow(false)
+    val forceText: StateFlow<Boolean> = _forceText.asStateFlow()
+
+    /** Alpha behaviour: after the user switches back to RIP, the split view is off. */
+    private val _manualGraphics = MutableStateFlow(false)
+    val manualGraphics: StateFlow<Boolean> = _manualGraphics.asStateFlow()
+
+    private val _trust = MutableStateFlow<TrustRequest?>(null)
+    val trust: StateFlow<TrustRequest?> = _trust.asStateFlow()
+
+    private val _changedKey = MutableStateFlow<HostKeyChange?>(null)
+    val changedKey: StateFlow<HostKeyChange?> = _changedKey.asStateFlow()
+
+    fun connect(profile: Profile, password: String) {
+        viewModelScope.launch { profileStore.save(profile) }
+        stop()
+        val gen = ++generation
+        _screen.value = Screen.TERMINAL
+        _forceText.value = false
+        _manualGraphics.value = false
+        _status.value = "Connecting…"
+        val ver = profile.graphics.probe
+        val c = Connection(
+            profile.ssh, profile.host, profile.port.toInt(), profile.user, password,
+            File(getApplication<Application>().filesDir, "known_hosts"),
+            object : Connection.Listener {
+                override fun status(s: String) {
+                    if (gen == generation) _status.value = s
+                }
+
+                override fun data(b: ByteArray) {
+                    synchronized(engine) {
+                        if (gen != generation) return
+                        val m = mux ?: return
+                        for (z in b) m.accept(z.toInt() and 255)
+                        m.flush()
+                        publish()
+                    }
+                }
+
+                override fun ended() {
+                    // Deliver a trailing command or a held ESC that the stream ended on.
+                    synchronized(engine) {
+                        if (gen != generation) return
+                        mux?.finish()
+                        publish()
+                    }
+                }
+
+                override fun trust(message: String): Boolean = awaitTrust(gen, message)
+
+                override fun hostKeyChanged(host: String, newFingerprint: String, savedFingerprint: String): Boolean =
+                    awaitChangedKey(gen, HostKeyChange(host, newFingerprint, savedFingerprint))
+            },
+        )
+        conn = c
+        actions.execute {
+            try {
+                init(gen, ver)
+                if (gen == generation) c.start() else c.close()
+            } catch (e: Exception) {
+                c.close()
+                failRenderer(gen, e)
+            } catch (e: LinkageError) {
+                c.close()
+                failRenderer(gen, e)
+            }
+        }
+    }
+
+    /** Offline demo: draws a fixed RIP screen with no network. */
+    fun demo() {
+        stop()
+        val gen = ++generation
+        _screen.value = Screen.TERMINAL
+        _forceText.value = false
+        _manualGraphics.value = false
+        _status.value = "Offline demo · no network"
+        actions.execute {
+            try {
+                init(gen, GraphicsMode.RIP_154.probe)
+                synchronized(engine) {
+                    if (gen != generation) return@execute
+                    val s = "\u001b[1;36mRIPley - offline demo\r\n!|*|c0F|R0A0AHA90|c0B|L0A0AHA90|c0E|@0K0KRIPley|\r\n"
+                    val m = mux ?: return@execute
+                    for (z in s.toByteArray(StandardCharsets.US_ASCII)) m.accept(z.toInt() and 255)
+                    m.flush()
+                    publish()
+                }
+            } catch (e: Exception) {
+                failRenderer(gen, e)
+            } catch (e: LinkageError) {
+                failRenderer(gen, e)
+            }
+        }
+    }
+
+    fun disconnect() {
+        stop()
+        _screen.value = Screen.CONNECT
+    }
+
+    fun toggleForceText() {
+        val next = !_forceText.value
+        _forceText.value = next
+        _manualGraphics.value = !next
+    }
+
+    /** Sends text typed by the user. [enter] appends a carriage return. */
+    fun send(text: String, enter: Boolean = false) {
+        conn?.send(encodeCp437(if (enter) text + "\r" else text))
+    }
+
+    fun sendRaw(text: String) {
+        conn?.send(encodeCp437(text))
+    }
+
+    /** A tap in RIP pixel coordinates. Dispatched off the UI thread, as in the alpha. */
+    fun tap(x: Int, y: Int) {
+        val gen = generation
+        val watch = regionWatch
+        val touched = watch.revision
+        try {
+            actions.execute {
+                synchronized(engine) {
+                    if (gen != generation || !seenRip || watch !== regionWatch || watch.revision != touched) return@execute
+                    try {
+                        NativeRip.tap(x, y)
+                        sendBytes(gen, NativeRip.drain())
+                        publish()
+                    } catch (ex: RuntimeException) {
+                        conn?.close()
+                        if (gen == generation) _status.value = "RIP input error; disconnected"
+                    }
+                }
+            }
+        } catch (ignored: RejectedExecutionException) {
+        }
+    }
+
+    override fun onCleared() {
+        destroyed = true
+        stop()
+        actions.shutdownNow()
+    }
+
+    private fun init(gen: Int, ver: String) {
+        synchronized(engine) {
+            if (generation != gen) return
+            NativeRip.reset()
+            seenRip = false
+            sceneRevision = -1L
+            sceneDrawn = false
+            // Every Ansi and RIP-feed output here answers a BBS query: an automatic reply (D-037), not user input.
+            val a = Ansi { s -> sendReply(gen, s.toByteArray(StandardCharsets.US_ASCII)) }
+            ansi = a
+            // RIP_RESET_WINDOWS and RIP_ERASE_WINDOW clear the text window (RIPscrip 1.54). The plain text lives in
+            // the Ansi grid, so clear it there and home the cursor, in stream order (the mux hands the RIP line over
+            // before any text that follows it). Fed as ANSI so the grid code itself is unchanged.
+            val tw = RipTextWindow { CLEAR_TEXT.forEach { a.accept(it.code) } }
+            textWindow = tw
+            val regions = com.barelybooting.rip.protocol.RipRegionWatch()
+            regionWatch = regions
+            mux = RipMux(
+                ver,
+                { a.accept(it) },
+                { b ->
+                    seenRip = true
+                    ripRevision++
+                    regions.feed(b)
+                    tw.feed(b)
+                    NativeRip.feed(b)
+                    sendReply(gen, NativeRip.drain())
+                    if (NativeRip.unsupported()) throw IllegalStateException("Unsupported RIP coordinate mode")
+                },
+                { sendReply(gen, it) },
+            )
+            publish()
+        }
+    }
+
+    /** Copies the engine state into a frame for the UI. Call with [engine] held. */
+    private fun publish() {
+        val a = ansi ?: return
+        val bitmap = if (seenRip) {
+            NativeRip.snapshot(pixels)
+            if (sceneRevision != ripRevision) {
+                sceneRevision = ripRevision
+                sceneDrawn = SceneCheck.drawn(pixels)
+            }
+            Bitmap.createBitmap(pixels, 640, 400, Bitmap.Config.ARGB_8888)
+        } else {
+            null
+        }
+        val tw = textWindow
+        _frame.value = TerminalFrame(
+            a.chars.clone(), a.fg.clone(), a.bg.clone(), bitmap, seenRip, a.y,
+            ripScene = seenRip && sceneDrawn,
+            textWindow = tw?.window,
+        )
+    }
+
+    private fun sendReply(gen: Int, b: ByteArray?) {
+        val c = conn
+        if (b != null && generation == gen && c != null) c.reply(b)
+    }
+
+    private fun sendBytes(gen: Int, b: ByteArray?) {
+        val c = conn
+        if (b != null && generation == gen && c != null) c.send(b)
+    }
+
+    private fun failRenderer(gen: Int, e: Throwable) {
+        if (gen == generation) _status.value = "Renderer unavailable: " + e.javaClass.simpleName
+    }
+
+    /**
+     * Blocks the reader thread until the user decides. Refused on timeout, dismissal, or a closed session.
+     * The UI callback is a no-op once the attempt is decided, so a late callback cannot accept it.
+     */
+    private fun awaitTrust(gen: Int, message: String): Boolean {
+        if (gen != generation || destroyed) return false
+        val req = TrustRequest(message)
+        main.post {
+            if (gen == generation && !destroyed && !req.decision.isDecided()) {
+                _trust.value = req
+                // The 60 s countdown starts when the dialog is shown, so the user gets the full minute.
+                main.postDelayed({ expireTrust(req) }, HOST_KEY_DECISION_MS)
+            } else {
+                req.decide(false)
+            }
+        }
+        // Backstop only: if the UI never shows the dialog, the reader still gives up (refuses) after a bounded wait.
+        val accepted = req.decision.await(HOST_KEY_DECISION_MS + SHOW_SLACK_MS)
+        if (_trust.value === req) _trust.value = null
+        return accepted && gen == generation
+    }
+
+    /**
+     * Blocks the reader thread until the user decides. Refused on timeout, dismissal, or a closed session.
+     * Accepting replacement only sets the decision; the connection then writes the new key before it trusts it.
+     */
+    private fun awaitChangedKey(gen: Int, req: HostKeyChange): Boolean {
+        if (gen != generation || destroyed) return false
+        main.post {
+            if (gen == generation && !destroyed && !req.decision.isDecided()) {
+                _changedKey.value = req
+                main.postDelayed({ expireChangedKey(req) }, HOST_KEY_DECISION_MS)
+            } else {
+                req.answer(false)
+            }
+        }
+        val replaced = req.decision.await(HOST_KEY_DECISION_MS + SHOW_SLACK_MS)
+        if (_changedKey.value === req) _changedKey.value = null
+        return replaced && gen == generation
+    }
+
+    /** The changed-key dialog's second step: from the refuse choice, offer replacement. Refusal stays the default. */
+    fun offerReplaceChangedKey(req: HostKeyChange) {
+        if (_changedKey.value === req) req.offerReplace()
+    }
+
+    /**
+     * Called by the changed-key dialog. Replacement is only accepted at the confirm stage (see [HostKeyChange.answer]),
+     * so a single tap on the first dialog can never replace a saved key.
+     */
+    fun answerChangedKey(req: HostKeyChange, replace: Boolean) {
+        if (req.answer(replace) && _changedKey.value === req) _changedKey.value = null
+    }
+
+    /** Called by the trust dialog. The first decision wins; a late answer after the timeout does nothing. */
+    fun answerTrust(req: TrustRequest, accept: Boolean) {
+        req.decide(accept)
+        if (_trust.value === req) _trust.value = null
+    }
+
+    private fun expireTrust(req: TrustRequest) {
+        req.decide(false)
+        if (_trust.value === req) _trust.value = null
+    }
+
+    private fun expireChangedKey(req: HostKeyChange) {
+        req.answer(false)
+        if (_changedKey.value === req) _changedKey.value = null
+    }
+
+    private fun stop() {
+        generation++
+        // Pending host-key questions belong to the session being stopped: refuse them and clear their dialogs.
+        _trust.value?.decide(false)
+        _trust.value = null
+        _changedKey.value?.answer(false)
+        _changedKey.value = null
+        val c = conn
+        conn = null
+        _frame.value = null
+        if (c != null) Thread(c::close, "bbs-close").start()
+    }
+}

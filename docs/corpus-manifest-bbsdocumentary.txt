@@ -1,0 +1,11 @@
+# BBS Documentary RIPscrip library, fetched 2026-11-30T03:51:02Z over HTTP from http://www.bbsdocumentary.com/library/PROGRAMS/GRAPHICS/RIPSCRIPT/ (HTTPS not served)
+# the files are private corpus: not committed, not redistributed (see corpus-private/, git-ignored)
+e2c097608b7e5c1b7dccc93c03a06ba57f15fb5189c6ebec5cd841673354c6ad *MANIFEST.txt
+d1e2e4a74c3e4b1bae16d5cda3ddcf962e4a89d8ad19f34d97f0750dda84ffce *ripkt100.zip
+25817c60de8bba4b891227f47e31d7b22175d628a0f2764f034907fbdc62c658 *ripple.zip
+1059034d2ddfc548b703aa7b3e47eb4bcc5853eab4e150be8e1538469d6b30bf *ripsc154.zip
+561f18b60b796ca7103d7a1f1b4e401bb6148210a24179c1e0fd4a89c8007bd4 *ripspec.zip
+4cfbf101d77006cb46a99438efa7e9cee3084fd8c78ff5df1063a42554714fc2 *ripspecs.zip
+a1de59ffa776b914e16cb96489b062f787842df73f0759b8e1772747384862df *somerips.zip
+50570ae3646ba5081992ef225316dd7e04ce99b3518cb7e7dba0f979cc9c8a6d *trifts.txt
+3b9710adf9f60b8e62d2c18716a8b8d790d5250ba22cf9c333d081d4740a459b *whitepap.htm

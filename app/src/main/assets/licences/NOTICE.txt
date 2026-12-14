@@ -1,0 +1,59 @@
+RIPley: Retro BBS Terminal - third-party notices
+
+RIPLEY-MIT.txt
+    RIPley itself. MIT License, Copyright (c) 2026 Tony Atkins.
+
+RIPLIB-MIT-LICENSE.txt
+    RIPlib, the RIPscrip renderer (C, in the native library). MIT License, copyright (c) 2026
+    SimVU (Brad Hawthorne). The notice is reproduced unchanged.
+
+DOMINUS-SIL-OFL-1.1.txt
+    Dominus CP437 font, copyright (C) 2020 Dimitar Toshkov Zhekov. SIL Open Font License 1.1.
+    The bitmap font used for text (the 8x16 cell, all 256 glyphs) is the Dominus 16-row CP437
+    font, distributed unmodified and under this license.
+
+ATLAS-286-MIT.txt
+    Atlas 286 8x8 font. MIT License, copyright (c) 2026 Tony Atkins. Used again from 2026-12-06:
+    codes 00h-7Fh of the 8x8 font behind graphics-text font 0 (fonts/font0/, other codes drawn for
+    this project). It was out of use from 2026-11-30 to 2026-12-06 while the Dominus 16-row font
+    was the font 0 cell.
+
+HERSHEY-NOTICE.txt
+    Stroke-font data for the ten RIP stroke-font slots, converted by this project into BGI-format stroke
+    data from the Hershey vector fonts (Dr. A. V. Hershey, U. S. National Bureau of Standards; data format by
+    James Hurt, Cognition, Inc.). Use restriction and acknowledgements reproduced unchanged. From 2026-12-06.
+
+DWBGI-PO-CC0-1.0.txt
+    Stroke-font data converted from the PO (Pixel Operator) family in DosWorld dwbgi. CC0 1.0
+    Universal. Not built into the stroke fonts from 2026-12-06 (replaced by the Hershey data above); the
+    notice stays while the files remain in third_party/.
+
+RIPscrip is a protocol published by TeleGrafix Communications, Inc. The About screen carries
+TeleGrafix's own notice, quoted word for word from the RIPscrip 1.54 specification. RIPley
+does not distribute TeleGrafix or Borland font, icon or bitmap files.
+
+Libraries packaged in the app (Maven artifacts; the full list with versions is docs/release/sbom.cdx.json,
+entries marked ripley:in-apk true)
+
+APACHE-2.0.txt
+    The Apache License, Version 2.0. It covers the AndroidX and Jetpack Compose libraries
+    (androidx.*, Google LLC and The Android Open Source Project), the Kotlin standard library and
+    kotlinx.coroutines, kotlinx.serialization, kotlinx.atomicfu and the JetBrains annotations
+    (JetBrains s.r.o. and contributors), Okio (Square, Inc.), jspecify (jspecify authors) and the
+    Guava listenablefuture stub (Google LLC). None of these libraries ships a NOTICE file in the
+    versions used; the license text is reproduced here because the jars of the non-AndroidX ones carry none.
+
+JSCH-BSD.txt, JSCH-JZLIB-BSD.txt, JSCH-JBCRYPT-ISC.txt
+    JSch, the SSH client library (mwiede fork, com.github.mwiede:jsch): BSD-style license,
+    copyright (c) 2002-2015 Atsuhiko Yamanaka, JCraft, Inc. and contributors. It bundles JZlib
+    (BSD-style, copyright (c) 2000-2011 ymnk, JCraft, Inc.) and jBCrypt (ISC, copyright (c) 2006
+    Damien Miller). Texts are copied unchanged from the META-INF files in the jsch jar.
+
+BOUNCYCASTLE-MIT.txt
+    Bouncy Castle Crypto APIs for Java (org.bouncycastle:bcprov-jdk18on 1.87), used by the SSH client
+    to check Ed25519 host-key signatures. MIT License, copyright (c) 2000-2026 The Legion of the
+    Bouncy Castle Inc. Text copied unchanged from META-INF/LICENSE.md in the bcprov jar.
+
+Protocol Buffers (lite, repackaged inside androidx.datastore:datastore-preferences-external-protobuf):
+    BSD 3-Clause. The license file travels in the APK at
+    META-INF/androidx/datastore/datastore-preferences-external-protobuf/LICENSE.txt.

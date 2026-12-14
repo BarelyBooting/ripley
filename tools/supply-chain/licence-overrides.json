@@ -1,0 +1,18 @@
+{
+ "net.sf.kxml:kxml2:2.3.0": {
+  "name": "BSD-style licence (kxml2 license.txt)",
+  "reason": "POM says 'BSD style' with a dead sourceforge URL; build tooling only (AGP/lint XML parsing), not in the APK. Text not re-fetched."
+ },
+ "org.jdom:jdom2:2.0.6": {
+  "name": "JDOM licence (Apache-style without the acknowledgement clause)",
+  "reason": "POM text; no SPDX id; build tooling only, not in the APK."
+ },
+ "org.sonatype.oss:oss-parent:7": {
+  "name": "n/a: parent POM only, contains no code",
+  "reason": "Sonatype parent POM; no licence element, no artifact code."
+ },
+ "org.sonatype.oss:oss-parent:9": {
+  "name": "n/a: parent POM only, contains no code",
+  "reason": "Sonatype parent POM; no licence element, no artifact code."
+ }
+}

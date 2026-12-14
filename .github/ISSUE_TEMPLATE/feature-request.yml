@@ -1,0 +1,30 @@
+name: Feature request
+description: Suggest something RIPley could do better.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        RIPley is a hobby project with one maintainer, who decides what gets built. Requests are welcome and are read, but an open request is not a promise that it will be implemented. Please leave out passwords, private host details and personal information.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What are you trying to do, and what gets in the way today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you would like to happen
+    validations:
+      required: true
+  - type: textarea
+    id: benefit
+    attributes:
+      label: Who it helps
+      description: For example, people on small phones, sysops testing RIP screens, or Bluetooth keyboard users.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you have tried or considered

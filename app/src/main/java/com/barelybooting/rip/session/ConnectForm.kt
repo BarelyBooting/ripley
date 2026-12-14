@@ -1,0 +1,69 @@
+package com.barelybooting.rip.session
+
+/** The connect form fields that can be wrong, in the order the form shows them. */
+enum class FormField { HOST, PORT, USER }
+
+/** Outcome of validating the connect form. [profile] is non-null exactly when every field is valid. */
+data class ConnectFormResult(
+    val profile: Profile?,
+    val hostError: String?,
+    val portError: String?,
+    val userError: String?,
+) {
+    /** The first invalid field in form order, or null when the form is valid. */
+    val firstInvalid: FormField?
+        get() = when {
+            hostError != null -> FormField.HOST
+            portError != null -> FormField.PORT
+            userError != null -> FormField.USER
+            else -> null
+        }
+}
+
+/** Pure form rules, so the Connect button's behaviour can be tested without a device. */
+object ConnectForm {
+    const val HOST_ERROR = "Enter a hostname or IP address"
+    const val PORT_ERROR = "1–65535"
+    const val USER_ERROR = "Required for SSH"
+    const val SUMMARY_ERROR = "Not connected: check the highlighted fields."
+
+    fun validate(host: String, port: String, user: String, ssh: Boolean, graphics: GraphicsMode): ConnectFormResult {
+        val h = host.trim()
+        val p = port.toIntOrNull()
+        val u = user.trim()
+        val portError = if (p == null || p !in 1..65535) PORT_ERROR else null
+        val hostError = if (h.isEmpty() || h.length > 253 || h.any { it.isWhitespace() || it == '/' }) HOST_ERROR else null
+        val userError = if (ssh && u.isEmpty()) USER_ERROR else null
+        val profile = if (portError == null && hostError == null && userError == null && p != null) {
+            Profile(h, p.toString(), u, ssh, graphics)
+        } else {
+            null
+        }
+        return ConnectFormResult(profile, hostError, portError, userError)
+    }
+
+    /** One line under the closed Advanced header, so saved non-default settings stay visible. */
+    fun advancedSummary(graphics: GraphicsMode, handle: String): String {
+        val g = when (graphics) {
+            GraphicsMode.RIP_154 -> "RIP 1.54 graphics"
+            GraphicsMode.RIP_20 -> "RIP 2.0 graphics (experimental)"
+            GraphicsMode.ANSI_ONLY -> "ANSI only"
+        }
+        return if (handle.isBlank()) g else "$g, handle reminder set"
+    }
+
+    /**
+     * The port after the protocol changes. An empty port or the other protocol's default (22 for SSH, 23 for Telnet)
+     * follows the new protocol; any other port was chosen on purpose and is kept.
+     */
+    fun portAfterProtocolSwitch(port: String, toSsh: Boolean): String =
+        if (port.trim() in listOf("22", "23", "")) (if (toSsh) "22" else "23") else port
+
+    /**
+     * True while the form still holds the values it starts with. The saved profile may be loaded into it only then,
+     * so a late DataStore load can never overwrite anything the user has chosen or typed (D-011 C2). The protocol
+     * and graphics choices count: the first version of this check ignored them.
+     */
+    fun isUntouched(ssh: Boolean, host: String, port: String, user: String, graphics: GraphicsMode): Boolean =
+        ssh && host.isEmpty() && user.isEmpty() && port == "22" && graphics == GraphicsMode.RIP_154
+}

@@ -1,0 +1,237 @@
+package com.barelybooting.rip.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.barelybooting.rip.session.HostKeyChange
+import com.barelybooting.rip.session.ProfilesViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.barelybooting.rip.session.Screen
+import com.barelybooting.rip.session.SessionViewModel
+
+/** Top-level composition: connect or terminal, plus the host-key decision dialogs. */
+@Composable
+fun RipleyApp(vm: SessionViewModel) {
+    val screen by vm.screen.collectAsStateWithLifecycle()
+    val trust by vm.trust.collectAsStateWithLifecycle()
+    val changed by vm.changedKey.collectAsStateWithLifecycle()
+    val profilesVm: ProfilesViewModel = viewModel()
+    val profiles by profilesVm.profiles.collectAsStateWithLifecycle()
+    var showAbout by rememberSaveable { mutableStateOf(false) }
+    // Home is the saved-BBS list. editorFor: null = list, "" = add, otherwise the id of the entry being edited.
+    var editorFor by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // Back behaviour. Current answer (rc7, 2026-12-13): on the terminal, Back is handled by TerminalScreen. While the
+    // keyboard is up, the platform spends the first Back hiding it, so the session continues; the next Back offers
+    // Disconnect in a dialog while a BBS session is live, and returns straight to the list once the session has
+    // ended or failed. While a host-key dialog is up, Back is that dialog's dismissal (a refusal), handled by the
+    // dialog itself. On the connect screen no handler is on, so Back leaves the app.
+    // Superseded (D-011 item A text, 2026-11-30 to rc6): "one Back with the soft keyboard hidden ends the session";
+    // it ran here as BackHandler(enabled = screen == Screen.TERMINAL) { vm.disconnect() }.
+
+    when {
+        showAbout && screen == Screen.CONNECT -> AboutScreen(onBack = { showAbout = false })
+        screen == Screen.CONNECT && editorFor != null -> {
+            val id = editorFor
+            val editing = profiles?.firstOrNull { it.id == id }
+            BackHandler { editorFor = null }
+            ConnectScreen(
+                editing = editing,
+                newId = profilesVm::newId,
+                onConnect = { entry, isNew, pw ->
+                    val saved = profilesVm.saveConnected(entry, isNew)
+                    editorFor = null
+                    vm.connect(saved.toProfile(), pw)
+                },
+                onSave = { entry -> profilesVm.save(entry); editorFor = null },
+                onCancel = { editorFor = null },
+            )
+        }
+        screen == Screen.CONNECT -> HomeScreen(
+            profiles = profiles,
+            onConnect = { b, pw -> vm.connect(profilesVm.saveConnected(b, isNew = false).toProfile(), pw) },
+            onAdd = { editorFor = "" },
+            onEdit = { editorFor = it.id },
+            onDelete = { profilesVm.delete(it.id) },
+            onToggleFavourite = { profilesVm.toggleFavourite(it.id) },
+            onDemo = vm::demo,
+            onAbout = { showAbout = true },
+        )
+        screen == Screen.TERMINAL -> TerminalScreen(vm)
+    }
+
+    trust?.let { req ->
+        // 0.9.0: host, key type and a monospace fingerprint with a Copy button, instead of JSch's raw question.
+        AlertDialog(
+            onDismissRequest = { vm.answerTrust(req, false) },
+            title = { Text(HostKeyText.UNKNOWN_TITLE) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val p = req.prompt
+                    if (p == null) {
+                        Text(req.message)
+                    } else {
+                        Text("RIPley has not seen this server's key before.")
+                        LabeledValue("Host", p.host)
+                        LabeledValue("Key type", p.keyType)
+                        Text("SHA-256 fingerprint", style = MaterialTheme.typography.labelMedium)
+                        Fingerprint(p.fingerprint, FINGERPRINT_TAG)
+                        CopyFingerprint(p.fingerprint)
+                    }
+                    Text(
+                        "Check the fingerprint with the BBS operator through a channel you trust, such as their " +
+                            "website, before you continue. No password is sent until you choose.",
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { vm.answerTrust(req, true) }) { Text(HostKeyText.TRUST) }
+            },
+            dismissButton = {
+                TextButton(onClick = { vm.answerTrust(req, false) }) { Text(HostKeyText.REJECT) }
+            },
+        )
+    }
+
+    changed?.let { req -> ChangedKeyFlow(vm, req) }
+}
+
+@Composable
+private fun ChangedKeyFlow(vm: SessionViewModel, req: HostKeyChange) {
+    val stage by req.stage.collectAsStateWithLifecycle()
+    when (stage) {
+        HostKeyChange.Stage.REFUSE_OR_REPLACE -> ChangedKeyDialog(vm, req)
+        HostKeyChange.Stage.CONFIRM_REPLACE -> ReplaceConfirmDialog(vm, req)
+    }
+}
+
+/** Default answer is refuse. Replacing the saved key is a separate, labelled action in the dismiss slot. */
+@Composable
+private fun ChangedKeyDialog(vm: SessionViewModel, req: HostKeyChange) {
+    AlertDialog(
+        onDismissRequest = { vm.answerChangedKey(req, false) },
+        title = { Text("Host key changed") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "The server's SSH host key no longer matches the key you trusted for ${req.host}. " +
+                        "The operator may have reinstalled the server, or someone may be intercepting the " +
+                        "connection. Nothing was sent, and the connection is on hold.",
+                )
+                Text("Trusted key", style = MaterialTheme.typography.labelMedium)
+                Fingerprint(req.savedFingerprint, SAVED_FINGERPRINT_TAG)
+                Text("Key the server sent now", style = MaterialTheme.typography.labelMedium)
+                Fingerprint(req.newFingerprint, FINGERPRINT_TAG)
+                CopyFingerprint(req.newFingerprint)
+                Text("Keep refusing unless the operator has confirmed the new key.")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { vm.answerChangedKey(req, false) }) { Text("Refuse (keep saved key)") }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = { vm.offerReplaceChangedKey(req) },
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text("Replace trusted key…") }
+        },
+    )
+}
+
+/** Second confirmation before a saved key is replaced. Cancel is the default and refuses. */
+@Composable
+private fun ReplaceConfirmDialog(vm: SessionViewModel, req: HostKeyChange) {
+    AlertDialog(
+        onDismissRequest = { vm.answerChangedKey(req, false) },
+        title = { Text("Replace the saved key for ${req.host}?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("The trusted key will be removed and the new key stored, then the connection continues.")
+                Text("Removed", style = MaterialTheme.typography.labelMedium)
+                Fingerprint(req.savedFingerprint, SAVED_FINGERPRINT_TAG)
+                Text("Stored", style = MaterialTheme.typography.labelMedium)
+                Fingerprint(req.newFingerprint, FINGERPRINT_TAG)
+                Text("Do this only if the operator has confirmed the new key.")
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { vm.answerChangedKey(req, true) },
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) { Text("Replace and connect") }
+        },
+        dismissButton = {
+            TextButton(onClick = { vm.answerChangedKey(req, false) }) { Text("Cancel (keep saved key)") }
+        },
+    )
+}
+
+/** Words of the host-key dialogs that tests and the user guide refer to. */
+object HostKeyText {
+    const val UNKNOWN_TITLE = "Verify SSH server identity"
+    const val TRUST = "Trust and continue"
+    const val REJECT = "Reject"
+    const val COPY = "Copy fingerprint"
+    const val COPIED = "Fingerprint copied"
+}
+
+const val FINGERPRINT_TAG = "host-key-fingerprint"
+const val SAVED_FINGERPRINT_TAG = "host-key-saved-fingerprint"
+const val COPY_FINGERPRINT_TAG = "host-key-copy"
+
+@Composable
+private fun LabeledValue(label: String, value: String) {
+    Column {
+        Text(label, style = MaterialTheme.typography.labelMedium)
+        Text(value, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/** A fingerprint in monospace, selectable, wrapping anywhere it has to (it has no spaces), never cut short. */
+@Composable
+private fun Fingerprint(value: String, tag: String) {
+    SelectionContainer {
+        Text(
+            value,
+            fontFamily = FontFamily.Monospace,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.testTag(tag),
+        )
+    }
+}
+
+/** Copies exactly [fingerprint] (and nothing else) to the clipboard, then says so. Not shown for anything else (D-036). */
+@Composable
+private fun CopyFingerprint(fingerprint: String) {
+    if (!FingerprintClipboard.isFingerprint(fingerprint)) return
+    val context = LocalContext.current
+    var copied by remember(fingerprint) { mutableStateOf(false) }
+    OutlinedButton(
+        onClick = {
+            copied = FingerprintClipboard.copy(context, fingerprint)
+        },
+        modifier = Modifier.heightIn(min = 48.dp).testTag(COPY_FINGERPRINT_TAG),
+    ) { Text(if (copied) HostKeyText.COPIED else HostKeyText.COPY) }
+}

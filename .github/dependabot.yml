@@ -1,0 +1,10 @@
+# Dependabot proposes updates to the pinned GitHub Actions (it keeps the full-SHA pins and their
+# version comments). Gradle dependencies are not listed: each change there needs gradle/verification-metadata.xml
+# regenerated and reviewed, which is done by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3
