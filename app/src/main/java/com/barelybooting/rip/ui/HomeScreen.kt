@@ -146,8 +146,9 @@ fun HomeScreen(
             title = { Text("Delete ${b.displayName}?") },
             text = {
                 Text(
-                    "The saved entry is removed from this phone. A trusted SSH host key for ${b.host}:${b.port} is " +
-                        "kept, so reconnecting later still checks the same identity.",
+                    "The saved entry and its last-connection record are removed from this phone. A trusted SSH " +
+                        "host key for ${b.host}:${b.port} is kept, so reconnecting later still checks the same " +
+                        "identity. To remove trusted keys, use Clear connection data under About.",
                 )
             },
             confirmButton = {

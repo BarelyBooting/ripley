@@ -1,26 +1,48 @@
 package com.barelybooting.rip.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.barelybooting.rip.data.ConnectionData
+import com.barelybooting.rip.data.ProfileStore
+import java.io.File
 
 /**
  * About box with the licence texts that ship inside the APK under assets/licences/.
@@ -47,7 +69,9 @@ fun AboutScreen(onBack: () -> Unit) {
             -1
         }
     }
-    val storage = remember(saved) {
+    // Bumped after "Clear connection data", so the storage check below is read again.
+    var cleared by remember { mutableIntStateOf(0) }
+    val storage = remember(saved, cleared) {
         val pm = context.packageManager
         val info = try { pm.getPackageInfo(context.packageName, 0) } catch (e: Exception) { null }
         val installer = try {
@@ -102,6 +126,9 @@ fun AboutScreen(onBack: () -> Unit) {
         storage.forEach { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth()) }
         Spacer(Modifier.height(12.dp))
 
+        ClearConnectionData(onCleared = { cleared++ })
+        Spacer(Modifier.height(12.dp))
+
         Text("Licenses", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
         if (licences.isEmpty()) {
@@ -116,5 +143,103 @@ fun AboutScreen(onBack: () -> Unit) {
         OutlinedButton(onClick = onBack, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
             Text("Back")
         }
+    }
+}
+
+/** Words of "Clear connection data" (#19), for the device tests and the user guide. */
+object ClearDataText {
+    const val HEADING = "Connection data"
+    const val EXPLAIN =
+        "RIPley remembers the last board you connected to (host, port, protocol and SSH username) and the SSH host " +
+            "keys you chose to trust. Deleting a board also removes its last-connection record. Your saved BBS list " +
+            "is not changed here."
+    const val BUTTON = "Clear connection data"
+    const val TITLE = "Clear connection data?"
+    const val BODY =
+        "This removes the record of your last connection: host, port, protocol and SSH username. " +
+            "Your saved BBS list is not changed."
+    const val HOST_KEYS = "Also remove all trusted SSH host keys"
+    const val HOST_KEYS_NOTE =
+        "If you remove them, each SSH board shows its key fingerprint again the next time you connect, and you " +
+            "need to verify it before you log in."
+    const val CONFIRM = "Clear"
+    const val CANCEL = "Cancel"
+    const val DONE = "Connection data cleared. Trusted host keys were kept."
+    const val DONE_WITH_KEYS = "Connection data and trusted host keys cleared."
+    const val FAILED = "Could not clear connection data. Try again, or clear the app's storage in Android settings."
+}
+
+const val CLEAR_DATA_BUTTON_TAG = "clear-connection-data"
+const val CLEAR_DATA_HOST_KEYS_TAG = "clear-connection-data-host-keys"
+
+/**
+ * #19: clears the last-connection record and, only when the box is ticked, every trusted SSH host key. About is shown
+ * only on the home screen, so no session is using known_hosts while this runs.
+ */
+@Composable
+private fun ClearConnectionData(onCleared: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var asking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<String?>(null) }
+
+    Text(ClearDataText.HEADING, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+    Text(ClearDataText.EXPLAIN, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth())
+    OutlinedButton(
+        onClick = { result = null; asking = true },
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(top = 8.dp).testTag(CLEAR_DATA_BUTTON_TAG),
+    ) { Text(ClearDataText.BUTTON) }
+    result?.let {
+        Text(
+            it,
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+
+    if (asking) {
+        var hostKeys by remember { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(ClearDataText.TITLE) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(ClearDataText.BODY)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .toggleable(value = hostKeys, role = Role.Checkbox, onValueChange = { hostKeys = it })
+                            .testTag(CLEAR_DATA_HOST_KEYS_TAG),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = hostKeys, onCheckedChange = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(ClearDataText.HOST_KEYS)
+                    }
+                    Text(ClearDataText.HOST_KEYS_NOTE, style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val alsoKeys = hostKeys
+                        asking = false
+                        scope.launch {
+                            result = try {
+                                ConnectionData.clear(ProfileStore(context), File(context.filesDir, "known_hosts"), alsoKeys)
+                                if (alsoKeys) ClearDataText.DONE_WITH_KEYS else ClearDataText.DONE
+                            } catch (e: Exception) {
+                                if (e is kotlinx.coroutines.CancellationException) throw e
+                                ClearDataText.FAILED
+                            }
+                            onCleared()
+                        }
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text(ClearDataText.CONFIRM) }
+            },
+            dismissButton = { TextButton(onClick = { asking = false }) { Text(ClearDataText.CANCEL) } },
+        )
     }
 }

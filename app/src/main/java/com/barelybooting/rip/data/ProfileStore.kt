@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.map
  *
  * Since schema 2 (the saved-BBS list, [BbsProfileStore]) this store is the rc3 record that the list migrates from.
  * It is still written on every connect, so an rc3 build installed over a newer one keeps its last connection.
+ * Since 0.9.1 (#19) it is cleared when its board is deleted ([forget]) and by "Clear connection data" in About ([clear]).
  */
 private val Context.profileDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "profile",
@@ -43,7 +44,7 @@ class ProfileStore(private val store: DataStore<Preferences>) {
 
     /** Removes the last-connection record (#19). Afterwards [profile] is null. */
     suspend fun clear() {
-        // STUB (failing-test commit): implemented in the next commit.
+        store.edit { it.clear() }
     }
 
     /**
@@ -51,8 +52,14 @@ class ProfileStore(private val store: DataStore<Preferences>) {
      * board's host and SSH username do not stay on the phone. Returns true when a record was removed.
      */
     suspend fun forget(bbs: SavedBbs): Boolean {
-        // STUB (failing-test commit): implemented in the next commit.
-        return false
+        var removed = false
+        store.edit { p ->
+            if (refersTo(decode(p), bbs)) {
+                p.clear()
+                removed = true
+            }
+        }
+        return removed
     }
 
     companion object {
@@ -67,10 +74,12 @@ class ProfileStore(private val store: DataStore<Preferences>) {
          * True when [record] is the last connection to [bbs]: same host (any case), port and protocol, and for SSH
          * the same username. The graphics setting does not matter.
          */
-        fun refersTo(record: Profile?, bbs: SavedBbs): Boolean {
-            // STUB (failing-test commit): implemented in the next commit.
-            return false
-        }
+        fun refersTo(record: Profile?, bbs: SavedBbs): Boolean =
+            record != null &&
+                record.host.equals(bbs.host, ignoreCase = true) &&
+                record.port.trim().toIntOrNull() == bbs.port &&
+                record.ssh == bbs.ssh &&
+                (!bbs.ssh || record.user == bbs.sshUser)
 
         /** The rc3 profile held in [p], or null when none was ever saved. */
         fun decode(p: Preferences): Profile? =

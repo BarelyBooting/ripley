@@ -16,7 +16,7 @@ object ConnectionData {
             removed = current.firstOrNull { it.id == id }
             SavedBbsList.delete(current, id)
         }
-        // STUB (failing-test commit): the record is cleared in the next commit.
+        removed?.let { last.forget(it) }
     }
 
     /**
@@ -24,6 +24,7 @@ object ConnectionData {
      * [hostKeys] is true. The saved-BBS list is not touched.
      */
     suspend fun clear(last: ProfileStore, knownHosts: File, hostKeys: Boolean) {
-        // STUB (failing-test commit): implemented in the next commit.
+        last.clear()
+        if (hostKeys) KnownHostsStore.clear(knownHosts)
     }
 }

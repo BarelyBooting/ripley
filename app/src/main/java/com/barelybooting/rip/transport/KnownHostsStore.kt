@@ -88,7 +88,9 @@ internal object KnownHostsStore {
      */
     fun clear(file: File) {
         synchronized(lock) {
-            // STUB (failing-test commit): implemented in the next commit.
+            File(file.parentFile, file.name + ".tmp").delete()
+            file.delete()
+            if (file.exists()) throw java.io.IOException("could not delete ${file.name}")
         }
     }
 
