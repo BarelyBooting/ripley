@@ -10,6 +10,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Manual runs on any branch (Actions tab or `gh workflow run ci.yml --ref <branch>`), for branches that have
+  # no pull request yet. Same jobs, same permissions, no secrets.
+  workflow_dispatch:
 
 permissions:
   contents: read
