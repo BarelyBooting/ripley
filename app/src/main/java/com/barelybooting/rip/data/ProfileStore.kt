@@ -25,19 +25,34 @@ private val Context.profileDataStore: DataStore<Preferences> by preferencesDataS
     produceMigrations = { context -> listOf(SharedPreferencesMigration(context, "profile")) },
 )
 
-class ProfileStore(private val context: Context) {
+class ProfileStore(private val store: DataStore<Preferences>) {
+    constructor(context: Context) : this(context.profileDataStore)
 
     /** Null until a profile has been saved. */
-    val profile: Flow<Profile?> = context.profileDataStore.data.map(::decode)
+    val profile: Flow<Profile?> = store.data.map(::decode)
 
     suspend fun save(profile: Profile) {
-        context.profileDataStore.edit { p ->
+        store.edit { p ->
             p[HOST] = profile.host
             p[PORT] = profile.port
             p[USER] = profile.user
             p[PROTO] = if (profile.ssh) 0 else 1
             p[GRAPHICS] = profile.graphics.ordinal
         }
+    }
+
+    /** Removes the last-connection record (#19). Afterwards [profile] is null. */
+    suspend fun clear() {
+        // STUB (failing-test commit): implemented in the next commit.
+    }
+
+    /**
+     * Removes the last-connection record when it is for [bbs] (#19): called when that board is deleted, so the
+     * board's host and SSH username do not stay on the phone. Returns true when a record was removed.
+     */
+    suspend fun forget(bbs: SavedBbs): Boolean {
+        // STUB (failing-test commit): implemented in the next commit.
+        return false
     }
 
     companion object {
@@ -47,6 +62,15 @@ class ProfileStore(private val context: Context) {
         internal val USER = stringPreferencesKey("user")
         internal val PROTO = intPreferencesKey("proto")
         internal val GRAPHICS = intPreferencesKey("graphics")
+
+        /**
+         * True when [record] is the last connection to [bbs]: same host (any case), port and protocol, and for SSH
+         * the same username. The graphics setting does not matter.
+         */
+        fun refersTo(record: Profile?, bbs: SavedBbs): Boolean {
+            // STUB (failing-test commit): implemented in the next commit.
+            return false
+        }
 
         /** The rc3 profile held in [p], or null when none was ever saved. */
         fun decode(p: Preferences): Profile? =
