@@ -121,11 +121,12 @@ class SshConnectionTest {
         awaitStatus(firstListener, "Connected")
         c1.close()
         assertEquals(1, firstListener.trustCalls.get(), "first use should prompt once")
-        first.stop(true)
-        servers.clear()
+        // #23: the same server, same port, now presenting a different host key. Stopping it and binding the port
+        // again failed with BindException on CI (the closed connection's port is briefly unavailable).
+        val keyB = newKey()
+        first.keyPairProvider = KeyPairProvider { _ -> listOf(keyB) }
 
         val attemptsBefore = passwordAttempts.get()
-        startServer(port, newKey())
         val secondListener = recordingListener(ByteArrayOutputStream(), CountDownLatch(1), trustAnswer = true)
         val c2 = Connection(true, "127.0.0.1", port, "tony", "secret", File(dir, "known_hosts"), secondListener)
         c2.start()
