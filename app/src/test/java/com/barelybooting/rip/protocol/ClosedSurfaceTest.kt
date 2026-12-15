@@ -76,6 +76,14 @@ class ClosedSurfaceTest {
         assertTrue(scan("ui/FingerprintClipboard.kt", "cm.setPrimaryClip(ClipData.newPlainText(a, b)) as ClipboardManager").isEmpty())
         assertTrue(scan("ui/FingerprintClipboard.kt", "val t = cm.primaryClip").isNotEmpty())
         assertTrue(scan("ui/RipleyApp.kt", "cm.setPrimaryClip(ClipData.newPlainText(a, b))").isNotEmpty())
+        // 0.9.1 (#22): launches for the report screen, in one file, to two fixed targets only.
+        val email = "startActivity(Intent(Intent.ACTION_SENDTO, ReportDraft.MAILTO.toUri()).putExtra(Intent.EXTRA_TEXT, t))"
+        val hotlines = "startActivity(Intent(Intent.ACTION_VIEW, ReportText.HOTLINES_URL.toUri()))"
+        assertEquals(emptyList<String>(), scan("ui/ReportLaunch.kt", email + "\n" + hotlines))
+        assertTrue(scan("ui/RipleyApp.kt", email).isNotEmpty())
+        assertTrue(scan("ui/ReportLaunch.kt", "startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))").isNotEmpty())
+        assertTrue(scan("ui/ReportLaunch.kt", email + "\nstartActivity(Intent(Intent.ACTION_VIEW, \"https://x.example\".toUri()))").isNotEmpty())
+        assertTrue(scan("ui/ReportLaunch.kt", "startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s)))").isNotEmpty())
     }
 
     @Test
