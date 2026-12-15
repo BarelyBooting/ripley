@@ -22,10 +22,12 @@
     <!-- #20: drop the AndroidX emoji2 initializer that the Compose libraries register. It can ask Google Play
          services for a downloadable emoji font, a network request the user did not choose. RIPley draws BBS text in
          its own fonts and never uses EmojiCompat. This entry only edits the merged manifest; it declares no provider
-         of its own. Other androidx.startup initializers are kept. -->
+         of its own. Other androidx.startup initializers are kept. androidx.startup reaches the app only as a
+         runtime dependency of the AndroidX libraries, so lint cannot see the class at compile time (MissingClass). -->
     <provider
         android:name="androidx.startup.InitializationProvider"
         android:authorities="${applicationId}.androidx-startup"
+        tools:ignore="MissingClass"
         tools:node="merge">
       <meta-data
           android:name="androidx.emoji2.text.EmojiCompatInitializer"
