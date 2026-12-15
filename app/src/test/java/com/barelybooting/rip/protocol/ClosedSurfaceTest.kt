@@ -86,8 +86,19 @@ class ClosedSurfaceTest {
         val actions = Regex("""<action\s+android:name="([^"]+)"""").findAll(m).map { it.groupValues[1] }.toList()
         assertEquals(listOf("android.intent.action.MAIN"), actions, "no deep-link or VIEW/SEND intent filter may be added")
         assertEquals(1, Regex("""android:exported="true"""").findAll(m).count())
-        assertTrue(!m.contains("<provider") && !m.contains("<receiver") && !m.contains("<service"))
+        // 0.9.1 (#20): a provider block that only removes library entries from the merged manifest declares nothing.
+        val declared = removalOnlyProvider.replace(m, "")
+        assertTrue(!declared.contains("<provider") && !declared.contains("<receiver") && !declared.contains("<service"))
+        // Guard check, both ways: a removal-only block is dropped, a block that adds or declares anything is not.
+        val removal = """<provider android:name="androidx.startup.InitializationProvider" tools:node="merge">
+            <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove" /></provider>"""
+        assertEquals("", removalOnlyProvider.replace(removal, ""))
+        assertTrue(removalOnlyProvider.replace(removal.replace("tools:node=\"remove\"", "android:value=\"x\""), "").contains("<provider"))
+        assertTrue(removalOnlyProvider.replace("""<provider android:name=".P" android:authorities="x" />""", "").contains("<provider"))
     }
+
+    private val removalOnlyProvider =
+        Regex("""<provider\b[^>]*tools:node="merge"[^>]*>\s*(?:<meta-data\b[^>]*tools:node="remove"[^>]*/>\s*)+</provider>""")
 
     @Test
     fun nativeSourcesRegisterNoUrlHandlerAndOpenNoFiles() {
