@@ -1,6 +1,6 @@
 # Known limitations
 
-This is RIPley 0.9.1, a public beta. 0.9.1 changes only privacy details (see [CHANGELOG.md](CHANGELOG.md)); the test results below are from 0.9.0 unless they say otherwise. These are the things we know about. If you hit something that is not here, please [open an issue](https://github.com/BarelyBooting/ripley/issues).
+This is RIPley 0.9.1, a public beta. 0.9.1 adds privacy and safety features (see [CHANGELOG.md](CHANGELOG.md)); the test results below are from 0.9.0 unless they say otherwise. These are the things we know about. If you hit something that is not here, please [open an issue](https://github.com/BarelyBooting/ripley/issues).
 
 ## Features that are not there yet
 
@@ -24,6 +24,7 @@ This is RIPley 0.9.1, a public beta. 0.9.1 changes only privacy details (see [CH
 - **Telnet is unencrypted.** Anything you type on a Telnet session, including passwords, can be read by anyone on the network path. RIPley warns before each Telnet connection. Prefer SSH.
 - **Password prompts are not always detected.** The hidden **Password** entry is there for you to use; RIPley cannot recognize every board's password prompt on its own.
 - **No screen to review host keys one by one.** **Clear connection data** under About can remove all trusted SSH host keys at once, but there is no list for viewing or removing a single key yet (issue #16).
+- **Blocking works by host name only.** A blocked board can still be reached under another name or its IP address. RIPley cannot filter what a board sends or block people inside a board.
 - **Saved data is not encrypted at rest.** Saved BBS entries, the most recent connection record and trusted host keys sit in the app's private storage, which Android protects from other apps, but RIPley does not encrypt them further. No passwords are stored.
 - **Dependency signatures are only partly checked.** The build verifies a SHA-256 checksum for every downloaded dependency. Gradle's PGP signature verification is not turned on yet. See [docs/BUILD.md](docs/BUILD.md).
 

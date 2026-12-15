@@ -6,7 +6,7 @@ RIPley: Retro BBS Terminal connects to BBSes over SSH or Telnet. It shows ANSI t
 
 It is free software. RIPley's own code is under the MIT License.
 
-**Status: public beta, v0.9.1.** Version 0.9.1 is a small privacy update to 0.9.0 (see [CHANGELOG.md](CHANGELOG.md)). 0.9.0 was tested on emulators and, as the RC7 build, on a physical Android phone, and it still has rough edges. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
+**Status: public beta, v0.9.1.** Version 0.9.1 is a privacy and safety update to 0.9.0 (see [CHANGELOG.md](CHANGELOG.md)). 0.9.0 was tested on emulators and, as the RC7 build, on a physical Android phone, and it still has rough edges. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
 
 | | |
 |---|---|
@@ -35,7 +35,7 @@ If you ran a private pre-release build, read the upgrade note in the release not
 
 ## First connection
 
-1. Open RIPley and tap **Add BBS**.
+1. Open RIPley, read the short terms of use and tap **I agree**. Then tap **Add BBS**.
 2. Pick **SSH (encrypted)** or **Telnet (unencrypted)**. The port follows the protocol (22 or 23) unless you typed your own.
 3. Enter the host name or IP address. For SSH, also enter the SSH username.
 4. Leave **Graphics compatibility** on RIP 1.54 unless you have a reason to change it.
@@ -87,11 +87,14 @@ Stored on the phone, in the app's private storage:
 
 - your saved BBS entries (name, host, port, protocol, graphics setting, SSH username, the optional BBS handle reminder, favorite flag and the time of your last connection);
 - a record of your most recent connection (host, port, protocol, graphics setting and SSH username);
-- the SSH host keys you chose to trust.
+- the SSH host keys you chose to trust;
+- that you accepted the terms of use, and the hosts you blocked.
 
 Not stored: passwords and session contents. Cloud backup and device-to-device transfer are turned off for all of the app's data.
 
 Deleting a board also removes the most recent connection record when it is for that board. **Clear connection data** under About removes that record and, only if you tick the box, all trusted SSH host keys; each SSH board then asks you to verify its key again. To erase everything, clear the app's storage in Android settings or uninstall it.
+
+**Report this board** (in a board's menu or on the session screen) opens an email draft to hello@barelybooting.com in your own email app, holding only the board's host name and port. RIPley sends nothing itself; you decide whether to send it. RIPley cannot filter what a board sends, block people inside a board, or take a board down; the board's operator is the first contact. A blocked host stays blocked until you unblock it under About.
 
 Since 0.9.1, RIPley removes the AndroidX emoji font initializer, which could otherwise ask Google Play services to download an emoji font. RIPley draws BBS text with its own fonts.
 
