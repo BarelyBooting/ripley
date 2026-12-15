@@ -1,6 +1,10 @@
 # RIPley user guide
 
-This guide covers RIPley 0.9.0. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
+This guide covers RIPley 0.9.1. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
+
+## Terms of use
+
+The first time you open RIPley it shows short terms of use: what RIPley is, that each board is run by its own operator, what is not acceptable and how to report. You tap **I agree** before you can reach the board list. RIPley remembers the answer on the phone. **Terms of use** under About shows them again.
 
 ## The home screen
 
@@ -11,9 +15,28 @@ From the home screen you can also:
 - tap **Add BBS** to create a new entry;
 - open a board's menu (⋮) to edit or delete it, and tap the star to pin or unpin it;
 - open the **Offline graphics demo**, which draws a built-in RIP picture with no network use;
-- open **About and licenses**, which shows the RIPscrip attribution and every bundled license text.
+- open **About and licenses**, which shows the RIPscrip attribution, a **Privacy policy** link, **Clear connection data** and every bundled license text.
 
-Deleting a saved board does not delete its trusted SSH host key. If you add the same board again later, RIPley still checks that it presents the same key.
+Deleting a saved board also deletes RIPley's record of your most recent connection if it was to that board. It does not delete the board's trusted SSH host key. If you add the same board again later, RIPley still checks that it presents the same key.
+
+## Reporting and blocking a board
+
+**Report this board…** is in each board's menu (⋮), and **Report** is on the session screen while you are connected. The report screen:
+
+- reminds you that the board's operator (sysop) runs the board and is the first person to contact;
+- **Email a report** opens a draft to hello@barelybooting.com in your own email app. It contains only the board's host name and port. You add what you saw and send it yourself; RIPley sends nothing. Do not attach illegal material;
+- **Find a hotline (inhope.org)** opens INHOPE's page for finding the hotline in your country, for child sexual abuse material. Report other illegal content to the police;
+- **Block this board** stops RIPley from connecting to that host. Blocking during a session ends the session.
+
+Blocked boards are listed under **Blocked boards** in About, each with an **Unblock** button. RIPley can't filter what a board sends, block people inside a board, or take a board down.
+
+## Clearing connection data
+
+**Clear connection data** under About removes the record of your most recent connection (host, port, protocol, graphics setting and SSH username). Your saved BBS list stays as it is.
+
+In the confirmation dialog you can also tick **Also remove all trusted SSH host keys**. Then every SSH board shows its key fingerprint again the next time you connect, and you need to verify it before you log in. Leave the box unticked to keep your trusted keys.
+
+The **Privacy policy** link opens <https://barelybooting.com/ripley/privacy/> in your browser. RIPley does not load it until you tap the link.
 
 ## Adding or editing a BBS
 

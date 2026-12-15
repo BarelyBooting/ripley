@@ -82,3 +82,13 @@ We have not yet measured whether two clean builds of the same commit produce ide
 ## Versioning
 
 `app/build.gradle.kts` holds four numbers (major, minor, patch, release candidate). The version code is derived from them and always increases: `MAJOR*1000000 + MINOR*10000 + PATCH*100 + N` for release candidate N, or `+ 99` for a final release. 0.9.0 is version code 90099.
+
+### Channels and version codes
+
+RIPley ships on two channels, GitHub Releases and Google Play, and both use the same version code sequence.
+
+- **One build per release.** A release is one tagged, qualified commit. The GitHub APK and the Google Play bundle are built from that commit with the same version name and version code, and the release notes record their hashes and certificate fingerprints.
+- **Codes only go up and are never reused**, even for a withdrawn release.
+- **Release candidates** sit between the previous release and their own final release (0.9.2-rc1 is 90201: above 0.9.1 at 90199, below 0.9.2 at 90299). An rc may go to a Play testing track or a GitHub prerelease, but never after its final release, because Android would treat it as older.
+- **Qualification builds** (`-PripleyQualVersionBump=N`, version name `-qualbumpN`) only test updates on emulators and test phones. They are never published on any channel, because their codes can collide with a later release candidate. `tools/release-check.py` rejects them: it expects the version code the formula gives without the bump.
+- **Signing.** Both channels use the same app signing certificate (SHA-256 `ef663a9d32cfba3711d0bfe97fefbf4e64b98b720acb1bdae196688a94856be6`). Google Play signs its APKs with it, so an install from either channel updates in place from the other, as long as the new version code is higher. Android refuses a lower version code over a higher one, and uninstalling to switch channels deletes saved boards and trusted host keys.

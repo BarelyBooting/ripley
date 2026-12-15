@@ -6,7 +6,7 @@ RIPley: Retro BBS Terminal connects to BBSes over SSH or Telnet. It shows ANSI t
 
 It is free software. RIPley's own code is under the MIT License.
 
-**Status: public beta, v0.9.0.** It has been tested on emulators and, as the RC7 build, on a physical Android phone, and it still has rough edges. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
+**Status: public beta, v0.9.1.** Version 0.9.1 is a privacy and safety update to 0.9.0 (see [CHANGELOG.md](CHANGELOG.md)). 0.9.0 was tested on emulators and, as the RC7 build, on a physical Android phone, and it still has rough edges. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
 
 | | |
 |---|---|
@@ -26,16 +26,16 @@ You need:
 
 Steps:
 
-1. Download `RIPley-0.9.0.apk` and `SHA256SUMS` from the release.
+1. Download `RIPley-0.9.1.apk` and `SHA256SUMS` from the release.
 2. Check the file. On Linux or macOS run `sha256sum -c SHA256SUMS` (on Windows, `certutil -hashfile <file> SHA256` and compare by eye).
 3. Optionally, check the signature with the Android SDK's `apksigner verify --print-certs <file>`. The certificate SHA-256 digest must be `ef663a9d32cfba3711d0bfe97fefbf4e64b98b720acb1bdae196688a94856be6` (in colon form, `EF:66:3A:9D:32:CF:BA:37:11:D0:BF:E9:7F:EF:BF:4E:64:B9:8B:72:0A:CB:1B:DA:E1:96:68:8A:94:85:6B:E6`), from the certificate "CN=RIPley release signing key, O=RIPley".
 4. Copy the APK to the phone, open it from Files, and allow "Install unknown apps" for that app when Android asks. You can turn that permission off again afterwards.
 
-If you ran a private pre-release build, read the upgrade note in the release notes first. v0.9.0 is signed with a new, dedicated release key, so Android will not install it over those builds: you must uninstall the test build first, then install 0.9.0. Uninstalling RIPley deletes your saved BBS list and the SSH host keys you trusted. RIPley never stores passwords, so none are lost. After reinstalling, each SSH board asks you to verify its key again. Android backup does not bring the data back, so write down your BBS list before you uninstall.
+If you ran a private pre-release build, read the upgrade note in the release notes first. Since v0.9.0, releases are signed with a new, dedicated release key, so Android will not install them over those builds: you must uninstall the test build first, then install the release. 0.9.1 installs over 0.9.0 and keeps your data. Uninstalling RIPley deletes your saved BBS list and the SSH host keys you trusted. RIPley never stores passwords, so none are lost. After reinstalling, each SSH board asks you to verify its key again. Android backup does not bring the data back, so write down your BBS list before you uninstall.
 
 ## First connection
 
-1. Open RIPley and tap **Add BBS**.
+1. Open RIPley, read the short terms of use and tap **I agree**. Then tap **Add BBS**.
 2. Pick **SSH (encrypted)** or **Telnet (unencrypted)**. The port follows the protocol (22 or 23) unless you typed your own.
 3. Enter the host name or IP address. For SSH, also enter the SSH username.
 4. Leave **Graphics compatibility** on RIP 1.54 unless you have a reason to change it.
@@ -81,14 +81,22 @@ A key bar gives you Ctrl, Esc, Tab, Backspace, Enter, the four arrow keys and mo
 
 ## Privacy
 
-RIPley has no telemetry, analytics, advertising, crash reporting or accounts, and no server of its own. It asks for one permission, Internet access, and connects only to the hosts you enter.
+RIPley has no telemetry, analytics, advertising, crash reporting or accounts, and no server of its own. It asks for one permission, Internet access, and connects only to the hosts you enter. The only other web request it can cause is opening the privacy policy in your browser, and only when you tap **Privacy policy** under About. The full policy is at <https://barelybooting.com/ripley/privacy/>.
 
 Stored on the phone, in the app's private storage:
 
 - your saved BBS entries (name, host, port, protocol, graphics setting, SSH username, the optional BBS handle reminder, favorite flag and the time of your last connection);
-- the SSH host keys you chose to trust.
+- a record of your most recent connection (host, port, protocol, graphics setting and SSH username);
+- the SSH host keys you chose to trust;
+- that you accepted the terms of use, and the hosts you blocked.
 
-Not stored: passwords and session contents. Cloud backup and device-to-device transfer are turned off for all of the app's data. To erase everything, clear the app's storage in Android settings or uninstall it.
+Not stored: passwords and session contents. Cloud backup and device-to-device transfer are turned off for all of the app's data.
+
+Deleting a board also removes the most recent connection record when it is for that board. **Clear connection data** under About removes that record and, only if you tick the box, all trusted SSH host keys; each SSH board then asks you to verify its key again. To erase everything, clear the app's storage in Android settings or uninstall it.
+
+**Report this board** (in a board's menu or on the session screen) opens an email draft to hello@barelybooting.com in your own email app, holding only the board's host name and port. RIPley sends nothing itself; you decide whether to send it. RIPley cannot filter what a board sends, block people inside a board, or take a board down; the board's operator is the first contact. A blocked host stays blocked until you unblock it under About.
+
+Since 0.9.1, RIPley removes the AndroidX emoji font initializer, which could otherwise ask Google Play services to download an emoji font. RIPley draws BBS text with its own fonts.
 
 ## Reporting problems
 

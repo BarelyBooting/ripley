@@ -66,12 +66,16 @@ fun HomeScreen(
     onToggleFavourite: (SavedBbs) -> Unit,
     onDemo: () -> Unit,
     onAbout: () -> Unit,
+    onReport: (SavedBbs) -> Unit = {},
+    /** #22: false for a blocked host; the caller then says so instead of connecting. */
+    canConnect: (SavedBbs) -> Boolean = { true },
 ) {
     var askPassword by remember { mutableStateOf<SavedBbs?>(null) }
     var askTelnet by remember { mutableStateOf<SavedBbs?>(null) }
     var askDelete by remember { mutableStateOf<SavedBbs?>(null) }
 
     fun tap(b: SavedBbs) {
+        if (!canConnect(b)) return
         if (b.ssh) askPassword = b else askTelnet = b
     }
 
@@ -108,7 +112,7 @@ fun HomeScreen(
                     )
                     items.forEach { b ->
                         BbsCard(b, onTap = { tap(b) }, onEdit = { onEdit(b) }, onDelete = { askDelete = b },
-                            onToggleFavourite = { onToggleFavourite(b) })
+                            onToggleFavourite = { onToggleFavourite(b) }, onReport = { onReport(b) })
                     }
                 }
             }
@@ -146,8 +150,9 @@ fun HomeScreen(
             title = { Text("Delete ${b.displayName}?") },
             text = {
                 Text(
-                    "The saved entry is removed from this phone. A trusted SSH host key for ${b.host}:${b.port} is " +
-                        "kept, so reconnecting later still checks the same identity.",
+                    "The saved entry and its last-connection record are removed from this phone. A trusted SSH " +
+                        "host key for ${b.host}:${b.port} is kept, so reconnecting later still checks the same " +
+                        "identity. To remove trusted keys, use Clear connection data under About.",
                 )
             },
             confirmButton = {
@@ -168,6 +173,7 @@ private fun BbsCard(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onToggleFavourite: () -> Unit,
+    onReport: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     ElevatedCard(Modifier.fillMaxWidth().testTag(BBS_CARD_TAG)) {
@@ -208,6 +214,7 @@ private fun BbsCard(
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit() })
                     DropdownMenuItem(text = { Text("Delete…") }, onClick = { menu = false; onDelete() })
+                    DropdownMenuItem(text = { Text("Report this board…") }, onClick = { menu = false; onReport() })
                 }
             }
         }

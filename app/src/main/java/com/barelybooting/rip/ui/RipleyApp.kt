@@ -25,7 +25,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.barelybooting.rip.data.Safety
 import com.barelybooting.rip.session.HostKeyChange
+import com.barelybooting.rip.session.SafetyViewModel
 import com.barelybooting.rip.session.ProfilesViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barelybooting.rip.session.Screen
@@ -40,6 +42,21 @@ fun RipleyApp(vm: SessionViewModel) {
     val profilesVm: ProfilesViewModel = viewModel()
     val profiles by profilesVm.profiles.collectAsStateWithLifecycle()
     var showAbout by rememberSaveable { mutableStateOf(false) }
+    // #22: terms before the first connection, the local block list, and "Report this board".
+    val safetyVm: SafetyViewModel = viewModel()
+    val safety by safetyVm.state.collectAsStateWithLifecycle()
+    val target by vm.target.collectAsStateWithLifecycle()
+    var report by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    var blockedHost by remember { mutableStateOf<String?>(null) }
+    // The last check before any connection: terms accepted and the host not blocked. Says why when it refuses.
+    fun mayConnect(host: String): Boolean {
+        val s = safety ?: return false
+        return when (Safety.decide(s.termsAccepted, s.blocked, host)) {
+            Safety.Decision.CONNECT -> true
+            Safety.Decision.BLOCKED -> { blockedHost = host; false }
+            Safety.Decision.NEEDS_TERMS -> false
+        }
+    }
     // Home is the saved-BBS list. editorFor: null = list, "" = add, otherwise the id of the entry being edited.
     var editorFor by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -51,8 +68,15 @@ fun RipleyApp(vm: SessionViewModel) {
     // Superseded (D-011 item A text, 2026-11-30 to rc6): "one Back with the soft keyboard hidden ends the session";
     // it ran here as BackHandler(enabled = screen == Screen.TERMINAL) { vm.disconnect() }.
 
+    val termsNeeded = safety?.let { Safety.termsNeeded(it.termsAccepted) }
     when {
-        showAbout && screen == Screen.CONNECT -> AboutScreen(onBack = { showAbout = false })
+        // Until the answer is read, nothing is shown, so the home screen never flashes up before the terms.
+        screen == Screen.CONNECT && termsNeeded != false -> if (termsNeeded == true) TermsScreen(onAccept = { safetyVm.acceptTerms() })
+        showAbout && screen == Screen.CONNECT -> AboutScreen(
+            onBack = { showAbout = false },
+            blocked = safety?.blocked.orEmpty(),
+            onUnblock = { safetyVm.unblock(it) },
+        )
         screen == Screen.CONNECT && editorFor != null -> {
             val id = editorFor
             val editing = profiles?.firstOrNull { it.id == id }
@@ -61,9 +85,11 @@ fun RipleyApp(vm: SessionViewModel) {
                 editing = editing,
                 newId = profilesVm::newId,
                 onConnect = { entry, isNew, pw ->
-                    val saved = profilesVm.saveConnected(entry, isNew)
-                    editorFor = null
-                    vm.connect(saved.toProfile(), pw)
+                    if (mayConnect(entry.host)) {
+                        val saved = profilesVm.saveConnected(entry, isNew)
+                        editorFor = null
+                        vm.connect(saved.toProfile(), pw)
+                    }
                 },
                 onSave = { entry -> profilesVm.save(entry); editorFor = null },
                 onCancel = { editorFor = null },
@@ -71,16 +97,36 @@ fun RipleyApp(vm: SessionViewModel) {
         }
         screen == Screen.CONNECT -> HomeScreen(
             profiles = profiles,
-            onConnect = { b, pw -> vm.connect(profilesVm.saveConnected(b, isNew = false).toProfile(), pw) },
+            onConnect = { b, pw ->
+                if (mayConnect(b.host)) vm.connect(profilesVm.saveConnected(b, isNew = false).toProfile(), pw)
+            },
             onAdd = { editorFor = "" },
             onEdit = { editorFor = it.id },
             onDelete = { profilesVm.delete(it.id) },
             onToggleFavourite = { profilesVm.toggleFavourite(it.id) },
             onDemo = vm::demo,
             onAbout = { showAbout = true },
+            onReport = { report = it.host to it.port },
+            canConnect = { mayConnect(it.host) },
         )
-        screen == Screen.TERMINAL -> TerminalScreen(vm)
+        screen == Screen.TERMINAL -> TerminalScreen(vm, onReport = target?.let { t -> { report = t } })
     }
+
+    report?.let { (host, port) ->
+        ReportDialog(
+            host = host,
+            port = port,
+            blocked = Safety.isBlocked(safety?.blocked.orEmpty(), host),
+            onBlock = {
+                safetyVm.block(host)
+                report = null
+                // Blocking from the session screen also ends that session.
+                if (screen == Screen.TERMINAL && target?.first == host) vm.disconnect()
+            },
+            onClose = { report = null },
+        )
+    }
+    blockedHost?.let { BlockedDialog(it, onClose = { blockedHost = null }) }
 
     trust?.let { req ->
         // 0.9.0: host, key type and a monospace fingerprint with a Copy button, instead of JSch's raw question.

@@ -100,7 +100,14 @@ class MaskedInputTest {
     )
 
     private fun hits(sources: List<Pair<String, String>>, tokens: List<String>) =
-        sources.flatMap { (name, code) -> tokens.filter { it in code }.map { "$it in $name" } }
+        sources.flatMap { (name, code) -> tokens.filter { it in allowed(name, code) }.map { "$it in $name" } }
+
+    /**
+     * 0.9.1 (#22): the report screen opens an email draft (ACTION_SENDTO) to the project address in ReportLaunch.kt.
+     * That one call is allowed there; any other ACTION_SEND, in that file or elsewhere, still fires the tripwire.
+     */
+    private fun allowed(name: String, code: String): String =
+        if (name == "ReportLaunch.kt") code.replace("Intent(Intent.ACTION_SENDTO, ReportDraft.MAILTO.toUri())", "") else code
 
     @Test
     fun recordingAndScrollbackCapture_doNotExist() {
@@ -124,6 +131,11 @@ class MaskedInputTest {
         )
         assertEquals(listOf("android.util.Log in Planted.kt", "Log.d( in Planted.kt"), hits(planted.take(1), logTokens))
         assertEquals(listOf("scrollback in Planted2.kt", "SessionRecord in Planted2.kt"), hits(planted.drop(1), captureTokens))
+        // The report email allowance is one call in one file.
+        val email = "Intent(Intent.ACTION_SENDTO, ReportDraft.MAILTO.toUri())"
+        assertEquals(emptyList<String>(), hits(listOf("ReportLaunch.kt" to email), logTokens))
+        assertEquals(listOf("ACTION_SEND in RipleyApp.kt"), hits(listOf("RipleyApp.kt" to email), logTokens))
+        assertEquals(listOf("ACTION_SEND in ReportLaunch.kt"), hits(listOf("ReportLaunch.kt" to "$email\nIntent(Intent.ACTION_SEND)"), logTokens))
     }
 
     @Test

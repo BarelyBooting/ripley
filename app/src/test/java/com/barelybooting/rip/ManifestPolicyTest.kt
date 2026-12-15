@@ -22,14 +22,41 @@ class ManifestPolicyTest {
         DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder().parse(xml.byteInputStream()).documentElement
 
     private val ANDROID = "http://schemas.android.com/apk/res/android"
+    private val TOOLS = "http://schemas.android.com/tools"
 
     fun permissions(manifestXml: String): List<String> {
         val nodes = parse(manifestXml).getElementsByTagName("uses-permission")
         return (0 until nodes.length).map { (nodes.item(it) as org.w3c.dom.Element).getAttributeNS(ANDROID, "name") }
     }
 
-    fun componentTags(manifestXml: String): List<String> =
-        listOf("service", "receiver", "provider").filter { parse(manifestXml).getElementsByTagName(it).length > 0 }
+    /**
+     * Component kinds the manifest declares. A provider that only edits a library's declaration in the merged manifest
+     * (tools:node="merge", every child tools:node="remove") declares nothing and is not counted (#20).
+     */
+    fun componentTags(manifestXml: String): List<String> {
+        val doc = parse(manifestXml)
+        return listOf("service", "receiver", "provider").filter { tag ->
+            val nodes = doc.getElementsByTagName(tag)
+            (0 until nodes.length).any { !(tag == "provider" && onlyRemoves(nodes.item(it) as org.w3c.dom.Element)) }
+        }
+    }
+
+    private fun children(e: org.w3c.dom.Element): List<org.w3c.dom.Element> =
+        (0 until e.childNodes.length).map { e.childNodes.item(it) }.filterIsInstance<org.w3c.dom.Element>()
+
+    private fun onlyRemoves(e: org.w3c.dom.Element): Boolean =
+        e.getAttributeNS(TOOLS, "node") == "merge" &&
+            children(e).isNotEmpty() && children(e).all { it.getAttributeNS(TOOLS, "node") == "remove" }
+
+    /** Startup initializers the manifest removes from androidx.startup's InitializationProvider. */
+    fun removedInitializers(manifestXml: String): Set<String> {
+        val nodes = parse(manifestXml).getElementsByTagName("provider")
+        return (0 until nodes.length).map { nodes.item(it) as org.w3c.dom.Element }
+            .filter { it.getAttributeNS(ANDROID, "name") == "androidx.startup.InitializationProvider" }
+            .flatMap { children(it) }
+            .filter { it.tagName == "meta-data" && it.getAttributeNS(TOOLS, "node") == "remove" }
+            .map { it.getAttributeNS(ANDROID, "name") }.toSet()
+    }
 
     fun allowBackup(manifestXml: String): String {
         val app = parse(manifestXml).getElementsByTagName("application").item(0) as org.w3c.dom.Element
@@ -55,6 +82,19 @@ class ManifestPolicyTest {
         assertTrue(xml.contains("@xml/data_extraction_rules"))
     }
 
+    /**
+     * #20: the emoji2 initializer can fetch a downloadable font through Google Play services, a request the user did
+     * not choose. The source manifest removes it; the merged manifest is checked with aapt2 on a built APK.
+     */
+    @Test
+    fun shippedManifest_removesTheEmojiInitializer() {
+        val xml = mainFile("AndroidManifest.xml").readText()
+        assertTrue(
+            "androidx.emoji2.text.EmojiCompatInitializer" in removedInitializers(xml),
+            "the emoji2 initializer is not removed",
+        )
+    }
+
     @Test
     fun shippedBackupRules_excludeEveryDomainFromBothBackupAndTransfer() {
         val xml = mainFile("res/xml/data_extraction_rules.xml").readText()
@@ -75,5 +115,21 @@ class ManifestPolicyTest {
             <device-transfer/></data-extraction-rules>"""
         assertFalse(excludedDomains(partial, "cloud-backup").containsAll(REQUIRED_DOMAINS))
         assertTrue(excludedDomains(partial, "device-transfer").isEmpty())
+        // A provider counts unless it only removes entries from a library's declaration.
+        val removal = """<manifest xmlns:android="$ANDROID" xmlns:tools="$TOOLS"><application>
+            <provider android:name="androidx.startup.InitializationProvider" tools:node="merge">
+            <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove"/></provider>
+            </application></manifest>"""
+        assertEquals(emptyList<String>(), componentTags(removal))
+        assertEquals(setOf("androidx.emoji2.text.EmojiCompatInitializer"), removedInitializers(removal))
+        val adds = removal.replace("tools:node=\"remove\"", "android:value=\"androidx.startup\"")
+        assertEquals(listOf("provider"), componentTags(adds))
+        assertTrue(removedInitializers(adds).isEmpty())
+        val declares = """<manifest xmlns:android="$ANDROID" xmlns:tools="$TOOLS"><application>
+            <provider android:name=".P" android:authorities="x"/></application></manifest>"""
+        assertEquals(listOf("provider"), componentTags(declares))
+        val emptyMerge = """<manifest xmlns:android="$ANDROID" xmlns:tools="$TOOLS"><application>
+            <provider android:name=".P" tools:node="merge"/></application></manifest>"""
+        assertEquals(listOf("provider"), componentTags(emptyMerge))
     }
 }

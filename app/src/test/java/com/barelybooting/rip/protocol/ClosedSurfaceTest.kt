@@ -44,12 +44,34 @@ class ClosedSurfaceTest {
     private val clipboardAllowed = "ui/FingerprintClipboard.kt"
     private val clipboardReads = listOf("getPrimaryClip", "primaryClip", "getText(", "hasPrimaryClip", "addPrimaryClipChangedListener")
 
+    /**
+     * 0.9.1: app launches are allowed only in these files, and only to these fixed targets. Every toUri() in such a
+     * file must be one of its targets, and each target must appear exactly once, so no BBS-supplied or other address
+     * can reach a launch. #21: the Privacy policy link in About. #22: the report screen's email draft to the project
+     * address and INHOPE's hotline page.
+     */
+    private val launchTokens = setOf("startActivity", "Intent(", "Intent.")
+    private val launchAllowed = mapOf(
+        "ui/PrivacyPolicyLink.kt" to listOf("AboutText.PRIVACY_POLICY_URL.toUri()"),
+        "ui/ReportLaunch.kt" to listOf("ReportDraft.MAILTO.toUri()", "ReportText.HOTLINES_URL.toUri()"),
+    )
+
     /** Returns "token in file" strings for the given source text. */
     private fun scan(rel: String, text: String): List<String> {
         val hits = ArrayList<String>()
         // Comments are not code, but they must not hide a call, so only // line comments are stripped.
         val code = text.lines().joinToString("\n") { it.substringBefore("//") }
-        for (t in forbidden) if (code.contains(t) && !(rel == clipboardAllowed && t in clipboardTokens)) hits += "$t in $rel"
+        val targets = launchAllowed[rel]
+        for (t in forbidden) {
+            val allowed = (rel == clipboardAllowed && t in clipboardTokens) || (targets != null && t in launchTokens)
+            if (code.contains(t) && !allowed) hits += "$t in $rel"
+        }
+        if (targets != null) {
+            // Counted on the raw text: the // stripping above would cut a line at "https://" and hide its toUri().
+            val uris = Regex("toUri\\(").findAll(text).count()
+            val fixed = targets.map { Regex(Regex.escape(it)).findAll(text).count() }
+            if (fixed.any { it != 1 } || uris != fixed.sum()) hits += "launch of an address that is not a fixed target in $rel"
+        }
         if (rel == clipboardAllowed) for (t in clipboardReads) if (code.contains(t)) hits += "$t in $rel"
         if (rel !in fileWriteAllowed) for (t in fileWriteTokens) if (code.contains(t)) hits += "$t in $rel"
         return hits
@@ -76,6 +98,24 @@ class ClosedSurfaceTest {
         assertTrue(scan("ui/FingerprintClipboard.kt", "cm.setPrimaryClip(ClipData.newPlainText(a, b)) as ClipboardManager").isEmpty())
         assertTrue(scan("ui/FingerprintClipboard.kt", "val t = cm.primaryClip").isNotEmpty())
         assertTrue(scan("ui/RipleyApp.kt", "cm.setPrimaryClip(ClipData.newPlainText(a, b))").isNotEmpty())
+        // #21: the Privacy policy launch, one file, one fixed address.
+        val policy = "startActivity(Intent(Intent.ACTION_VIEW, AboutText.PRIVACY_POLICY_URL.toUri()))"
+        assertTrue(scan("ui/PrivacyPolicyLink.kt", policy).isEmpty())
+        assertTrue(scan("ui/AboutScreen.kt", policy).isNotEmpty())
+        assertTrue(scan("ui/PrivacyPolicyLink.kt", "startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))").isNotEmpty())
+        assertTrue(scan("ui/PrivacyPolicyLink.kt", policy + "\nstartActivity(Intent(Intent.ACTION_VIEW, other.toUri()))").isNotEmpty())
+        assertTrue(scan("ui/PrivacyPolicyLink.kt", "startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s)))").isNotEmpty())
+        assertTrue(scan("ui/PrivacyPolicyLink.kt", policy + "\nstartActivity(Intent(Intent.ACTION_VIEW, \"https://x.example\".toUri()))").isNotEmpty())
+        assertTrue(scan("ui/PrivacyPolicyLink.kt", "val x = 1").isNotEmpty())
+        // 0.9.1 (#22): launches for the report screen, in one file, to two fixed targets only.
+        val email = "startActivity(Intent(Intent.ACTION_SENDTO, ReportDraft.MAILTO.toUri()).putExtra(Intent.EXTRA_TEXT, t))"
+        val hotlines = "startActivity(Intent(Intent.ACTION_VIEW, ReportText.HOTLINES_URL.toUri()))"
+        assertEquals(emptyList<String>(), scan("ui/ReportLaunch.kt", email + "\n" + hotlines))
+        assertTrue(scan("ui/RipleyApp.kt", email).isNotEmpty())
+        assertTrue(scan("ui/ReportLaunch.kt", "startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))").isNotEmpty())
+        assertTrue(scan("ui/ReportLaunch.kt", email + "\nstartActivity(Intent(Intent.ACTION_VIEW, \"https://x.example\".toUri()))").isNotEmpty())
+        assertTrue(scan("ui/ReportLaunch.kt", "startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s)))").isNotEmpty())
+        assertTrue(scan("ui/ReportLaunch.kt", email + "\nstartActivity(Intent(Intent.ACTION_SENDTO, \"mailto:x@example.com\".toUri()))").isNotEmpty())
     }
 
     @Test
@@ -86,8 +126,19 @@ class ClosedSurfaceTest {
         val actions = Regex("""<action\s+android:name="([^"]+)"""").findAll(m).map { it.groupValues[1] }.toList()
         assertEquals(listOf("android.intent.action.MAIN"), actions, "no deep-link or VIEW/SEND intent filter may be added")
         assertEquals(1, Regex("""android:exported="true"""").findAll(m).count())
-        assertTrue(!m.contains("<provider") && !m.contains("<receiver") && !m.contains("<service"))
+        // 0.9.1 (#20): a provider block that only removes library entries from the merged manifest declares nothing.
+        val declared = removalOnlyProvider.replace(m, "")
+        assertTrue(!declared.contains("<provider") && !declared.contains("<receiver") && !declared.contains("<service"))
+        // Guard check, both ways: a removal-only block is dropped, a block that adds or declares anything is not.
+        val removal = """<provider android:name="androidx.startup.InitializationProvider" tools:node="merge">
+            <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove" /></provider>"""
+        assertEquals("", removalOnlyProvider.replace(removal, ""))
+        assertTrue(removalOnlyProvider.replace(removal.replace("tools:node=\"remove\"", "android:value=\"x\""), "").contains("<provider"))
+        assertTrue(removalOnlyProvider.replace("""<provider android:name=".P" android:authorities="x" />""", "").contains("<provider"))
     }
+
+    private val removalOnlyProvider =
+        Regex("""<provider\b[^>]*tools:node="merge"[^>]*>\s*(?:<meta-data\b[^>]*tools:node="remove"[^>]*/>\s*)+</provider>""")
 
     @Test
     fun nativeSourcesRegisterNoUrlHandlerAndOpenNoFiles() {
