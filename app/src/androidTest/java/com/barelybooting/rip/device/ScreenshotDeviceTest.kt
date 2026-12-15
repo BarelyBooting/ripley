@@ -61,6 +61,7 @@ class ScreenshotDeviceTest {
         }
         try {
             rotate(UiAutomation.ROTATION_FREEZE_0)
+            compose.awaitHome() // 0.9.1: accepts the terms on a fresh install.
             compose.awaitText("Example RIP board")
             shot("home-portrait")
             rotate(UiAutomation.ROTATION_FREEZE_90)
@@ -103,6 +104,7 @@ class ScreenshotDeviceTest {
         try {
             ui.setRotation(UiAutomation.ROTATION_FREEZE_0)
             night(false)
+            compose.awaitHome() // 0.9.1: accepts the terms on a fresh install.
             compose.awaitText("Example RIP board")
             shot("home-light")
             night(true)

@@ -40,19 +40,14 @@ object ReportDraft {
     const val TO = "hello@barelybooting.com"
     const val MAILTO = "mailto:hello@barelybooting.com"
 
-    fun subject(host: String, port: Int): String {
-        // STUB (failing-test commit): implemented in the next commit.
-        return ""
-    }
+    fun subject(host: String, port: Int): String = "RIPley board report: ${clean(host)}:$port"
 
-    fun body(host: String, port: Int): String {
-        // STUB (failing-test commit): implemented in the next commit.
-        return ""
-    }
+    fun body(host: String, port: Int): String =
+        "I want to report a BBS that I reached with RIPley.\n\n" +
+            "Board: ${clean(host)}\n" +
+            "Port: $port\n\n" +
+            "What I saw on the board (please describe it; do not attach illegal material):\n\n"
 
     /** The host as it may appear in the draft: letters, digits and . - _ : [ ] only, at most 255 characters. */
-    fun clean(host: String): String {
-        // STUB (failing-test commit): implemented in the next commit.
-        return host
-    }
+    fun clean(host: String): String = host.filter { it.isLetterOrDigit() || it in ".-_:[]" }.take(255)
 }

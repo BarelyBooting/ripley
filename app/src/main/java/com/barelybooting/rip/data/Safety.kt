@@ -12,37 +12,39 @@ object Safety {
 
     /** True until the current terms have been accepted. [acceptedVersion] is 0 when they never were. */
     fun termsNeeded(acceptedVersion: Int): Boolean {
-        // STUB (failing-test commit): implemented in the next commit.
-        return false
+        return acceptedVersion < TERMS_VERSION
     }
 
     /** The host as stored and compared: trimmed, lower case, without IPv6 brackets or a trailing dot. */
     fun normalizeHost(host: String): String {
-        // STUB (failing-test commit): implemented in the next commit.
-        return host
+        var h = host.trim().lowercase(Locale.ROOT)
+        if (h.length >= 2 && h.startsWith("[") && h.endsWith("]")) h = h.substring(1, h.length - 1)
+        return h.trimEnd('.')
     }
 
     /** True when [host] is on the block list. Only the exact host matches: no subdomains, no suffixes. */
     fun isBlocked(blocked: Set<String>, host: String): Boolean {
-        // STUB (failing-test commit): implemented in the next commit.
-        return false
+        val h = normalizeHost(host)
+        return h.isNotEmpty() && h in blocked
     }
 
     fun block(blocked: Set<String>, host: String): Set<String> {
-        // STUB (failing-test commit): implemented in the next commit.
-        return blocked
+        val h = normalizeHost(host)
+        return if (h.isEmpty()) blocked else blocked + h
     }
 
     fun unblock(blocked: Set<String>, host: String): Set<String> {
-        // STUB (failing-test commit): implemented in the next commit.
-        return blocked
+        return blocked - normalizeHost(host)
     }
 
     enum class Decision { CONNECT, NEEDS_TERMS, BLOCKED }
 
     /** What happens when the user asks to connect to [host]. */
     fun decide(acceptedVersion: Int, blocked: Set<String>, host: String): Decision {
-        // STUB (failing-test commit): implemented in the next commit.
-        return Decision.CONNECT
+        return when {
+            termsNeeded(acceptedVersion) -> Decision.NEEDS_TERMS
+            isBlocked(blocked, host) -> Decision.BLOCKED
+            else -> Decision.CONNECT
+        }
     }
 }

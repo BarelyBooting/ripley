@@ -44,12 +44,31 @@ class ClosedSurfaceTest {
     private val clipboardAllowed = "ui/FingerprintClipboard.kt"
     private val clipboardReads = listOf("getPrimaryClip", "primaryClip", "getText(", "hasPrimaryClip", "addPrimaryClipChangedListener")
 
+    /**
+     * 0.9.1: app launches are allowed only in these files, and only to these fixed targets. Every toUri() in such a
+     * file must be one of its targets, each exactly once, so no BBS-supplied or other address can reach a launch.
+     * #22: the report screen opens an email draft to the project address and INHOPE's hotline page.
+     */
+    private val launchTokens = setOf("startActivity", "Intent(", "Intent.")
+    private val launchAllowed = mapOf(
+        "ui/ReportLaunch.kt" to listOf("ReportDraft.MAILTO.toUri()", "ReportText.HOTLINES_URL.toUri()"),
+    )
+
     /** Returns "token in file" strings for the given source text. */
     private fun scan(rel: String, text: String): List<String> {
         val hits = ArrayList<String>()
         // Comments are not code, but they must not hide a call, so only // line comments are stripped.
         val code = text.lines().joinToString("\n") { it.substringBefore("//") }
-        for (t in forbidden) if (code.contains(t) && !(rel == clipboardAllowed && t in clipboardTokens)) hits += "$t in $rel"
+        val targets = launchAllowed[rel]
+        for (t in forbidden) {
+            val allowed = (rel == clipboardAllowed && t in clipboardTokens) || (targets != null && t in launchTokens)
+            if (code.contains(t) && !allowed) hits += "$t in $rel"
+        }
+        if (targets != null) {
+            val uris = Regex("toUri\\(").findAll(code).count()
+            val fixed = targets.map { Regex(Regex.escape(it)).findAll(code).count() }
+            if (fixed.any { it > 1 } || uris != fixed.sum()) hits += "launch of an address that is not a fixed target in $rel"
+        }
         if (rel == clipboardAllowed) for (t in clipboardReads) if (code.contains(t)) hits += "$t in $rel"
         if (rel !in fileWriteAllowed) for (t in fileWriteTokens) if (code.contains(t)) hits += "$t in $rel"
         return hits

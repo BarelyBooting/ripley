@@ -22,15 +22,15 @@ class SafetyStore(private val store: DataStore<Preferences>) {
     val state: Flow<SafetyState> = store.data.map { SafetyState(it[TERMS] ?: 0, it[BLOCKED].orEmpty()) }
 
     suspend fun acceptTerms() {
-        // STUB (failing-test commit): implemented in the next commit.
+        store.edit { it[TERMS] = Safety.TERMS_VERSION }
     }
 
     suspend fun block(host: String) {
-        // STUB (failing-test commit): implemented in the next commit.
+        store.edit { it[BLOCKED] = Safety.block(it[BLOCKED].orEmpty(), host) }
     }
 
     suspend fun unblock(host: String) {
-        // STUB (failing-test commit): implemented in the next commit.
+        store.edit { it[BLOCKED] = Safety.unblock(it[BLOCKED].orEmpty(), host) }
     }
 
     /** Forgets the terms answer and the block list. Only the device tests call this. */
