@@ -65,8 +65,9 @@ class ClosedSurfaceTest {
             if (code.contains(t) && !allowed) hits += "$t in $rel"
         }
         if (targets != null) {
-            val uris = Regex("toUri\\(").findAll(code).count()
-            val fixed = targets.map { Regex(Regex.escape(it)).findAll(code).count() }
+            // Counted on the raw text: the // stripping above would cut a line at "https://" and hide its toUri().
+            val uris = Regex("toUri\\(").findAll(text).count()
+            val fixed = targets.map { Regex(Regex.escape(it)).findAll(text).count() }
             if (fixed.any { it > 1 } || uris != fixed.sum()) hits += "launch of an address that is not a fixed target in $rel"
         }
         if (rel == clipboardAllowed) for (t in clipboardReads) if (code.contains(t)) hits += "$t in $rel"
@@ -103,6 +104,7 @@ class ClosedSurfaceTest {
         assertTrue(scan("ui/ReportLaunch.kt", "startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))").isNotEmpty())
         assertTrue(scan("ui/ReportLaunch.kt", email + "\nstartActivity(Intent(Intent.ACTION_VIEW, \"https://x.example\".toUri()))").isNotEmpty())
         assertTrue(scan("ui/ReportLaunch.kt", "startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s)))").isNotEmpty())
+        assertTrue(scan("ui/ReportLaunch.kt", email + "\nstartActivity(Intent(Intent.ACTION_SENDTO, \"mailto:x@example.com\".toUri()))").isNotEmpty())
     }
 
     @Test
