@@ -61,6 +61,10 @@ class ReportTextTest {
         all.forEach { assertFalse(it.contains('—'), "em dash in: $it") }
         assertTrue(ReportText.OPERATOR.contains("cannot see, filter or remove"))
         assertTrue(TermsText.paragraphs.first().contains("cannot filter"))
+        // The terms say RIPley is meant for adults (owner, 2026-12-14).
+        assertTrue(TermsText.ADULTS in TermsText.paragraphs, "adults line missing from the terms")
+        assertTrue(TermsText.ADULTS.startsWith("RIPley is meant for adults."))
+        assertTrue(TermsText.ADULTS.contains("not suitable for minors"))
         assertTrue(ReportText.HOTLINES_URL.startsWith("https://www.inhope.org/"))
     }
 }

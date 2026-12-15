@@ -7,11 +7,17 @@ object TermsText {
     const val ACCEPT = "I agree"
     const val LATER = "You can read these terms again under About."
 
+    /** Owner ruling 2026-12-14: an adults-only line (the Play listing targets 18 and over). */
+    const val ADULTS =
+        "RIPley is meant for adults. Boards are run by independent operators, and some show content that is not " +
+            "suitable for minors."
+
     val paragraphs: List<String> = listOf(
         "RIPley is a terminal app for bulletin board systems (BBSes). It connects you to boards that other people " +
             "run. RIPley does not run, host or list any board, and it cannot filter, check or remove what a board sends.",
         "Each board is run by its own operator (sysop). The operator sets the board's rules and is responsible for " +
             "its content and members.",
+        ADULTS,
         "Do not use RIPley to share or ask for illegal content, including child sexual abuse material, or to " +
             "harass, threaten or cheat anyone. Follow each board's rules and the law where you live.",
         "Boards may show content you find offensive. If one does, contact its operator first. You can also report " +
