@@ -329,8 +329,21 @@ internal fun ComposeTestRule.disconnectAsked(): Boolean =
  * [confirmDisconnect] (the default, for tests about something else) that question is answered Disconnect. Tests of
  * the question itself pass false and answer it themselves.
  */
-internal fun ComposeTestRule.awaitHome(timeoutMs: Long = 20_000, confirmDisconnect: Boolean = true) {
+/** 0.9.1 (#22): the terms screen is showing (until the terms are accepted, it replaces the home list). */
+internal fun ComposeTestRule.termsShown(): Boolean =
+    onAllNodes(androidx.compose.ui.test.hasTestTag(com.barelybooting.rip.ui.TERMS_TAG)).fetchSemanticsNodes().isNotEmpty()
+
+internal fun ComposeTestRule.awaitHome(timeoutMs: Long = 20_000, confirmDisconnect: Boolean = true, acceptTerms: Boolean = true) {
     try {
+        // 0.9.1 (#22): a fresh install shows the terms first. Tests about something else accept them; TermsDeviceTest
+        // passes false and checks the screen itself.
+        if (acceptTerms) {
+            waitUntil(timeoutMs) { homeVisible() || termsShown() || disconnectAsked() }
+            if (termsShown()) {
+                log("awaitHome: accepting the terms")
+                onNode(androidx.compose.ui.test.hasTestTag(com.barelybooting.rip.ui.TERMS_ACCEPT_TAG)).performScrollTo().performClick()
+            }
+        }
         waitUntil(timeoutMs) { homeVisible() || (confirmDisconnect && disconnectAsked()) }
         if (!homeVisible() && confirmDisconnect && disconnectAsked()) {
             log("awaitHome: answering the rc7 Disconnect question")

@@ -103,9 +103,14 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private val _changedKey = MutableStateFlow<HostKeyChange?>(null)
     val changedKey: StateFlow<HostKeyChange?> = _changedKey.asStateFlow()
 
+    /** #22: host and port of the current BBS session, for "Report this board". Null for the offline demo. */
+    private val _target = MutableStateFlow<Pair<String, Int>?>(null)
+    val target: StateFlow<Pair<String, Int>?> = _target.asStateFlow()
+
     fun connect(profile: Profile, password: String) {
         viewModelScope.launch { profileStore.save(profile) }
         stop()
+        _target.value = profile.host to (profile.port.toIntOrNull() ?: 0)
         val gen = ++generation
         _screen.value = Screen.TERMINAL
         _forceText.value = false
@@ -163,6 +168,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     /** Offline demo: draws a fixed RIP screen with no network. */
     fun demo() {
         stop()
+        _target.value = null
         val gen = ++generation
         _screen.value = Screen.TERMINAL
         _forceText.value = false

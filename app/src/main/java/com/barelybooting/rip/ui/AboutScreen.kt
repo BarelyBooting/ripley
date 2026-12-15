@@ -4,10 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
@@ -28,14 +28,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -49,8 +50,9 @@ import java.io.File
  * The text itself comes from [AboutText], which the JVM tests check.
  */
 @Composable
-fun AboutScreen(onBack: () -> Unit) {
+fun AboutScreen(onBack: () -> Unit, blocked: Set<String> = emptySet(), onUnblock: (String) -> Unit = {}) {
     BackHandler(enabled = true) { onBack() }
+    var showTerms by remember { mutableStateOf(false) }
     val context = LocalContext.current
     // versionName and versionCode as installed, so a tester can tell builds apart on the device.
     val version = remember {
@@ -125,6 +127,32 @@ fun AboutScreen(onBack: () -> Unit) {
         PrivacyPolicyLink()
         Spacer(Modifier.height(12.dp))
 
+        // #22: the terms stay readable, and blocked boards are unblocked here.
+        OutlinedButton(
+            onClick = { showTerms = true },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(ABOUT_TERMS_TAG),
+        ) { Text(TermsText.ABOUT_BUTTON) }
+        Spacer(Modifier.height(12.dp))
+        Text(BLOCKED_HEADING, style = MaterialTheme.typography.titleMedium, modifier = Modifier.semantics { heading() })
+        if (blocked.isEmpty()) {
+            Text("No boards are blocked.", style = MaterialTheme.typography.bodyMedium)
+        } else {
+            Text(
+                "RIPley will not connect to these hosts until you unblock them.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        blocked.sorted().forEach { host ->
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(host, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                TextButton(
+                    onClick = { onUnblock(host) },
+                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "Unblock $host" },
+                ) { Text("Unblock") }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
         Text("Storage check", style = MaterialTheme.typography.titleMedium)
         storage.forEach { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth()) }
         Spacer(Modifier.height(12.dp))
@@ -147,6 +175,7 @@ fun AboutScreen(onBack: () -> Unit) {
             Text("Back")
         }
     }
+    if (showTerms) TermsDialog(onClose = { showTerms = false })
 }
 
 /** Words of "Clear connection data" (#19), for the device tests and the user guide. */
@@ -246,3 +275,6 @@ private fun ClearConnectionData(onCleared: () -> Unit) {
         )
     }
 }
+
+const val ABOUT_TERMS_TAG = "about-terms"
+const val BLOCKED_HEADING = "Blocked boards"

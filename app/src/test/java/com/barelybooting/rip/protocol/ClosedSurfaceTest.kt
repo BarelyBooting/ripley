@@ -45,27 +45,32 @@ class ClosedSurfaceTest {
     private val clipboardReads = listOf("getPrimaryClip", "primaryClip", "getText(", "hasPrimaryClip", "addPrimaryClipChangedListener")
 
     /**
-     * 0.9.1 (#21): the Privacy policy link in About opens the published policy in the browser. App launches are allowed
-     * in this one file only, and only with the fixed policy address: every toUri() there must be on that constant, so
-     * no BBS-supplied or other address can reach the launch.
+     * 0.9.1: app launches are allowed only in these files, and only to these fixed targets. Every toUri() in such a
+     * file must be one of its targets, and each target must appear exactly once, so no BBS-supplied or other address
+     * can reach a launch. #21: the Privacy policy link in About. #22: the report screen's email draft to the project
+     * address and INHOPE's hotline page.
      */
     private val launchTokens = setOf("startActivity", "Intent(", "Intent.")
-    private val launchAllowed = "ui/PrivacyPolicyLink.kt"
-    private val launchTarget = "AboutText.PRIVACY_POLICY_URL.toUri()"
+    private val launchAllowed = mapOf(
+        "ui/PrivacyPolicyLink.kt" to listOf("AboutText.PRIVACY_POLICY_URL.toUri()"),
+        "ui/ReportLaunch.kt" to listOf("ReportDraft.MAILTO.toUri()", "ReportText.HOTLINES_URL.toUri()"),
+    )
 
     /** Returns "token in file" strings for the given source text. */
     private fun scan(rel: String, text: String): List<String> {
         val hits = ArrayList<String>()
         // Comments are not code, but they must not hide a call, so only // line comments are stripped.
         val code = text.lines().joinToString("\n") { it.substringBefore("//") }
+        val targets = launchAllowed[rel]
         for (t in forbidden) {
-            val allowed = (rel == clipboardAllowed && t in clipboardTokens) || (rel == launchAllowed && t in launchTokens)
+            val allowed = (rel == clipboardAllowed && t in clipboardTokens) || (targets != null && t in launchTokens)
             if (code.contains(t) && !allowed) hits += "$t in $rel"
         }
-        if (rel == launchAllowed) {
-            val uris = Regex("toUri\\(").findAll(code).count()
-            val fixed = Regex(Regex.escape(launchTarget)).findAll(code).count()
-            if (uris != fixed || fixed != 1) hits += "launch of an address other than the privacy policy in $rel"
+        if (targets != null) {
+            // Counted on the raw text: the // stripping above would cut a line at "https://" and hide its toUri().
+            val uris = Regex("toUri\\(").findAll(text).count()
+            val fixed = targets.map { Regex(Regex.escape(it)).findAll(text).count() }
+            if (fixed.any { it != 1 } || uris != fixed.sum()) hits += "launch of an address that is not a fixed target in $rel"
         }
         if (rel == clipboardAllowed) for (t in clipboardReads) if (code.contains(t)) hits += "$t in $rel"
         if (rel !in fileWriteAllowed) for (t in fileWriteTokens) if (code.contains(t)) hits += "$t in $rel"
@@ -93,13 +98,24 @@ class ClosedSurfaceTest {
         assertTrue(scan("ui/FingerprintClipboard.kt", "cm.setPrimaryClip(ClipData.newPlainText(a, b)) as ClipboardManager").isEmpty())
         assertTrue(scan("ui/FingerprintClipboard.kt", "val t = cm.primaryClip").isNotEmpty())
         assertTrue(scan("ui/RipleyApp.kt", "cm.setPrimaryClip(ClipData.newPlainText(a, b))").isNotEmpty())
-        // The launch allowance is one file, one fixed address.
+        // #21: the Privacy policy launch, one file, one fixed address.
         val policy = "startActivity(Intent(Intent.ACTION_VIEW, AboutText.PRIVACY_POLICY_URL.toUri()))"
         assertTrue(scan("ui/PrivacyPolicyLink.kt", policy).isEmpty())
         assertTrue(scan("ui/AboutScreen.kt", policy).isNotEmpty())
         assertTrue(scan("ui/PrivacyPolicyLink.kt", "startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))").isNotEmpty())
         assertTrue(scan("ui/PrivacyPolicyLink.kt", policy + "\nstartActivity(Intent(Intent.ACTION_VIEW, other.toUri()))").isNotEmpty())
         assertTrue(scan("ui/PrivacyPolicyLink.kt", "startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s)))").isNotEmpty())
+        assertTrue(scan("ui/PrivacyPolicyLink.kt", policy + "\nstartActivity(Intent(Intent.ACTION_VIEW, \"https://x.example\".toUri()))").isNotEmpty())
+        assertTrue(scan("ui/PrivacyPolicyLink.kt", "val x = 1").isNotEmpty())
+        // 0.9.1 (#22): launches for the report screen, in one file, to two fixed targets only.
+        val email = "startActivity(Intent(Intent.ACTION_SENDTO, ReportDraft.MAILTO.toUri()).putExtra(Intent.EXTRA_TEXT, t))"
+        val hotlines = "startActivity(Intent(Intent.ACTION_VIEW, ReportText.HOTLINES_URL.toUri()))"
+        assertEquals(emptyList<String>(), scan("ui/ReportLaunch.kt", email + "\n" + hotlines))
+        assertTrue(scan("ui/RipleyApp.kt", email).isNotEmpty())
+        assertTrue(scan("ui/ReportLaunch.kt", "startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))").isNotEmpty())
+        assertTrue(scan("ui/ReportLaunch.kt", email + "\nstartActivity(Intent(Intent.ACTION_VIEW, \"https://x.example\".toUri()))").isNotEmpty())
+        assertTrue(scan("ui/ReportLaunch.kt", "startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s)))").isNotEmpty())
+        assertTrue(scan("ui/ReportLaunch.kt", email + "\nstartActivity(Intent(Intent.ACTION_SENDTO, \"mailto:x@example.com\".toUri()))").isNotEmpty())
     }
 
     @Test

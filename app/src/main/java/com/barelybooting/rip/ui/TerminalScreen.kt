@@ -220,7 +220,7 @@ private fun screenMode(frame: TerminalFrame?, forceText: Boolean, manualGraphics
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun TerminalScreen(vm: SessionViewModel) {
+fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
     val status by vm.status.collectAsStateWithLifecycle()
     val frame by vm.frame.collectAsStateWithLifecycle()
     val forceText by vm.forceText.collectAsStateWithLifecycle()
@@ -499,6 +499,14 @@ fun TerminalScreen(vm: SessionViewModel) {
                     stateDescription = raise.describe()
                 },
             ) { Text(if (imeVisible) "Hide keyboard" else "Keyboard") }
+            // #22: "Report this board" during a BBS session (not the offline demo).
+            if (onReport != null) {
+                TextButton(
+                    onClick = onReport,
+                    contentPadding = small,
+                    modifier = Modifier.testTag(REPORT_BUTTON_TAG).semantics { contentDescription = ReportText.TITLE },
+                ) { Text("Report", maxLines = 1) }
+            }
             if (zoom.zoomed) {
                 TextButton(
                     onClick = { zoom = Zoom() },
