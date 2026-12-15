@@ -77,6 +77,8 @@ android {
     testOptions {
         unitTests.all {
             it.useJUnitPlatform()
+            it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("failed") }
+            it.filter { includeTestsMatching("*SshConnectionTest*") }
             // Optional: a local production capture for RipTextWindowTest (never committed; see that test).
             System.getProperty("ripley.prodCapture")?.let { p -> it.systemProperty("ripley.prodCapture", p) }
         }

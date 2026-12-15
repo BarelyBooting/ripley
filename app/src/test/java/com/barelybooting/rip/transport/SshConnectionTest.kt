@@ -110,7 +110,7 @@ class SshConnectionTest {
      * A key that changed must not be accepted, must not prompt the user, and must not receive a
      * password. The first connection learns the key; the second uses a new key on the same port.
      */
-    @Test
+    @org.junit.jupiter.api.RepeatedTest(300)
     fun changedHostKeyFailsClosedWithoutPrompt() {
         val port = freePort()
         val keyA = newKey()
