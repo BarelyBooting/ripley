@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.barelybooting.rip.data.BbsProfileStore
+import com.barelybooting.rip.data.ConnectionData
+import com.barelybooting.rip.data.ProfileStore
 import com.barelybooting.rip.data.SavedBbs
 import com.barelybooting.rip.data.SavedBbsList
 import kotlinx.coroutines.flow.SharingStarted
@@ -15,6 +17,7 @@ import java.util.UUID
 /** The saved-BBS list for the home screen. Holds no secret: passwords are passed straight to the session. */
 class ProfilesViewModel(application: Application) : AndroidViewModel(application) {
     private val store = BbsProfileStore(application)
+    private val lastConnection = ProfileStore(application)
 
     /** Null until the list (and, on first run after an upgrade, the rc3 migration) has been read. */
     val profiles: StateFlow<List<SavedBbs>?> = store.profiles.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -23,7 +26,8 @@ class ProfilesViewModel(application: Application) : AndroidViewModel(application
 
     fun save(entry: SavedBbs) = viewModelScope.launch { store.update { SavedBbsList.upsert(it, entry) } }
 
-    fun delete(id: String) = viewModelScope.launch { store.update { SavedBbsList.delete(it, id) } }
+    /** Deletes the entry, and the last-connection record too when it is for this board (#19). */
+    fun delete(id: String) = viewModelScope.launch { ConnectionData.deleteBoard(store, lastConnection, id) }
 
     fun toggleFavourite(id: String) = viewModelScope.launch { store.update { SavedBbsList.toggleFavourite(it, id) } }
 

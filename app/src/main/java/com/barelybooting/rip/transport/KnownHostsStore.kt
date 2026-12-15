@@ -81,6 +81,19 @@ internal object KnownHostsStore {
         }
     }
 
+    /**
+     * Forgets every trusted key (#19, "Clear connection data" in About): deletes the file and any temp file left
+     * by an interrupted write. A missing file means "unknown", so every host asks for trust again. Throws if the
+     * file is still there afterwards.
+     */
+    fun clear(file: File) {
+        synchronized(lock) {
+            File(file.parentFile, file.name + ".tmp").delete()
+            file.delete()
+            if (file.exists()) throw java.io.IOException("could not delete ${file.name}")
+        }
+    }
+
     /** Every saved entry, for JSch's getHostKey(). Empty when the file is missing. */
     fun allHostKeys(file: File): Array<HostKey> {
         synchronized(lock) {
