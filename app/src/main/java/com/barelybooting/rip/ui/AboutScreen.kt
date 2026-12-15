@@ -122,6 +122,9 @@ fun AboutScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(10.dp))
         }
 
+        PrivacyPolicyLink()
+        Spacer(Modifier.height(12.dp))
+
         Text("Storage check", style = MaterialTheme.typography.titleMedium)
         storage.forEach { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth()) }
         Spacer(Modifier.height(12.dp))

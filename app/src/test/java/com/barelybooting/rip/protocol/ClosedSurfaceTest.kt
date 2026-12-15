@@ -44,12 +44,29 @@ class ClosedSurfaceTest {
     private val clipboardAllowed = "ui/FingerprintClipboard.kt"
     private val clipboardReads = listOf("getPrimaryClip", "primaryClip", "getText(", "hasPrimaryClip", "addPrimaryClipChangedListener")
 
+    /**
+     * 0.9.1 (#21): the Privacy policy link in About opens the published policy in the browser. App launches are allowed
+     * in this one file only, and only with the fixed policy address: every toUri() there must be on that constant, so
+     * no BBS-supplied or other address can reach the launch.
+     */
+    private val launchTokens = setOf("startActivity", "Intent(", "Intent.")
+    private val launchAllowed = "ui/PrivacyPolicyLink.kt"
+    private val launchTarget = "AboutText.PRIVACY_POLICY_URL.toUri()"
+
     /** Returns "token in file" strings for the given source text. */
     private fun scan(rel: String, text: String): List<String> {
         val hits = ArrayList<String>()
         // Comments are not code, but they must not hide a call, so only // line comments are stripped.
         val code = text.lines().joinToString("\n") { it.substringBefore("//") }
-        for (t in forbidden) if (code.contains(t) && !(rel == clipboardAllowed && t in clipboardTokens)) hits += "$t in $rel"
+        for (t in forbidden) {
+            val allowed = (rel == clipboardAllowed && t in clipboardTokens) || (rel == launchAllowed && t in launchTokens)
+            if (code.contains(t) && !allowed) hits += "$t in $rel"
+        }
+        if (rel == launchAllowed) {
+            val uris = Regex("toUri\\(").findAll(code).count()
+            val fixed = Regex(Regex.escape(launchTarget)).findAll(code).count()
+            if (uris != fixed || fixed != 1) hits += "launch of an address other than the privacy policy in $rel"
+        }
         if (rel == clipboardAllowed) for (t in clipboardReads) if (code.contains(t)) hits += "$t in $rel"
         if (rel !in fileWriteAllowed) for (t in fileWriteTokens) if (code.contains(t)) hits += "$t in $rel"
         return hits
@@ -76,6 +93,13 @@ class ClosedSurfaceTest {
         assertTrue(scan("ui/FingerprintClipboard.kt", "cm.setPrimaryClip(ClipData.newPlainText(a, b)) as ClipboardManager").isEmpty())
         assertTrue(scan("ui/FingerprintClipboard.kt", "val t = cm.primaryClip").isNotEmpty())
         assertTrue(scan("ui/RipleyApp.kt", "cm.setPrimaryClip(ClipData.newPlainText(a, b))").isNotEmpty())
+        // The launch allowance is one file, one fixed address.
+        val policy = "startActivity(Intent(Intent.ACTION_VIEW, AboutText.PRIVACY_POLICY_URL.toUri()))"
+        assertTrue(scan("ui/PrivacyPolicyLink.kt", policy).isEmpty())
+        assertTrue(scan("ui/AboutScreen.kt", policy).isNotEmpty())
+        assertTrue(scan("ui/PrivacyPolicyLink.kt", "startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))").isNotEmpty())
+        assertTrue(scan("ui/PrivacyPolicyLink.kt", policy + "\nstartActivity(Intent(Intent.ACTION_VIEW, other.toUri()))").isNotEmpty())
+        assertTrue(scan("ui/PrivacyPolicyLink.kt", "startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s)))").isNotEmpty())
     }
 
     @Test

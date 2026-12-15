@@ -33,6 +33,12 @@ object AboutText {
         "If you make a product that uses RIPscrip, you must state in your program's \"About Box\" and " +
             "documentation that this product uses RIPscrip and the trademark statement."
 
+    /** RIPley's privacy policy (#21). Opened in the browser only when the user taps the link in About. */
+    const val PRIVACY_POLICY_URL = "https://barelybooting.com/ripley/privacy/"
+    const val PRIVACY_POLICY_LABEL = "Privacy policy"
+    const val PRIVACY_POLICY_NOTE = "Opens barelybooting.com/ripley/privacy in your browser."
+    const val PRIVACY_POLICY_NO_BROWSER = "No app on this phone can open web links. The policy is at $PRIVACY_POLICY_URL"
+
     /** The About box paragraphs, in display order. */
     val paragraphs: List<String> = listOf(
         "RIPley is open source under the MIT License. Copyright (c) 2026 Tony Atkins.",
