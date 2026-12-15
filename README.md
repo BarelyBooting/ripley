@@ -17,7 +17,7 @@ The screenshots were taken on an Android emulator with made-up example boards an
 
 ## Install
 
-RIPley is distributed as an APK on the [GitHub Releases](https://github.com/BarelyBooting/ripley/releases) page. It is not on Google Play.
+RIPley is distributed as an APK on the [GitHub Releases](https://github.com/BarelyBooting/ripley/releases) page. It is not yet listed publicly on Google Play, but a closed test is open there: see [Help test RIPley on Google Play](https://github.com/BarelyBooting/ripley/issues/30) if you would like to join.
 
 You need:
 
