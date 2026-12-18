@@ -41,21 +41,30 @@ most like feedback on:
 
 ## If you already have RIPley from GitHub
 
-Android updates an app only when the new copy has a higher version code and is signed with the same key. The GitHub
-releases and the Play build are signed with the same key, so Android treats them as one app. The version code decides
-whether Play offers an update:
+The GitHub releases and the Play build are signed with the same key, so Android treats them as one app. Google Play only
+offers an update when its build has a higher version code than the one on your phone, and only if your account and
+device are eligible for the test (Play signed in with the account that joined the test, on a supported phone).
+Android itself is less strict: it will also accept a reinstall of the same version over the top.
 
 | Installed from GitHub | Version code | Play test build 0.9.1 (version code 90199) |
 |---|---|---|
-| 0.9.0 | 90099 | Play shows **Update**. This is the upgrade we'd like reports on. |
+| 0.9.0 | 90099 | Higher version on Play, so Play may offer **Update**. This is the upgrade we'd like reports on. |
 | 0.9.1 | 90199 | Same version, so Play shows **Open**, not Update. That's expected; nothing is wrong. |
 
-If you have GitHub 0.9.0, tap **Update** on RIPley's Play page. Afterwards, check that About shows 0.9.1 and that your saved
+If you have GitHub 0.9.0 and Play offers **Update**, tap it. Afterwards, check that About shows 0.9.1 and that your saved
 boards, favourites and trusted host keys are still there. Tell us what happened either way.
+
+If you have GitHub 0.9.0 and Play doesn't offer Update, please report that too. Include:
+
+- what Play's RIPley page shows instead (Install, Open, "not available", or something else);
+- whether the testing page says you're a tester, and that the Play Store is signed in with that same account;
+- the version on RIPley's About screen, your phone model and Android version.
 
 If you have GitHub 0.9.1, keep it. It's the same build as the Play test, and you can test everything else in this guide
 with it. Later Play releases will have higher version codes, so Play should offer them as updates. You don't need to
 uninstall or go back to an older version for the test.
+
+We haven't confirmed the GitHub-to-Play update on a real phone yet. That's one of the things this test is for.
 
 ## Reporting problems
 
