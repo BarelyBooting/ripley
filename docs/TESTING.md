@@ -24,7 +24,7 @@ Use RIPley the way you'd use any terminal. Real use finds more than a checklist 
 most like feedback on:
 
 - **Connecting.** SSH and Telnet boards. Check the host-key prompt the first time you connect over SSH, and the Telnet
-  warning. Barely Booting BBS is one place to start; its address is on barelybooting.com/bbs/.
+  warning. Use any BBS you already call, or one you've wanted to try. RIPley isn't tied to any particular board.
 - **Text and art.** ANSI colour, CP437 box drawing and block characters, ANSI art and door games. Do characters, colours
   and alignment look right?
 - **RIP graphics.** Boards with RIPscrip menus: do the pictures draw, and do the buttons respond when you tap them? Try
@@ -37,9 +37,25 @@ most like feedback on:
   or port. RIPley should say what happened and not hang or crash.
 - **Safety features.** The terms screen, "Report this board", blocking and unblocking a board, and "Clear connection
   data" on the About screen.
-- **Upgrading from GitHub.** If you already have the GitHub version (0.9.0 or later), install the Play version over it.
-  Your saved boards and trusted host keys should still be there. Both versions are signed with the same key, so Android
-  treats them as one app.
+- **Upgrading from GitHub.** If you already have a GitHub version installed, see the next section.
+
+## If you already have RIPley from GitHub
+
+Android updates an app only when the new copy has a higher version code and is signed with the same key. The GitHub
+releases and the Play build are signed with the same key, so Android treats them as one app. The version code decides
+whether Play offers an update:
+
+| Installed from GitHub | Version code | Play test build 0.9.1 (version code 90199) |
+|---|---|---|
+| 0.9.0 | 90099 | Play shows **Update**. This is the upgrade we'd like reports on. |
+| 0.9.1 | 90199 | Same version, so Play shows **Open**, not Update. That's expected; nothing is wrong. |
+
+If you have GitHub 0.9.0, tap **Update** on RIPley's Play page. Afterwards, check that About shows 0.9.1 and that your saved
+boards, favourites and trusted host keys are still there. Tell us what happened either way.
+
+If you have GitHub 0.9.1, keep it. It's the same build as the Play test, and you can test everything else in this guide
+with it. Later Play releases will have higher version codes, so Play should offer them as updates. You don't need to
+uninstall or go back to an older version for the test.
 
 ## Reporting problems
 
