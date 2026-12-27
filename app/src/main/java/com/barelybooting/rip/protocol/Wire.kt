@@ -20,6 +20,10 @@ class Wire(
     private val remote = BooleanArray(256)
     private val sub = ByteArrayOutputStream()
 
+    /** The peer agreed to send binary (RFC 856): its CR arrives without an added NUL. */
+    @Volatile var receivesBinary = false
+        private set
+
     private fun raw(vararg b: Int) {
         for (x in b) out.write(x)
         out.flush()
@@ -103,11 +107,13 @@ class Wire(
                 }
                 if (!remote[opt]) {
                     remote[opt] = true
+                    if (opt == 0) receivesBinary = true
                     raw(255, 253, opt)
                 }
             }
             252 -> if (remote[opt]) {
                 remote[opt] = false
+                if (opt == 0) receivesBinary = false
                 raw(255, 254, opt)
             }
         }
@@ -115,16 +121,19 @@ class Wire(
 
     @Synchronized
     fun send(bytes: ByteArray) {
+        // One write per call: the socket stream has no buffer, and an upload block a byte at a time is a packet a byte.
+        val framed = ByteArrayOutputStream(bytes.size + 16)
         for (i in bytes.indices) {
             val b = bytes[i].toInt() and 255
-            out.write(b)
-            if (b == 255) out.write(255)
+            framed.write(b)
+            if (b == 255) framed.write(255)
             if (b == 13 && !local[0] &&
                 (i + 1 == bytes.size || (bytes[i + 1].toInt() != 10 && bytes[i + 1].toInt() != 0))
             ) {
-                out.write(0)
+                framed.write(0)
             }
         }
+        out.write(framed.toByteArray())
         out.flush()
     }
 }

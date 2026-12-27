@@ -205,6 +205,29 @@ class Connection(
         }
     }
 
+    /**
+     * #9: true when every byte value arrives as the board sent it. SSH always does; Telnet only once the board agreed
+     * to send binary. Before that a CR may have a NUL added or lost, so a download asks for escaped control characters.
+     */
+    val receivesBinary: Boolean get() = ssh || wire?.receivesBinary == true
+
+    /** #9: see [Outbox.blockEpoch]. */
+    val blockEpoch: Int get() = outbox.blockEpoch
+
+    /** #9: queues one block of an upload and waits for room, so the line sets the pace. False when it is out of date. */
+    fun sendBlock(b: ByteArray, epoch: Int): Boolean {
+        while (!closed) {
+            when (outbox.offerBlock(b, epoch, 500)) {
+                Outbox.Block.QUEUED -> return true
+                Outbox.Block.STALE -> return false
+                Outbox.Block.FULL -> {}
+            }
+        }
+        return false
+    }
+
+    fun dropBlocks() = outbox.dropBlocks()
+
     fun close() {
         closed = true
         outbox.close()

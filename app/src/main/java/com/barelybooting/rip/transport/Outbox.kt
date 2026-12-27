@@ -14,17 +14,28 @@ package com.barelybooting.rip.transport
  *
  * Memory is bounded by the two limits. Before D-037 every reply was its own write in a 128-entry queue, so a burst
  * of about 1,000 identical queries (lab case h9) ended the session with "Send queue full; disconnected".
+ *
+ * A file upload (#9) is a third kind, file blocks, in the same order. It has its own small limit, and a full queue is
+ * normal there: the uploader waits for the line instead of the session ending. Blocks belong to an epoch, so blocks
+ * made out of date by [dropBlocks] (a cancel, or the board asking for another position) can never be written later,
+ * not even one whose offer was already waiting for room.
  */
-class Outbox(private val userLimit: Int = 128, private val replyLimit: Int = 32) {
+class Outbox(private val userLimit: Int = 128, private val replyLimit: Int = 32, private val blockLimit: Int = 4) {
     enum class Reply { QUEUED, MERGED, REFUSED }
+    enum class Block { QUEUED, FULL, STALE }
 
-    private class Item(val bytes: ByteArray, val replyKey: String?)
+    private class Item(val bytes: ByteArray, val replyKey: String?, val block: Boolean = false)
 
     private val lock = Object()
     private val items = ArrayDeque<Item>()
     private val waitingReplies = HashSet<String>()
     private var waitingUser = 0
+    private var waitingBlocks = 0
     private var closed = false
+
+    /** The epoch a new file block belongs to. */
+    @Volatile var blockEpoch = 0
+        private set
 
     /** Counts for the qualification record and the tests. */
     @Volatile var merged = 0L
@@ -54,6 +65,29 @@ class Outbox(private val userLimit: Int = 128, private val replyLimit: Int = 32)
         Reply.QUEUED
     }
 
+    /** Queues a file block, waiting up to [timeoutMs] for room. */
+    fun offerBlock(bytes: ByteArray, epoch: Int, timeoutMs: Long): Block = synchronized(lock) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (!closed && epoch == blockEpoch && waitingBlocks >= blockLimit) {
+            val left = end - System.currentTimeMillis()
+            if (left <= 0) return Block.FULL
+            lock.wait(left)
+        }
+        if (closed || epoch != blockEpoch) return Block.STALE
+        items.addLast(Item(bytes, null, block = true))
+        waitingBlocks++
+        lock.notifyAll()
+        Block.QUEUED
+    }
+
+    /** Forgets every waiting file block and turns away those still being offered. Other writes keep their place. */
+    fun dropBlocks() = synchronized(lock) {
+        blockEpoch++
+        items.removeAll { it.block }
+        waitingBlocks = 0
+        lock.notifyAll()
+    }
+
     /** The next write in order, waiting up to [timeoutMs]; null on timeout or after [close]. */
     fun take(timeoutMs: Long): ByteArray? = synchronized(lock) {
         val end = System.currentTimeMillis() + timeoutMs
@@ -64,7 +98,14 @@ class Outbox(private val userLimit: Int = 128, private val replyLimit: Int = 32)
         }
         if (closed) return null
         val it = items.removeFirst()
-        if (it.replyKey == null) waitingUser-- else waitingReplies.remove(it.replyKey)
+        when {
+            it.block -> {
+                waitingBlocks--
+                lock.notifyAll()
+            }
+            it.replyKey == null -> waitingUser--
+            else -> waitingReplies.remove(it.replyKey)
+        }
         it.bytes
     }
 
@@ -76,6 +117,7 @@ class Outbox(private val userLimit: Int = 128, private val replyLimit: Int = 32)
         items.clear()
         waitingReplies.clear()
         waitingUser = 0
+        waitingBlocks = 0
         lock.notifyAll()
     }
 }
