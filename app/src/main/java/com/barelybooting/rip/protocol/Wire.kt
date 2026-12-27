@@ -24,6 +24,22 @@ class Wire(
     @Volatile var receivesBinary = false
         private set
 
+    /**
+     * TERMINAL is for the session: a CR NUL in what is typed is taken as already in Telnet form. The others are for the
+     * bytes of a file (XMODEM and YMODEM, which cannot escape them), and set only while such a transfer runs. FILE is
+     * the rule, with a NUL added after every CR, one that a NUL follows too; KEEP_NUL is for a board that adds none and
+     * removes none; RAW is for a board that does not speak Telnet at all, so 0xff is a byte like any other.
+     */
+    enum class Framing { TERMINAL, FILE, KEEP_NUL, RAW }
+    @Volatile var framing = Framing.TERMINAL
+        set(value) {
+            field = value
+            if (value == Framing.KEEP_NUL || value == Framing.RAW) restart = true
+        }
+
+    /** After damage only: half a command read under the old framing must not swallow the first byte under the new one. */
+    @Volatile private var restart = false
+
     /** One message, one write: the socket stream is unbuffered, so each write can be its own segment (#15). */
     private fun emit(bytes: ByteArray) {
         out.write(bytes)
@@ -35,8 +51,13 @@ class Wire(
     @Synchronized
     fun accept(input: Int) {
         val b = input and 255
+        if (restart) {
+            restart = false
+            state = 0
+            cr = false
+        }
         when (state) {
-            0 -> if (b == 255) state = 1 else deliver(b)
+            0 -> if (b == 255 && framing != Framing.RAW) state = 1 else deliver(b)
             1 -> when {
                 b == 255 -> { deliver(b); state = 0 }
                 b in 251..254 -> { command = b; state = 2 }
@@ -78,7 +99,7 @@ class Wire(
     }
 
     private fun deliver(b: Int) {
-        if (!remote[0] && cr && b == 0) {
+        if (!remote[0] && cr && b == 0 && (framing == Framing.TERMINAL || framing == Framing.FILE)) {
             cr = false
             return
         }
@@ -126,13 +147,14 @@ class Wire(
 
     @Synchronized
     fun send(bytes: ByteArray) {
+        if (framing == Framing.RAW) return emit(bytes)
         val escaped = ByteArrayOutputStream(bytes.size + 8)
         for (i in bytes.indices) {
             val b = bytes[i].toInt() and 255
             escaped.write(b)
             if (b == 255) escaped.write(255)
-            if (b == 13 && !local[0] &&
-                (i + 1 == bytes.size || (bytes[i + 1].toInt() != 10 && bytes[i + 1].toInt() != 0))
+            if (b == 13 && !local[0] && framing != Framing.KEEP_NUL &&
+                (i + 1 == bytes.size || (bytes[i + 1].toInt() != 10 && (bytes[i + 1].toInt() != 0 || framing == Framing.FILE)))
             ) {
                 escaped.write(0)
             }

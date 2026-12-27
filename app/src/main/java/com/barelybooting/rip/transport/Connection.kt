@@ -230,6 +230,11 @@ class Connection(
      */
     val receivesBinary: Boolean get() = ssh || wire?.receivesBinary == true
 
+    /** XMODEM and YMODEM: see [Wire.Framing]. SSH has no framing of its own to change. */
+    fun frame(f: Wire.Framing) {
+        wire?.framing = f
+    }
+
     /** #9: see [Outbox.blockEpoch]. */
     val blockEpoch: Int get() = outbox.blockEpoch
 

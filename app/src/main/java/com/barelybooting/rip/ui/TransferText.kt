@@ -124,6 +124,7 @@ object TransferText {
         TransferFault.UNREADABLE -> "The file you chose could not be read."
         TransferFault.REFUSED_BY_BOARD -> "The board did not take the file. It may already have one with that name."
         TransferFault.COMMAND_REFUSED -> "The board asked RIPley to run a command. RIPley never does that."
+        TransferFault.WRONG_PROTOCOL -> "The board is using another protocol than the one you chose (XMODEM or YMODEM)."
         TransferFault.PROTOCOL -> "The board broke the rules of the transfer."
     }
 }
