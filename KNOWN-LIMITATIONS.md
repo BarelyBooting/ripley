@@ -4,7 +4,7 @@ This is RIPley 0.9.1, a public beta. 0.9.1 adds privacy and safety features (see
 
 ## Features that are not there yet
 
-- **No file transfers.** ZMODEM and the other transfer protocols are not implemented.
+- **File transfers are ZMODEM only.** No XMODEM or YMODEM, no resume, one file per upload, and a 1 GB limit. Keep RIPley open during a transfer; if Android closes it, an incomplete file can remain.
 - **One SSH key, Ed25519 only.** It cannot be exported or backed up, and using it does not ask for a fingerprint or PIN, so anyone with your unlocked phone can use it.
 - **Password managers can fill the connect form only,** not the password dialog for saved boards.
 - **Fixed 80x25 terminal.** The text grid does not resize, also after a rotation. Scrollback keeps the last 1,000 lines of the current session and is gone when the session ends. There is no session logging.

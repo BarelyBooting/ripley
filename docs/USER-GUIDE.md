@@ -133,6 +133,15 @@ USB and Bluetooth keyboards work in the terminal area: letters, Enter, Backspace
 - With the keyboard hidden during a live session, Back asks before disconnecting.
 - When not connected, Back works as usual.
 
+## File transfers
+
+RIPley receives and sends files with ZMODEM. Start the download or upload on the board as usual.
+
+- **Download:** RIPley asks before it answers the board. For each file it shows the name and size, and you choose where to save it or skip it.
+- **Upload:** when the board is ready, RIPley asks you to pick one file.
+
+**Cancel** stops a transfer and deletes the incomplete download. Keep RIPley open until it finishes. RIPley sees only the files you pick and never opens a finished download. Scan files from boards before you open them.
+
 ## RIP graphics
 
 Tap a RIP button or clickable area to use it. RIPley sends the board the reply that the picture defines. There is no mouse hover. If a tap does nothing, the picture may not define a clickable area there.
@@ -141,8 +150,8 @@ Sound and music commands in RIP content are ignored. Text in RIP pictures uses f
 
 ## What is not there yet
 
-No file transfers (ZMODEM and friends), no scrollback, no copy and paste (except the host-key fingerprint in the trust dialog), and no session logging. The terminal is a fixed 80x25 grid. [KNOWN-LIMITATIONS.md](../KNOWN-LIMITATIONS.md) has the full list.
+No XMODEM or YMODEM, no resuming of a broken transfer, and no session logging. The terminal is a fixed 80x25 grid. [KNOWN-LIMITATIONS.md](../KNOWN-LIMITATIONS.md) has the full list.
 
 ## Your data
 
-Saved on the phone: your BBS entries, the SSH host keys you chose to trust and, if you made or imported one, your SSH key (encrypted). Not saved: passwords and session contents. Nothing is sent anywhere except to the board you connect to. Cloud backup and device transfer are turned off. To erase everything, clear the app's storage in Android settings, or uninstall.
+Saved on the phone: your BBS entries, the SSH host keys you chose to trust and, if you made or imported one, your SSH key (encrypted). Files you download go where you choose to save them. Not saved: passwords and session contents. Nothing is sent anywhere except to the board you connect to. Cloud backup and device transfer are turned off. To erase everything, clear the app's storage in Android settings, or uninstall.

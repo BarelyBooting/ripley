@@ -95,6 +95,51 @@ class ClosedSurfaceTest {
         return hits
     }
 
+    /**
+     * #9 (ZMODEM): the content resolver is allowed in this one file, for documents the user chose in the system picker.
+     * It may only open and query them, and delete a partial one; it may not build an address, insert, or keep a lasting
+     * permission. The file-write tokens above stay forbidden there too. The picker itself is opened from one file.
+     */
+    private val documentsAllowed = "session/TransferFiles.kt"
+    private val documentTokens = listOf("DocumentsContract", "openFileDescriptor", "openOutputStream", "openInputStream", "ParcelFileDescriptor", "ContentResolver")
+    private val documentCalls = setOf("openFileDescriptor", "query")
+    private val documentNever = listOf("toUri(", "Uri.", "Uri(", "takePersistable", "FLAG_GRANT")
+    private val pickerAllowed = "ui/TransferDialogs.kt"
+    private val keyPickerAllowed = "ui/SshKeyScreen.kt"
+    private val pickerTokens = listOf("CreateDocument", "OpenDocument", "ActivityResultContracts", "GetContent")
+
+    private fun documentHits(rel: String, code: String): List<String> {
+        val hits = ArrayList<String>()
+        // Which pickers a file may open: the transfer dialogs both, the key import (#11) only the one that opens a file.
+        val pickers = when (rel) {
+            pickerAllowed -> setOf("CreateDocument", "OpenDocument")
+            keyPickerAllowed -> setOf("OpenDocument")
+            else -> null
+        }
+        if (pickers == null) for (t in pickerTokens) if (code.contains(t)) hits += "$t in $rel"
+        if (pickers != null) for (m in Regex("""ActivityResultContracts\.(\w+)""").findAll(code)) {
+            if (m.groupValues[1] !in pickers) hits += "${m.value} in $rel"
+        }
+        // #11: the one openInputStream of the picked key file, counted in scanKeyFiles.
+        val keyImport = if (rel == pickedFileAllowed) setOf("openInputStream") else emptySet()
+        if (rel != documentsAllowed) {
+            for (t in documentTokens) if (code.contains(t) && t !in keyImport) hits += "$t in $rel"
+            return hits
+        }
+        for (t in documentNever) if (code.contains(t)) hits += "$t in $rel"
+        // The resolver is reached through one property and used only as resolver.<allowed call>(uri, ...).
+        if (Regex("contentResolver").findAll(code).count() != 1 || !code.contains("private val resolver get() = context.contentResolver\n")) {
+            hits += "contentResolver outside its one property in $rel"
+        }
+        for (m in Regex("""\bresolver\b(?! get\(\))(.{0,40})""").findAll(code)) {
+            val call = Regex("""^\??\.(\w+)\(uri,""").find(m.groupValues[1])?.groupValues?.get(1)
+            val deletes = code.substring(0, m.range.first).endsWith("DocumentsContract.deleteDocument(") && m.groupValues[1].startsWith(", uri)")
+            if (call !in documentCalls && !deletes) hits += "resolver use '${m.value}' in $rel"
+        }
+        for (m in Regex("""DocumentsContract\.(\w+)""").findAll(code)) if (m.groupValues[1] != "deleteDocument") hits += "${m.value} in $rel"
+        return hits
+    }
+
     /** Returns "token in file" strings for the given source text. */
     private fun scan(rel: String, text: String): List<String> {
         val hits = ArrayList<String>()
@@ -104,7 +149,8 @@ class ClosedSurfaceTest {
         for (t in forbidden) {
             val allowed = (rel == clipboardAllowed && t in clipboardTokens) || (targets != null && t in launchTokens) ||
                 (rel == pasteAllowed && t == "ClipboardManager") ||
-                (rel == shareAllowed && t in launchTokens) || (rel == pickedFileAllowed && t == "contentResolver")
+                (rel == shareAllowed && t in launchTokens) || (rel == pickedFileAllowed && t == "contentResolver") ||
+                (rel == documentsAllowed && t == "contentResolver")
             if (code.contains(t) && !allowed) hits += "$t in $rel"
         }
         if (targets != null) {
@@ -119,7 +165,36 @@ class ClosedSurfaceTest {
         hits += scanKeyFiles(rel, code)
         if (rel == clipboardAllowed) for (t in clipboardReads) if (code.contains(t)) hits += "$t in $rel"
         if (rel !in fileWriteAllowed) for (t in fileWriteTokens) if (code.contains(t)) hits += "$t in $rel"
-        return hits
+        return hits + documentHits(rel, code)
+    }
+
+    @Test
+    fun theDocumentAllowanceIsOneFileAndItsPickerAnother() {
+        val ok = """
+            private val resolver get() = context.contentResolver
+            fun a(uri: Uri) = resolver.openFileDescriptor(uri, "r")
+            fun b(uri: Uri) = resolver.query(uri, null, null, null, null)
+            fun c(uri: Uri) = DocumentsContract.deleteDocument(resolver, uri)
+        """.trimIndent() + "\n"
+        val here = "session/TransferFiles.kt"
+        assertEquals(emptyList<String>(), scan(here, ok))
+        assertTrue(scan("session/SessionViewModel.kt", ok).isNotEmpty())
+        assertTrue(scan("protocol/ZmodemReceiver.kt", "val f = resolver.openFileDescriptor(uri, m)").isNotEmpty())
+        for (bad in listOf(
+            "val x = resolver.insert(uri, v)", "val x = resolver.delete(uri, null, null)", "resolver.takePersistableUriPermission(uri, 1)",
+            "val x = resolver.openFileDescriptor(other, \"w\")", "val u = Uri.fromFile(f)", "val u = name.toUri()", "val r = resolver",
+            "val x = context.contentResolver.delete(uri, null, null)", "FileOutputStream(f)", "File(p).writeBytes(b)",
+            "DocumentsContract.buildDocumentUri(a, b)", "startActivity(i)", "MediaStore.Downloads", "with(resolver) { insert(uri, v) }",
+        )) assertTrue(scan(here, ok + bad + "\n").isNotEmpty(), bad)
+        val picker = "rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(\"application/octet-stream\"))"
+        assertEquals(emptyList<String>(), scan("ui/TransferDialogs.kt", picker))
+        assertTrue(scan("ui/TerminalScreen.kt", picker).isNotEmpty())
+        val keyPicker = "rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument())"
+        assertEquals(emptyList<String>(), scan("ui/SshKeyScreen.kt", "import androidx.activity.result.contract.ActivityResultContracts\n$keyPicker"))
+        assertTrue(scan("ui/SshKeyScreen.kt", picker).isNotEmpty())
+        assertTrue(scan("ui/SshKeyImport.kt", keyPicker).isNotEmpty())
+        assertTrue(scan("ui/TransferDialogs.kt", "ActivityResultContracts.OpenDocumentTree()").isNotEmpty())
+        assertTrue(scan("ui/TransferDialogs.kt", "context.contentResolver").isNotEmpty())
     }
 
     @Test

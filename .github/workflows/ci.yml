@@ -79,9 +79,14 @@ jobs:
           "$SDKM" --licenses < "$RUNNER_TEMP/sdk-license-answers" > /dev/null
           "$SDKM" --install "$ANDROID_PLATFORM" "$ANDROID_BUILD_TOOLS" "$ANDROID_NDK" "$ANDROID_CMAKE"
 
+      - name: Install lrzsz (the ZMODEM tests talk to the real sz and rz)
+        run: sudo apt-get update -q && sudo apt-get install -y -q lrzsz
+
       # Builds clone RIPlib from GitHub at configure time (app/src/main/cpp/CMakeLists.txt), pinned by
       # commit, and the patch step refuses any other commit.
       - name: Unit tests
+        env:
+          RIPLEY_SLOW_INTEROP: "1"
         run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest
 
       # A skipped test does not fail Gradle. This lists every skip in the job summary and fails on one that

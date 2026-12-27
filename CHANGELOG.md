@@ -2,6 +2,7 @@
 
 ## 0.9.2 (in development)
 
+- ZMODEM file transfers. When a board starts a download or upload, RIPley asks first, and you choose the file or where to save it. No storage permission is needed. ([#9](https://github.com/BarelyBooting/ripley/issues/9))
 - Scrollback: read the last 1,000 lines of the session in larger text, and select text to copy it. Hidden entries are never in it unless the board prints them.
 - Paste text from the clipboard into the terminal, after a preview. At a password prompt the preview is hidden.
 - Log in to SSH boards with an Ed25519 key you create in RIPley or import. ([#11](https://github.com/BarelyBooting/ripley/issues/11))
