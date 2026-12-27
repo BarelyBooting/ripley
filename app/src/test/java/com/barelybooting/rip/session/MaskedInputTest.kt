@@ -9,10 +9,11 @@ import org.junit.jupiter.api.Test
 import java.io.File
 
 /**
- * The four places a masked value could leak (Tony, 2026-12-13): composer history, session recording or scrollback
+ * The four places a masked value could leak (2026-12-13): composer history, session recording or scrollback
  * capture, diagnostics or log export, profile export. Each test below names its path. Where a path does not exist in
- * the app (recording, scrollback, diagnostics export), the test is a source tripwire that fails when one is added
- * without this rule, and it has a planted-failure twin so the tripwire is known to fire.
+ * the app (recording, diagnostics export), the test is a source tripwire that fails when one is added
+ * without this rule, and it has a planted-failure twin so the tripwire is known to fire. Scrollback exists since
+ * 0.9.2: it is fed by the received screen alone, and may be named only in the files listed here.
  */
 class MaskedInputTest {
     private val secret = "hunter2-NOT-REAL"
@@ -99,6 +100,15 @@ class MaskedInputTest {
         "System.err", "printStackTrace", "Timber", "logcat", "FileProvider", "ACTION_SEND",
     )
 
+    /** Scrollback: the files that may name it. Only the grid (Ansi.kt) puts lines in, from what the BBS sent. */
+    private val scrollbackFiles = setOf("Scrollback.kt", "Ansi.kt", "SessionViewModel.kt", "ScrollbackView.kt", "TerminalScreen.kt")
+
+    private fun captureHits(sources: List<Pair<String, String>>) =
+        hits(sources, captureTokens).filterNot { h ->
+            h.substringAfter(" in ") in scrollbackFiles && h.substringBefore(" in ").equals("scrollback", ignoreCase = true)
+        } + sources.filter { (n, c) -> n != "Ansi.kt" && n != "Scrollback.kt" && (".addRow(" in c || ".addScreen(" in c) }
+            .map { "scrollback written in ${it.first}" }
+
     private fun hits(sources: List<Pair<String, String>>, tokens: List<String>) =
         sources.flatMap { (name, code) -> tokens.filter { it in allowed(name, code) }.map { "$it in $name" } }
 
@@ -110,10 +120,30 @@ class MaskedInputTest {
         if (name == "ReportLaunch.kt") code.replace("Intent(Intent.ACTION_SENDTO, ReportDraft.MAILTO.toUri())", "") else code
 
     @Test
-    fun recordingAndScrollbackCapture_doNotExist() {
+    fun recordingDoesNotExist_andScrollbackIsFedOnlyByTheScreen() {
         val src = mainSources()
         assertTrue(src.size >= 20, "population too small: ${src.size}")
-        assertEquals(emptyList<String>(), hits(src, captureTokens))
+        assertEquals(emptyList<String>(), captureHits(src))
+        // Planted: another file naming it, and a listed file writing to it.
+        assertEquals(listOf("Scrollback in Connection.kt"), captureHits(listOf("Connection.kt" to "val s = Scrollback()")))
+        assertEquals(
+            listOf("scrollback written in SessionViewModel.kt"),
+            captureHits(listOf("SessionViewModel.kt" to "a.scrollback.addRow(typed)")),
+        )
+    }
+
+    @Test
+    fun scrollback_holdsOnlyWhatTheBoardPrinted_notAHiddenEntryItDidNotEcho() {
+        val sent = StringBuilder()
+        val a = com.barelybooting.rip.protocol.Ansi { sent.append(it) }
+        fun board(s: String) = s.forEach { a.accept(it.code) }
+        board("Password: ")
+        sent.append(MaskedSend.payload(secret, enter = true))
+        board("********\r\n" + "Welcome\r\n".repeat(60) + "\u001b[2J")
+        val h = a.history()
+        val text = (0 until h.lines).joinToString("\n", transform = h::text)
+        assertTrue("Password: ********" in text && "Welcome" in text)
+        assertFalse(secret in text)
     }
 
     @Test

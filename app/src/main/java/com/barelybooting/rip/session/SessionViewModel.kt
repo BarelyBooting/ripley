@@ -10,6 +10,7 @@ import com.barelybooting.rip.data.ProfileStore
 import com.barelybooting.rip.NativeRip
 import com.barelybooting.rip.protocol.Ansi
 import com.barelybooting.rip.protocol.RipMux
+import com.barelybooting.rip.protocol.ScrollbackCopy
 import com.barelybooting.rip.protocol.encodeCp437
 import com.barelybooting.rip.transport.Connection
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -197,6 +198,12 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         stop()
         _screen.value = Screen.CONNECT
     }
+
+    /**
+     * A copy of the scrollback and the current screen, or null with no session. Waits for the engine lock, which a
+     * busy RIP feed can hold, so call it off the main thread.
+     */
+    fun scrollback(): ScrollbackCopy? = synchronized(engine) { if (_frame.value == null) null else ansi?.history() }
 
     fun toggleForceText() {
         val next = !_forceText.value

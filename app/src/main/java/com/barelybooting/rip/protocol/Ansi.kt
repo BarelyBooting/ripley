@@ -59,6 +59,9 @@ class Ansi(private val reply: (String) -> Unit) {
     private var wrap = false
     private val seq = StringBuilder()
 
+    /** Lines that left the grid, for the scrollback view. Lives and dies with this grid (one session). */
+    val scrollback = Scrollback()
+
     init {
         clear(0, W * H)
     }
@@ -67,6 +70,15 @@ class Ansi(private val reply: (String) -> Unit) {
         chars.fill(' ', a, b)
         fg.fill(front(), a, b)
         bg.fill(rear(), a, b)
+    }
+
+    /** A copy of the kept lines and the current screen. */
+    fun history(): ScrollbackCopy = scrollback.copyWith(chars, fg, bg)
+
+    /** Clears the whole screen; what it showed goes to the scrollback. */
+    private fun clearScreen() {
+        scrollback.addScreen(chars, fg, bg)
+        clear(0, W * H)
     }
 
     private fun front(): Int = if (reverse) back else fore or (if (bright) 8 else 0)
@@ -78,6 +90,7 @@ class Ansi(private val reply: (String) -> Unit) {
         y++
         if (y >= H) {
             y = H - 1
+            scrollback.addRow(chars, fg, bg, 0)
             System.arraycopy(chars, W, chars, 0, W * (H - 1))
             System.arraycopy(fg, W, fg, 0, W * (H - 1))
             System.arraycopy(bg, W, bg, 0, W * (H - 1))
@@ -104,7 +117,7 @@ class Ansi(private val reply: (String) -> Unit) {
                 b == 'c'.code -> {
                     fore = 7; back = 0; bright = false; reverse = false; wrap = false
                     x = 0; y = 0
-                    clear(0, W * H)
+                    clearScreen()
                 }
             }
             return
@@ -127,7 +140,7 @@ class Ansi(private val reply: (String) -> Unit) {
         if (b == 10) { newline(); return }
         if (b == 8) { x = max(0, x - 1); wrap = false; return }
         if (b == 9) { x = min(W - 1, (x / 8 + 1) * 8); wrap = false; return }
-        if (b == 12) { x = 0; y = 0; wrap = false; clear(0, W * H); return }
+        if (b == 12) { x = 0; y = 0; wrap = false; clearScreen(); return }
         if (b < 32 || b == 127) return
         if (wrap) { x = 0; newline() }
         val i = y * W + x
@@ -163,9 +176,9 @@ class Ansi(private val reply: (String) -> Unit) {
             's' -> { sx = x; sy = y }
             'u' -> { x = sx; y = sy }
             'J' -> when (value(a, 0, 0)) {
-                0 -> clear(p, W * H)
+                0 -> if (p == 0) clearScreen() else clear(p, W * H)
                 1 -> clear(0, p + 1)
-                2, 3 -> clear(0, W * H)
+                2, 3 -> clearScreen()
             }
             'K' -> when (value(a, 0, 0)) {
                 0 -> clear(p, (y + 1) * W)

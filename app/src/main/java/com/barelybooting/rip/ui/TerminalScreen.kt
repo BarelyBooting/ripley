@@ -235,6 +235,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
     // rc7: Disconnect (button or Back) asks first while a BBS session is live; the status line opens whole on a tap.
     var askDisconnect by remember { mutableStateOf(false) }
     var statusOpen by remember { mutableStateOf(false) }
+    var scrollbackOpen by remember { mutableStateOf(false) }
     var zoom by remember { mutableStateOf(Zoom()) }
     // Memory only, and gone when the session screen leaves the composition (disconnect).
     val history = remember { ComposerHistory() }
@@ -499,6 +500,11 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
                     stateDescription = raise.describe()
                 },
             ) { Text(if (imeVisible) "Hide keyboard" else "Keyboard") }
+            TextButton(
+                onClick = { scrollbackOpen = true },
+                contentPadding = small,
+                modifier = Modifier.testTag(SCROLLBACK_BUTTON_TAG),
+            ) { Text(ScrollbackWords.BUTTON, maxLines = 1) }
             // #22: "Report this board" during a BBS session (not the offline demo).
             if (onReport != null) {
                 TextButton(
@@ -773,6 +779,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
             onStay = { askDisconnect = false },
         )
     }
+    if (scrollbackOpen) ScrollbackDialog(load = vm::scrollback, onClose = { scrollbackOpen = false })
     if (statusOpen) StatusDialog(statusText, onClose = { statusOpen = false })
 }
 
