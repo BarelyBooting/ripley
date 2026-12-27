@@ -92,7 +92,11 @@ internal object ScreenLayout {
     }
 
     /** Width over height of the slot the view wants: 4:3 for one screen, twice as tall for picture plus text. */
-    fun slotAspect(mode: ScreenMode): Float = if (mode == ScreenMode.SPLIT) Viewport.SCREEN_ASPECT / 2f else Viewport.SCREEN_ASPECT
+    fun slotAspect(mode: ScreenMode, cols: Int = 80, rows: Int = 25): Float = when (mode) {
+        ScreenMode.TEXT -> Viewport.gridAspect(cols, rows)
+        ScreenMode.PICTURE -> Viewport.SCREEN_ASPECT
+        ScreenMode.SPLIT -> Viewport.SCREEN_ASPECT / 2f
+    }
 
     /** Whether the picture box leaves room for text below it in a view of this size. */
     fun pictureSplit(mode: ScreenMode, viewW: Float, viewH: Float): Boolean =

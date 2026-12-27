@@ -61,15 +61,39 @@ class TerminalInputView(
         step.send?.takeIf { it.isNotEmpty() }?.let(onSend)
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK) return super.onKeyDown(keyCode, event)
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean = sendKey(keyCode, event) || super.onKeyDown(keyCode, event)
+
+    /** Sends a terminal key to the BBS. False, with nothing sent, when it is not one. */
+    private fun sendKey(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK) return false
         val armed = ctrlArmed()
         val data = TerminalKeys.forKeyCode(
             keyCode, event.unicodeChar, event.isCtrlPressed || armed, event.getUnicodeChar(0),
-        ) ?: return super.onKeyDown(keyCode, event)
+        ) ?: return false
         if (armed && event.unicodeChar != 0) setCtrlArmed(false)
         onSend(data)
         return true
+    }
+
+    /** Hardware keys whose press went to the BBS from [onKeyPreIme], so the input method is not sent a lone release. */
+    private val taken = mutableSetOf<Int>()
+
+    /**
+     * Issue 1: a hardware key goes to the BBS before the input method is offered it. Offered first, Gboard keeps a key
+     * that arrives while it is starting up and hands it back later through the input connection: after the key typed
+     * next, or, if the connection has been replaced by then, not at all. A terminal has nothing for an input method to
+     * add to a plain key. Dead keys (accents) and shortcuts with the Meta key still go to it.
+     */
+    override fun onKeyPreIme(keyCode: Int, event: KeyEvent): Boolean {
+        when (event.action) {
+            KeyEvent.ACTION_DOWN ->
+                if (TerminalKeys.beforeInputMethod(event.unicodeChar, event.isMetaPressed) && sendKey(keyCode, event)) {
+                    taken += keyCode
+                    return true
+                }
+            KeyEvent.ACTION_UP -> if (taken.remove(keyCode)) return true
+        }
+        return super.onKeyPreIme(keyCode, event)
     }
 
     /** Raises the soft keyboard for this view. Focus first; the caller confirms through the IME inset. */

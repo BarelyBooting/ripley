@@ -7,10 +7,10 @@ plugins {
 //   versionName = MAJOR.MINOR.PATCH[-rcN]
 //   versionCode = MAJOR*1_000_000 + MINOR*10_000 + PATCH*100 + (N for -rcN, 99 for a final release)
 // 0.9.0-rc1 -> 90001; 0.9.0 final -> 90099; 0.9.1-rc1 -> 90101. Always increases while N < 99.
-val verMajor = 0
-val verMinor = 9
-val verPatch = 2
-val verRc = 1          // 0 means a final release (no suffix). 0.9.2-rc1 = 90201. 0.9.1 = 90199 (privacy fixes #19, #20, #21). 0.9.0 public beta = 90099 (ri-pub-0.9.0, 2026-12-13). rc1 = 90001 (1d650d8 test-signed, 746989a debug); rc2 = 90002 (ca32dd3, built, not delivered); rc3 = 90003 (ri-final-1212 with RI-E 19aae3d); rc4 = 90004 (ri-rc4-1213); rc5 = 90005 (ri-rc5-1213); rc6 = 90006 (ri-rc6-1213); rc7 = 90007 (ri-rc7-1213)
+val verMajor = 1
+val verMinor = 0
+val verPatch = 0
+val verRc = 1          // 0 means a final release (no suffix). 1.0.0 = 1000099. 0.9.2-rc1 = 90201. 0.9.1 = 90199 (privacy fixes #19, #20, #21). 0.9.0 public beta = 90099 (ri-pub-0.9.0, 2026-12-13). rc1 = 90001 (1d650d8 test-signed, 746989a debug); rc2 = 90002 (ca32dd3, built, not delivered); rc3 = 90003 (ri-final-1212 with RI-E 19aae3d); rc4 = 90004 (ri-rc4-1213); rc5 = 90005 (ri-rc5-1213); rc6 = 90006 (ri-rc6-1213); rc7 = 90007 (ri-rc7-1213)
 // Qualification only (SIGNING.md, same-key upgrade test): -PripleyQualVersionBump=N builds the same source with
 // versionCode + N and versionName "<name>-qualbumpN". Never used for a distributed build.
 val qualBump = (project.findProperty("ripleyQualVersionBump") as String?)?.toInt() ?: 0

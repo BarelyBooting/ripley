@@ -31,6 +31,8 @@
  *       per byte, 640x400 row-major) and DIR/<basename>.ppm (colours from the palette the stream
  *       set, RGB565 expanded to 8 bits per channel with palette_expand.h). Prints each path written.
  *
+ *   --user FILE before the files adds a font or icon the user imported (repeatable).
+ *
  * Exit status: 1 if any file is unreadable or a golden-mode repeat differs; 2 on bad arguments.
  * The harness cannot detect memory errors itself; build with sanitizers for that (see
  * docs/M3-QUALIFICATION.md).
@@ -44,6 +46,7 @@
 #include "ripscrip.h"
 #include "feed_core.h"
 #include "palette_expand.h"
+#include "standin/ripley_user_files.h"
 
 #define W 640
 #define H 400
@@ -270,6 +273,14 @@ int main(int argc, char **argv) {
         if (strcmp(argv[a], "--plans") == 0 && a + 1 < argc) { plans = argv[a + 1]; a += 2; }
         else if (strcmp(argv[a], "--dump") == 0 && a + 1 < argc) { dump_dir = argv[a + 1]; a += 2; }
         else if (strcmp(argv[a], "--probe") == 0 && a + 1 < argc) { probe_spec = argv[a + 1]; a += 2; }
+        else if (strcmp(argv[a], "--user") == 0 && a + 1 < argc) {
+            size_t n = 0;
+            uint8_t *d = read_all(argv[a + 1], &n);
+            /* The user's own font or icon (issue #6), as bridge.c hands it over. Prints the result code. */
+            printf("user %s %d\n", basename_of(argv[a + 1]), d ? ripley_user_file_add(basename_of(argv[a + 1]), d, (int)n) : -1);
+            free(d);
+            a += 2;
+        }
         else { fprintf(stderr, "unknown option %s\n", argv[a]); return 2; }
     }
 

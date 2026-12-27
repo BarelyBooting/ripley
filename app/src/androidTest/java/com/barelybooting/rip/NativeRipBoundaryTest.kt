@@ -39,10 +39,13 @@ class NativeRipBoundaryTest {
         "pixels-8193.rip" to 0xeca16e728f9a2939UL,
         "pixels-16384.rip" to 0xecf211ebe20c4adfUL, // 2026-12-12; was 0x59bafb63fd37ff3f, before that 0xc3b6a6d64ca158c1
         "mixed-ansi.rip" to 0xa496b80ae9147385UL, // was 0x2d23ce02a9db4b09
-        "shapes.rip" to 0x61468d1b713537fdUL, // 2026-12-12; was 0xcc747e5f65d3d4f7, before that 0xa599d97b8684b1e1
+        "shapes.rip" to 0x150d439327ed4e17UL, // 2026-12-27 (bar ends with its source row); was 0x61468d1b713537fd, before that 0xcc747e5f65d3d4f7, before that 0xa599d97b8684b1e1
+        // Issue #4 leak scenes, 2026-12-27: with the fill outside the outline these hashes change.
+        "fill-bezier.rip" to 0x9aae7bdd485ffeb1UL,
+        "fill-edge.rip" to 0xe619edcb0ea62226UL,
         // Text paths (font 0 sizes 1 and 2, stroke fonts 1, 4 and 6): host harness built from the Android build's own
         // patched checkout, 2026-12-06. No earlier value exists; the fixture is new.
-        "text.rip" to 0xfc806acc147726dfUL, // 2026-12-13 (rc4, RI-E stroke text in source rows); was 0x7301e01364f8017d, before that 0x0864afd6c22cc260
+        "text.rip" to 0x7df918598dd700c5UL, // 2026-12-27 (earlier letters restored in six faces); was 0x3a8830f3b5bd811f, before that 0xfc806acc147726df, before that 0x7301e01364f8017d, before that 0x0864afd6c22cc260
     )
 
     private val context get() = InstrumentationRegistry.getInstrumentation().context

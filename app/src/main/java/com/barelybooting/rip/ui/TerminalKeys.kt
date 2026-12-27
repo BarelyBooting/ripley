@@ -1,5 +1,7 @@
 package com.barelybooting.rip.ui
 
+import com.barelybooting.rip.protocol.Cells
+
 /** One key on the terminal key bar: the label, what TalkBack says, and the bytes sent. */
 data class KeyDef(val label: String, val description: String, val data: String)
 
@@ -39,14 +41,17 @@ object TerminalKeys {
     /** Everything else from [PRIMARY], in its order, for the scrolling part of the bar. */
     val PRIMARY_NO_ARROWS: List<KeyDef> = PRIMARY.filter { it !in ARROWS }
 
-    /**
-     * 0.9.0 key bar, first row: Ctrl (drawn separately, it is a latch), then these, then the four [ARROWS]. Every key
-     * has a fixed share of the row, so nothing scrolls and nothing is cut at an edge.
-     */
-    val ROW_ONE: List<KeyDef> = listOf("Esc", "Bksp", "Enter").map { l -> PRIMARY.first { it.label == l } }
+    /** Shown first on the key strip, with Ctrl and then the [ARROWS]: they are on screen without scrolling. */
+    val ROW_ONE: List<KeyDef> = listOf("Esc", "Tab").map { l -> PRIMARY.first { it.label == l } }
 
-    /** Second row: the rest of [PRIMARY], then [NAVIGATION], then the Fn toggle (drawn separately). */
-    val ROW_TWO: List<KeyDef> by lazy { PRIMARY.filter { it !in ARROWS && it !in ROW_ONE } + NAVIGATION }
+    /**
+     * After the arrows on the strip, before [FUNCTION]. Enter comes first: it is what a screen asks for while the
+     * keyboard is down. Backspace and Space come last, because the on-screen keyboard has them.
+     */
+    val ROW_TWO: List<KeyDef> by lazy {
+        fun key(label: String) = PRIMARY.first { it.label == label }
+        listOf(key("Enter"), key("^C")) + NAVIGATION + listOf(key("Bksp"), key("Space"))
+    }
 
     /** Navigation keys, always on the bar (UX phase 1): door games and full-screen editors use them. */
     val NAVIGATION: List<KeyDef> = listOf(
@@ -56,7 +61,7 @@ object TerminalKeys {
         KeyDef("End", "End", "$ESC[F"),
     )
 
-    /** Behind the F-keys toggle. */
+    /** At the end of the key strip. */
     val FUNCTION: List<KeyDef> = listOf(
         KeyDef("F1", "F1", "${ESC}OP"),
         KeyDef("F2", "F2", "${ESC}OQ"),
@@ -130,6 +135,14 @@ object TerminalKeys {
         return named ?: unicode.takeIf { it != 0 }?.let { Character.toString(it) }
     }
 
+    /**
+     * Whether a hardware key may go to the BBS without being offered to the input method first (TerminalInputView).
+     * Not a dead key ([unicode] carries the combining-accent flag), which the input method combines with the next
+     * letter, and not a shortcut held with Meta.
+     */
+    fun beforeInputMethod(unicode: Int, meta: Boolean): Boolean =
+        !meta && unicode and android.view.KeyCharacterMap.COMBINING_ACCENT == 0
+
     val EXTENDED: List<KeyDef> = listOf(
         KeyDef("F1", "F1", "${ESC}OP"),
         KeyDef("F2", "F2", "${ESC}OQ"),
@@ -174,13 +187,7 @@ object TerminalKeys {
         return CtrlStep(old, code, false)
     }
 
-    /** The visible text of the 80x25 grid, one line per row with trailing blanks trimmed and empty rows dropped. */
-    fun screenText(chars: CharArray, columns: Int = 80): String {
-        if (columns <= 0) return ""
-        val rows = chars.size / columns
-        return (0 until rows)
-            .map { r -> String(chars, r * columns, columns).trimEnd() }
-            .filter { it.isNotEmpty() }
-            .joinToString("\n")
-    }
+    /** The visible text of the grid, one line per row with trailing blanks trimmed and empty rows dropped. */
+    fun screenText(chars: CharArray, columns: Int = 80, ext: Array<String?>? = null): String =
+        Cells.lines(chars, ext, columns).map { it.trimEnd() }.filter { it.isNotEmpty() }.joinToString("\n")
 }

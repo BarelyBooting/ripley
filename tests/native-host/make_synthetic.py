@@ -84,7 +84,7 @@ def shapes_stream():
     Returns (bytes, [(x, y, expected_index), ...]). Expectations are derived by hand:
       line  !|c0F|L0A0A2S1E|  from (10,10) to (100,50): y scaled to 11 and 57; colour 15 -> 255
       fill  !|S0104|          pattern 1, colour 4 -> index 244 on bar pixels
-      bar   B0K0K1414|        x 20..40, y 20..40 scaled to 22..46
+      bar   B0K0K1414|        x 20..40, y 20..40 scaled to 22..45 (22..46 before patch 21)
       pixel !|c0A|X5K1O|      colour 10 -> 250 at (200, 68)
     """
     data = (
@@ -94,11 +94,20 @@ def shapes_stream():
     )
     pts = [
         (10, 11, 255), (100, 57, 255),  # line endpoints
-        (30, 34, 244), (20, 22, 244), (40, 46, 244),  # bar interior and corners
-        (19, 22, 0), (41, 46, 0), (30, 47, 0),  # just outside the bar
+        (30, 34, 244), (20, 22, 244), (40, 45, 244),  # bar interior and corners
+        (19, 22, 0), (41, 45, 0), (30, 46, 0),  # just outside the bar
         (200, 68, 250),  # single pixel
     ]
     return data, pts
+
+
+# Issue #4: flood fills that got out of their outline. In both, RIPterm's rules keep the red fill inside.
+FILL_FIXTURES = {
+    # A Bezier side, then a black Bezier one pixel to the right of it, given from the other end.
+    "fill-bezier.rip": b"!|*|c0F|Z8C1O9I2X8Q517Z640K|L7Z642S64|L2S648C1O|c00|Z80648R519J2X8D1O0K|S010C|F5K5A0F|\r\n",
+    # An outline that stops one pixel short of the right screen edge.
+    "fill-edge.rip": b"!|*|c0F|L0046HQ46|S010C|F8C5K0F|\r\n",
+}
 
 
 def write_all(out_dir):
@@ -122,6 +131,10 @@ def write_all(out_dir):
     with open(os.path.join(out_dir, "shapes.rip"), "wb") as f:
         f.write(shapes)
     written.append(("shapes.rip", len(shapes), None))
+    for name, data in FILL_FIXTURES.items():
+        with open(os.path.join(out_dir, name), "wb") as f:
+            f.write(data)
+        written.append((name, len(data), None))
     for name, nbytes, count in written:
         print(name, nbytes, "units=" + str(count) if count is not None else "")
     return written

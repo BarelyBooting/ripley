@@ -151,8 +151,8 @@ class RipTextWindow(private val onClearText: () -> Unit) {
     }
 }
 
-/** What a text-window clear does to the app's text grid: erase the whole grid, cursor to the top left. */
-internal const val CLEAR_TEXT = "\u001b[2J\u001b[H"
+/** What a text-window clear does to the app's text grid: full scroll region, erase the whole grid, cursor to the top left. */
+internal const val CLEAR_TEXT = "\u001b[r\u001b[2J\u001b[H"
 
 /** Whether a RIP frame has anything drawn on it. */
 object SceneCheck {

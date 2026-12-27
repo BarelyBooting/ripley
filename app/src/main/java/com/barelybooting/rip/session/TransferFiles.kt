@@ -16,7 +16,7 @@ import java.io.OutputStream
 /**
  * The only file access outside the known-hosts store (#9), and only to documents the user chose in the system picker.
  * It takes the picker's address, never builds one, keeps no lasting permission to it, and never opens a finished
- * file. ClosedSurfaceTest holds this file to exactly these calls.
+ * file. A folder chosen for a batch is PickedFolder; unfinished downloads are PartialFiles. ClosedSurfaceTest holds this file to exactly these calls.
  */
 internal class TransferFiles(private val context: Context) {
     private val resolver get() = context.contentResolver
@@ -24,6 +24,9 @@ internal class TransferFiles(private val context: Context) {
     fun sink(uri: Uri): TransferSink = DocumentSink(uri)
 
     fun source(uri: Uri): TransferSource = DocumentSource(uri)
+
+    /** True unless the provider says there is something in it. */
+    fun isEmpty(uri: Uri): Boolean = (facts(uri).second ?: 0) == 0L
 
     private fun descriptor(uri: Uri, mode: String): ParcelFileDescriptor = guarded {
         resolver.openFileDescriptor(uri, mode) ?: throw FileNotFoundException("no document")
@@ -40,6 +43,7 @@ internal class TransferFiles(private val context: Context) {
         private var file: ParcelFileDescriptor? = null
         private var out: OutputStream? = null
         private var opened = false
+        override val name: String? get() = facts(uri).first
 
         override val free: Long?
             get() = try {
@@ -55,6 +59,8 @@ internal class TransferFiles(private val context: Context) {
             }
 
         override fun open() {
+            out?.close()
+            out = null
             val f = descriptor(uri, "wt")
             opened = true
             file = f
@@ -65,7 +71,14 @@ internal class TransferFiles(private val context: Context) {
 
         override fun commit() = guarded {
             val o = out ?: throw IOException("closed")
-            o.flush()
+            try {
+                o.flush()
+            } catch (e: IOException) {
+                // A session file keeps what it got (SessionLog), so the document is closed here, not by discard().
+                out = null
+                runCatching { o.close() }
+                throw e
+            }
             try {
                 file?.fileDescriptor?.sync()
             } catch (ignored: IOException) {

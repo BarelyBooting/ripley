@@ -22,5 +22,17 @@ object TransferName {
         return if (ext.isEmpty()) safe.take(MAX).trimEnd('.', ' ') else safe.take(MAX - ext.length - 1).trimEnd('.', ' ') + "." + ext
     }
 
+    /** Two picked files can end up with one clean name, and the board would replace the first with the second. */
+    fun distinct(names: List<String>): List<String> {
+        val taken = HashSet<String>()
+        return names.map { n ->
+            val dot = n.lastIndexOf('.').takeIf { it > 0 } ?: n.length
+            // Boards on DOS and Windows see no difference in case.
+            generateSequence(1) { it + 1 }
+                .map { if (it == 1) n else n.take(minOf(dot, MAX - 5 - (n.length - dot)).coerceAtLeast(1)) + "-$it" + n.drop(dot) }
+                .first { taken.add(it.lowercase()) }
+        }
+    }
+
     private const val KEEP = "._-+()[]!#$%&@~=, "
 }

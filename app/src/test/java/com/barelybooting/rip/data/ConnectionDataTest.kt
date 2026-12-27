@@ -2,6 +2,8 @@ package com.barelybooting.rip.data
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.barelybooting.rip.session.GraphicsMode
+import com.barelybooting.rip.session.PartialFiles
+import com.barelybooting.rip.session.PartialKey
 import com.barelybooting.rip.session.Profile
 import com.barelybooting.rip.transport.KnownHostsStore
 import com.jcraft.jsch.HostKeyRepository
@@ -152,6 +154,19 @@ class ConnectionDataTest {
         assertNull(last.profile.first(), "last-connection record not cleared")
         assertEquals(keysBefore, known.readText(), "host keys removed without being asked")
         assertEquals(listOf(board), list.profiles.first(), "the saved list changed")
+    }
+
+    /** Parts of broken downloads say what somebody fetched, so they go without a box to tick. */
+    @Test
+    fun clear_removesKeptPartsOfDownloads() = test {
+        val parts = PartialFiles(File(dir, PartialFiles.DIR))
+        val key = PartialKey("a.zip".toByteArray(), 100, "0")
+        parts.forBoard("bbs.example.org").start(key)!!.let { it.write(ByteArray(40), 40); assertTrue(it.keep()) }
+        ConnectionData.clear(recordStore(null), knownHosts(), hostKeys = false)
+        assertEquals(40L, parts.forBoard("bbs.example.org").find(key))
+        ConnectionData.clear(ProfileStore(PreferenceDataStoreFactory.create(scope = scope) { File(dir, "none.preferences_pb") }), knownHosts(), false, parts)
+        assertNull(parts.forBoard("bbs.example.org").find(key))
+        assertEquals(0, File(dir, PartialFiles.DIR).list()!!.size)
     }
 
     @Test

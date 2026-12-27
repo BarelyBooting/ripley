@@ -90,6 +90,14 @@ class SessionControlsTest {
         assertEquals(listOf(0, 800, 1000), out.toList())
     }
 
+    @Test fun shortStatus_namesTheBoard_andAlwaysSaysHowItIsConnected() {
+        val s = "Connected · bbs.example.org:23 · Telnet (unencrypted)"
+        assertEquals("My board · Telnet (unencrypted)", SessionControls.shortStatus(s, "My board"))
+        assertEquals("bbs.example.org:23 · Telnet (unencrypted)", SessionControls.shortStatus(s, " "))
+        assertEquals("a · b · SSH", SessionControls.shortStatus("Connected · h:22 · SSH", "a · b"))
+        listOf("Remote disconnected", "Offline demo · no network", "Connecting…", "").forEach { assertEquals(it, SessionControls.shortStatus(it, "My board")) }
+    }
+
     @Test fun ctrlLabel_saysWhenLatched() {
         assertEquals("Ctrl", SessionControls.ctrlLabel(false))
         assertEquals("CTRL ON", SessionControls.ctrlLabel(true))

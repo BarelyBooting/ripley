@@ -29,6 +29,15 @@ class TerminalKeysImmediateTest {
         assertTrue(t.armed)
     }
 
+    /** Issue 1: plain keys skip the input method; dead keys and Meta shortcuts do not. */
+    @Test
+    fun plainKeysSkipTheInputMethod_deadKeysAndMetaShortcutsDoNot() {
+        assertTrue(TerminalKeys.beforeInputMethod('z'.code, meta = false))
+        assertTrue(TerminalKeys.beforeInputMethod(0, meta = false))
+        assertFalse(TerminalKeys.beforeInputMethod('z'.code, meta = true))
+        assertFalse(TerminalKeys.beforeInputMethod('´'.code or android.view.KeyCharacterMap.COMBINING_ACCENT, meta = false))
+    }
+
     @Test
     fun keyCodes_mapToTheSameSequencesAsTheKeyBar() {
         assertEquals("\r", TerminalKeys.forKeyCode(KeyEvent.KEYCODE_ENTER, 0, false))

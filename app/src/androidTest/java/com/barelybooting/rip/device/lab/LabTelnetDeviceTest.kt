@@ -82,7 +82,10 @@ class LabTelnetDeviceTest {
         val from = lab.next()
         compose.connectTelnet()
         lab.await("tx", from)
-        compose.awaitText("Remote disconnected", timeoutMs = 20_000, substring = true)
+        // A graceful close and a reset (e.rst-*) end the session with different words.
+        compose.waitUntil(20_000) { lab.events(from, "server_close").size + lab.events(from, "server_reset").size > 0 }
+        val ended = if (lab.events(from, "server_reset").isNotEmpty()) "Connection reset" else "Remote disconnected"
+        compose.awaitText(ended, timeoutMs = 20_000, substring = true)
         assertEquals("server closed once", 1, lab.events(from, "server_close").size + lab.events(from, "server_reset").size)
     }
 

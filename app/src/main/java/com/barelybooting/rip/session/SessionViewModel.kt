@@ -7,19 +7,27 @@ import android.os.Handler
 import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.barelybooting.rip.audio.AudioTrackSink
+import com.barelybooting.rip.audio.SoundPlayer
+import com.barelybooting.rip.data.AppSettingsStore
 import com.barelybooting.rip.data.ProfileStore
+import com.barelybooting.rip.data.QuickText
+import com.barelybooting.rip.data.QuickTexts
 import com.barelybooting.rip.NativeRip
 import com.barelybooting.rip.protocol.Ansi
+import com.barelybooting.rip.protocol.ManualProtocol
 import com.barelybooting.rip.protocol.RipMux
 import com.barelybooting.rip.protocol.ScrollbackCopy
+import com.barelybooting.rip.protocol.SoundStream
 import com.barelybooting.rip.protocol.TransferFault
-import com.barelybooting.rip.protocol.encodeCp437
+import com.barelybooting.rip.protocol.encodeText
 import com.barelybooting.rip.sshkey.SshKeyVault
 import com.barelybooting.rip.transport.Connection
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -40,7 +48,7 @@ class TerminalFrame(
     val bg: IntArray,
     val bitmap: Bitmap?,
     val rip: Boolean,
-    /** Text cursor row (0..24), or -1 when unknown. Used by the viewport and the password-prompt hint (UI only). */
+    /** Text cursor row, or -1 when unknown. Used by the viewport and the password-prompt hint (UI only). */
     val cursorRow: Int = -1,
     /**
      * The RIP picture has something drawn on it. False before any RIP line, and after a RIP_RESET_WINDOWS or an erase
@@ -50,6 +58,12 @@ class TerminalFrame(
     val ripScene: Boolean = rip,
     /** RIP text window (640x350 EGA pixels), or null for the full screen. See [RipTextWindow]. */
     val textWindow: RipTextWindow.Window? = null,
+    /** The text grid. [chars], [fg] and [bg] have one entry per cell; [ext] is as in protocol.Cells. */
+    val cols: Int = Ansi.W,
+    val rows: Int = Ansi.H,
+    val ext: Array<String?>? = null,
+    val cursorCol: Int = 0,
+    val cursorVisible: Boolean = true,
 )
 
 /**
@@ -79,6 +93,9 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     /** Region changes only (RipRegionWatch); a tap is dropped when one arrived since the touch. */
     @Volatile private var regionWatch = com.barelybooting.rip.protocol.RipRegionWatch()
     @Volatile private var destroyed = false
+    /** Text encoding of the current session, for typed text. */
+    @Volatile private var charset = Charset.CP437
+    private val utf8 get() = charset == Charset.UTF_8
     private var ansi: Ansi? = null
     private var mux: RipMux? = null
     private var seenRip = false
@@ -86,9 +103,23 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private var sceneRevision = -1L
     private var sceneDrawn = false
 
+    // Bell and ANSI music: all sound goes through [sound]; [soundStream] is guarded by [engine].
+    private val sound = SoundPlayer(::AudioTrackSink, android.os.SystemClock::elapsedRealtime)
+    private var soundStream: SoundStream? = null
+    @Volatile private var heldGeneration = 0
+    private val releaseHeld = Runnable { showHeldText() }
+
+    init {
+        // Silent until the setting has been read; an unreadable setting leaves it silent.
+        viewModelScope.launch { AppSettingsStore(application).settings.catch { }.collect { sound.enabled = it.sound } }
+    }
+
     private companion object {
+        /** How long a possible music string may wait for its next byte before it is shown as text. */
+        const val HELD_TEXT_MS = 2000L
+
         /** How long the transfer thread rests when there is nothing to send. */
-        const val PUMP_IDLE_MS = 20L
+        const val PUMP_IDLE_MS = 5L // XMODEM and YMODEM wait for an answer to every block, so this is paid per block
     }
 
     private val _screen = MutableStateFlow(Screen.CONNECT)
@@ -125,6 +156,20 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private var fileTransfer: FileTransfer? = null
     private var terminalFed = false
     private var pumpFor = -1
+    private val partialFiles = PartialFiles(File(application.filesDir, PartialFiles.DIR))
+
+    init {
+        // Nothing is running yet: broken downloads that are too old, or that nobody decided about, go now.
+        actions.execute { partialFiles.tidy() }
+    }
+
+    /** 1.0: the session file. Its rules are in [SessionTap], one for each connection. Null when none was asked for. */
+    private val _saving = MutableStateFlow<LogState?>(null)
+    val saving: StateFlow<LogState?> = _saving.asStateFlow()
+    @Volatile private var stream = newStream()
+    @Volatile private var fileTurn = 0
+
+    private fun newStream() = SessionTap(android.os.SystemClock::elapsedRealtime)
 
     fun connect(profile: Profile, password: String) {
         viewModelScope.launch { profileStore.save(profile) }
@@ -135,6 +180,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         _forceText.value = false
         _manualGraphics.value = false
         _status.value = "Connecting…"
+        charset = profile.charset
         val ver = profile.graphics.probe
         var files: FileTransfer? = null // this connection's own; set and read under [engine]
         val c = Connection(
@@ -160,8 +206,14 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                     synchronized(engine) {
                         // Even after a disconnect: an incomplete download is removed here.
                         files?.connectionEnded()
-                        if (gen != generation) return
+                        if (gen != generation) {
+                            files?.abandonPartial()
+                            return
+                        }
                         mux?.finish()
+                        soundStream?.release()
+                        stream.settle(ansi)
+                        stream.log?.stop()
                         publish()
                     }
                 }
@@ -173,13 +225,14 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             },
             // Runs on the connection's reader thread, so waiting for the store blocks no UI.
             loginKey = if (profile.ssh && profile.appIdentity) ({ runBlocking { sshKeys.loginKey() } }) else null,
+            cols = profile.grid.cols, rows = profile.grid.rows,
         )
         conn = c
         SessionService.start(getApplication())
         actions.execute {
             try {
-                init(gen, ver)
-                synchronized(engine) { files = newTransfer(gen, c) }
+                init(gen, ver, profile.grid, profile.charset)
+                synchronized(engine) { files = newTransfer(gen, c, "${if (profile.ssh) "ssh" else "telnet"}:${profile.host.trim()}:${profile.port}") }
                 if (gen == generation) c.start() else c.close()
             } catch (e: Exception) {
                 c.close()
@@ -239,17 +292,65 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     /** Sends text typed by the user. [enter] appends a carriage return. */
     fun send(text: String, enter: Boolean = false) {
         if (transferBusy()) return
-        conn?.send(encodeCp437(if (enter) text + "\r" else text))
+        stream.gate.userSends(masked = false)
+        conn?.send(encodeText(if (enter) text + "\r" else text, utf8))
+    }
+
+    /** Like [sendRaw], for what must not be readable anywhere: the hidden entry, and a line typed at a password question. */
+    fun sendMasked(text: String) {
+        if (transferBusy()) return
+        stream.gate.userSends(masked = true)
+        conn?.send(encodeText(text, utf8))
+    }
+
+    /** The hidden entry opened or closed. */
+    fun maskedEntry(open: Boolean) = stream.gate.maskedEntry(open)
+
+    /** Sends a quick text, unless the board is asking for a password. False when it was not sent. */
+    fun sendQuick(q: QuickText): Boolean {
+        val g = stream.gate
+        if (conn?.closed != false || !QuickTexts.maySend(g.masked, g.atPrompt, transferBusy())) return false
+        send(q.text, q.enter)
+        return true
+    }
+
+    /** Starts writing what the board sends to [uri], a document the user just made in the system picker. */
+    fun startSaving(uri: Uri, form: LogForm) {
+        val sink = transferFiles.sink(uri)
+        val c = conn
+        val t = stream
+        if (c == null || c.closed || _saving.value is LogState.Saving) {
+            Thread({ sink.discard() }, "bbs-file-tidy").start()
+            if (_saving.value !is LogState.Saving) _saving.value = LogState.Ended(0, LogFault.NO_SESSION)
+            return
+        }
+        // Slow storage can finish an earlier file late; only the newest file is shown.
+        val turn = ++fileTurn
+        val log = SessionLog(sink, form, charset, t.gate, { if (turn == fileTurn) _saving.value = it })
+        log.start()
+        t.log = log
+        if (c.closed) log.stop()
+    }
+
+    fun stopSaving() {
+        stream.log?.stop()
+    }
+
+    fun dismissSaving() {
+        val s = _saving.value
+        if (s is LogState.Ended) _saving.compareAndSet(s, null)
     }
 
     fun sendRaw(text: String) {
         if (transferBusy()) return
-        conn?.send(encodeCp437(text))
+        stream.gate.userSends(masked = false)
+        conn?.send(encodeText(text, utf8))
     }
 
     /** A tap in RIP pixel coordinates. Dispatched off the UI thread, as in the alpha. */
     fun tap(x: Int, y: Int) {
         if (transferBusy()) return
+        stream.gate.userSends(masked = false)
         val gen = generation
         val watch = regionWatch
         val touched = watch.revision
@@ -276,22 +377,29 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     /** While a transfer owns the stream a typed key would land in the middle of it. */
     private fun transferBusy(): Boolean = _transfer.value?.busy == true
 
-    private fun newTransfer(gen: Int, c: Connection): FileTransfer? {
+    private fun newTransfer(gen: Int, c: Connection, board: String): FileTransfer? {
         if (gen != generation) return null
+        val s = stream
         val t = FileTransfer(
             send = c::send,
             dropBlocks = c::dropBlocks,
             terminal = { b ->
                 val m = mux
                 if (gen == generation && m != null) {
-                    for (z in b) m.accept(z.toInt() and 255)
+                    for (z in b) {
+                        s.board(z.toInt() and 255)
+                        m.accept(z.toInt() and 255)
+                    }
                     m.flush()
+                    s.settle(ansi)
                     terminalFed = true
                 }
             },
             clean = { c.receivesBinary },
             show = { if (gen == generation) _transfer.value = it },
             clock = android.os.SystemClock::elapsedRealtime,
+            partials = partialFiles.forBoard(board),
+            frame = c::frame,
         )
         fileTransfer = t
         return t
@@ -302,6 +410,32 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         if (!terminalFed) return
         terminalFed = false
         publish()
+        main.removeCallbacks(releaseHeld)
+        if (soundStream?.holding == true) {
+            heldGeneration = generation
+            main.postDelayed(releaseHeld, HELD_TEXT_MS)
+        }
+    }
+
+    /** The board went quiet inside what might have been music: it was text after all. */
+    private fun showHeldText() {
+        val gen = heldGeneration
+        try {
+            actions.execute {
+                synchronized(engine) {
+                    if (gen != generation) return@execute
+                    soundStream?.release()
+                    stream.settle(ansi)
+                    publish()
+                }
+            }
+        } catch (ignored: RejectedExecutionException) {
+        }
+    }
+
+    /** The app went to or came back from the background; it is silent while away. */
+    fun onVisible(visible: Boolean) {
+        sound.foreground = visible
     }
 
     /** Runs a choice from the transfer dialogs off the UI thread: it may open or remove a document. */
@@ -365,27 +499,73 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
     fun cancelTransfer() = onTransfer { it.cancel() }
 
-    /** [uri] is the document the user just made in the system picker for the file on offer. */
-    fun saveTransferTo(uri: Uri) {
+    /** [uri] is the document the user just made in the system picker for the file on offer; [resume]: go on from the kept part. */
+    fun saveTransferTo(uri: Uri, resume: Boolean) {
         val sink = transferFiles.sink(uri)
         if (conn == null || _transfer.value !is TransferState.File) {
             Thread({ sink.discard() }, "bbs-transfer-tidy").start()
             return
         }
-        onTransfer { if (!it.saveTo(sink)) sink.discard() }
+        onTransfer { if (!it.saveTo(sink, resume)) sink.discard() }
     }
 
-    /** [uri] is the document the user just picked to send. */
-    fun uploadFrom(uri: Uri) = onTransfer {
-        if (!it.upload(transferFiles.source(uri))) {
+    /** [tree] is the folder the user just chose for the file on offer and those after it. */
+    fun saveTransfersIn(tree: Uri) = onTransfer { it.saveAllIn(PickedFolder(getApplication(), transferFiles, tree)) }
+
+    /** [uris] are the documents the user just picked to send. */
+    fun uploadFrom(uris: List<Uri>) = onTransfer {
+        if (!it.upload(uris.map(transferFiles::source))) {
             // The board stopped waiting while the picker was open.
             _transfer.value = TransferState.Ended(true, null, 0, TransferFault.NO_ANSWER, TransferState.Partial.NONE)
         }
     }
 
+    /** The Transfer button: for XMODEM and YMODEM, which do not announce themselves. A board's own offer goes first. */
+    fun openTransferMenu() {
+        if (conn != null) _transfer.compareAndSet(null, TransferState.Menu)
+    }
+
+    fun closeTransferMenu() {
+        _transfer.compareAndSet(TransferState.Menu, null)
+    }
+
+    fun receiveYmodem() = onTransfer { if (!it.receiveYmodem()) notStarted(false) }
+
+    /** [uri] is the document the user just made for the file. */
+    fun receiveXmodem(uri: Uri) {
+        val sink = transferFiles.sink(uri)
+        if (conn == null) {
+            Thread({ sink.discard() }, "bbs-transfer-tidy").start()
+            return
+        }
+        onTransfer {
+            if (!it.receiveXmodem(sink)) {
+                sink.discard()
+                notStarted(false)
+            }
+        }
+    }
+
+    fun uploadWith(protocol: ManualProtocol, uris: List<Uri>) = onTransfer {
+        if (!it.uploadWith(protocol, uris.map(transferFiles::source))) notStarted(true)
+    }
+
+    /** The session ended while the menu or a picker was open. A board's own offer that came in between stays. */
+    private fun notStarted(upload: Boolean) {
+        _transfer.compareAndSet(
+            TransferState.Menu,
+            TransferState.Ended(upload, null, 0, TransferFault.CONNECTION_LOST, TransferState.Partial.NONE),
+        )
+    }
+
+    fun keepPartialDownload() = onTransfer { it.keepPartial() }
+
+    fun deletePartialDownload() = onTransfer { it.deletePartial() }
+
     fun dismissTransfer() {
         val s = _transfer.value
-        if (s is TransferState.Ended) _transfer.compareAndSet(s, null)
+        // One that asks about a partial download goes only by its two buttons.
+        if (s is TransferState.Ended && s.keep == null) _transfer.compareAndSet(s, null)
     }
 
     override fun onCleared() {
@@ -394,7 +574,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         actions.shutdownNow()
     }
 
-    private fun init(gen: Int, ver: String) {
+    private fun init(gen: Int, ver: String, grid: TermSize = TermSize.S80X25, charset: Charset = Charset.CP437) {
         synchronized(engine) {
             if (generation != gen) return
             NativeRip.reset()
@@ -402,19 +582,28 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             sceneRevision = -1L
             sceneDrawn = false
             // Every Ansi and RIP-feed output here answers a BBS query: an automatic reply (D-037), not user input.
-            val a = Ansi { s -> sendReply(gen, s.toByteArray(StandardCharsets.US_ASCII)) }
+            val a = Ansi(grid.cols, grid.rows, charset == Charset.UTF_8) { s -> sendReply(gen, s.toByteArray(StandardCharsets.US_ASCII)) }
             ansi = a
+            val s = stream
             // RIP_RESET_WINDOWS and RIP_ERASE_WINDOW clear the text window (RIPscrip 1.54). The plain text lives in
             // the Ansi grid, so clear it there and home the cursor, in stream order (the mux hands the RIP line over
             // before any text that follows it). Fed as ANSI so the grid code itself is unchanged.
             val tw = RipTextWindow { CLEAR_TEXT.forEach { a.accept(it.code) } }
+            // RipMux, then music, then the session file and its password gate, then the grid.
+            val music = SoundStream(
+                { s.text(it, a) },
+                { if (gen == generation) sound.bell() },
+                { if (gen == generation) sound.play(it) },
+            )
+            soundStream = music
             textWindow = tw
             val regions = com.barelybooting.rip.protocol.RipRegionWatch()
             regionWatch = regions
             mux = RipMux(
                 ver,
-                { a.accept(it) },
+                music::accept,
                 { b ->
+                    music.release() // text held back came before this RIP line
                     seenRip = true
                     ripRevision++
                     regions.feed(b)
@@ -447,6 +636,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             a.chars.clone(), a.fg.clone(), a.bg.clone(), bitmap, seenRip, a.y,
             ripScene = seenRip && sceneDrawn,
             textWindow = tw?.window,
+            cols = a.cols, rows = a.rows, ext = a.ext?.clone(), cursorCol = a.x, cursorVisible = a.cursorVisible,
         )
     }
 
@@ -536,11 +726,16 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
     private fun stop() {
         generation++
+        main.removeCallbacks(releaseHeld)
+        sound.silence()
         // Pending host-key questions belong to the session being stopped: refuse them and clear their dialogs.
         _trust.value?.decide(false)
         _trust.value = null
         _changedKey.value?.answer(false)
         _changedKey.value = null
+        // What came in so far is still written; a new session gets a stream and a gate of its own.
+        stream.log?.stop()
+        stream = newStream()
         val c = conn
         conn = null
         if (c != null) SessionService.stop(getApplication())

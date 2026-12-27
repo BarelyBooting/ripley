@@ -40,8 +40,12 @@ fun RipleyApp(vm: SessionViewModel) {
     val trust by vm.trust.collectAsStateWithLifecycle()
     val changed by vm.changedKey.collectAsStateWithLifecycle()
     val profilesVm: ProfilesViewModel = viewModel()
+    viewModel<com.barelybooting.rip.session.RipFilesViewModel>() // #6: puts the user's own RIP fonts and icons to use
     val profiles by profilesVm.profiles.collectAsStateWithLifecycle()
     var showAbout by rememberSaveable { mutableStateOf(false) }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    // The saved entry of the current session, for its own quick texts.
+    var boardId by rememberSaveable { mutableStateOf<String?>(null) }
     // #22: terms before the first connection, the local block list, and "Report this board".
     val safetyVm: SafetyViewModel = viewModel()
     val safety by safetyVm.state.collectAsStateWithLifecycle()
@@ -77,6 +81,7 @@ fun RipleyApp(vm: SessionViewModel) {
             blocked = safety?.blocked.orEmpty(),
             onUnblock = { safetyVm.unblock(it) },
         )
+        showSettings && screen == Screen.CONNECT -> SettingsScreen(profiles.orEmpty(), onBack = { showSettings = false })
         screen == Screen.CONNECT && editorFor != null -> {
             val id = editorFor
             val editing = profiles?.firstOrNull { it.id == id }
@@ -88,6 +93,7 @@ fun RipleyApp(vm: SessionViewModel) {
                     if (mayConnect(entry.host)) {
                         val saved = profilesVm.saveConnected(entry, isNew)
                         editorFor = null
+                        boardId = saved.id
                         vm.connect(saved.toProfile(), pw)
                     }
                 },
@@ -98,7 +104,10 @@ fun RipleyApp(vm: SessionViewModel) {
         screen == Screen.CONNECT -> HomeScreen(
             profiles = profiles,
             onConnect = { b, pw ->
-                if (mayConnect(b.host)) vm.connect(profilesVm.saveConnected(b, isNew = false).toProfile(), pw)
+                if (mayConnect(b.host)) {
+                    boardId = b.id
+                    vm.connect(profilesVm.saveConnected(b, isNew = false).toProfile(), pw)
+                }
             },
             onAdd = { editorFor = "" },
             onEdit = { editorFor = it.id },
@@ -106,14 +115,20 @@ fun RipleyApp(vm: SessionViewModel) {
             onToggleFavourite = { profilesVm.toggleFavourite(it.id) },
             onDemo = vm::demo,
             onAbout = { showAbout = true },
+            onSettings = { showSettings = true },
             onReport = { report = it.host to it.port },
             canConnect = { mayConnect(it.host) },
         )
-        screen == Screen.TERMINAL -> TerminalScreen(vm, onReport = target?.let { t -> { report = t } })
+        screen == Screen.TERMINAL -> TerminalScreen(
+            vm,
+            onReport = target?.let { t -> { report = t } },
+            board = profiles?.firstOrNull { it.id == boardId },
+        )
     }
 
     // #9: file transfers, and the system picker they use.
     TransferDialogs(vm)
+    SessionFileEnded(vm)
 
     report?.let { (host, port) ->
         ReportDialog(

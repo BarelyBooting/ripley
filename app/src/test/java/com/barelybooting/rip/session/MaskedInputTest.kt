@@ -93,7 +93,7 @@ class MaskedInputTest {
     /** Capturing the session (recording, scrollback, transcript) or exporting diagnostics would need one of these. */
     private val captureTokens = listOf(
         "MediaRecorder", "MediaProjection", "PixelCopy", "Scrollback", "scrollback", "Transcript", "transcript",
-        "SessionRecord", "sessionRecord",
+        "SessionRecord", "sessionRecord", "SessionLog", "SessionTap",
     )
     private val logTokens = listOf(
         "android.util.Log", "Log.d(", "Log.i(", "Log.v(", "Log.w(", "Log.e(", "Log.wtf(", "println(", "System.out",
@@ -103,9 +103,41 @@ class MaskedInputTest {
     /** Scrollback: the files that may name it. Only the grid (Ansi.kt) puts lines in, from what the BBS sent. */
     private val scrollbackFiles = setOf("Scrollback.kt", "Ansi.kt", "SessionViewModel.kt", "ScrollbackView.kt", "TerminalScreen.kt")
 
+    /** 1.0, the session file: the files that may name it. What it is given is pinned in [sessionFileHits]. */
+    private val sessionFileFiles = setOf(
+        "SessionLog.kt", "SessionViewModel.kt", "SecretGate.kt", "SessionLogControls.kt", "SettingsText.kt", "TerminalScreen.kt",
+    )
+
+    /**
+     * The session file gets the board's bytes from two places in SessionViewModel, and every way to send something
+     * tells the gate first, so an echo cannot come before the gate knows.
+     */
+    private fun sessionFileHits(sources: List<Pair<String, String>>): List<String> = sources.flatMap { (name, code) ->
+        val hits = ArrayList<String>()
+        if (name != "SessionLog.kt" && Regex("""\.(fromBoard|textFromBoard)\(""").containsMatchIn(code)) hits += "session file written in $name"
+        if (name == "SessionViewModel.kt") {
+            fun count(s: String) = Regex(Regex.escape(s)).findAll(code).count()
+            if (count("s.board(") != 1 || count("s.text(") != 1 || count(".board(") != 1 || count(".text(") != 1) hits += "session file inputs in $name"
+            for (f in listOf("send", "sendRaw", "sendMasked", "tap")) {
+                val body = code.substringAfter("\n    fun $f(", "").substringBefore("\n    }")
+                val told = body.indexOf("stream.gate.userSends(masked = ${f == "sendMasked"})")
+                val sent = Regex("""conn\?\.send\(|sendBytes\(""").find(body)?.range?.first ?: -1
+                if (told < 0 || sent < told) hits += "$f does not tell the gate in $name"
+            }
+            if (count("conn?.send(") != 3) hits += "another way to send in $name"
+        }
+        if (name == "TerminalScreen.kt" &&
+            ("vm.sendMasked(MaskedSend.payload(text, enter))\n            }," !in code || "ReportMaskedEntry(vm, maskedOpen)" !in code)
+        ) {
+            hits += "hidden entry not reported in $name"
+        }
+        hits
+    }
+
     private fun captureHits(sources: List<Pair<String, String>>) =
         hits(sources, captureTokens).filterNot { h ->
-            h.substringAfter(" in ") in scrollbackFiles && h.substringBefore(" in ").equals("scrollback", ignoreCase = true)
+            h.substringAfter(" in ") in scrollbackFiles && h.substringBefore(" in ").equals("scrollback", ignoreCase = true) ||
+                h.substringAfter(" in ") in sessionFileFiles && h.substringBefore(" in ") in setOf("SessionLog", "SessionTap")
         } + sources.filter { (n, c) -> n != "Ansi.kt" && n != "Scrollback.kt" && (".addRow(" in c || ".addScreen(" in c) }
             .map { "scrollback written in ${it.first}" }
 
@@ -125,6 +157,28 @@ class MaskedInputTest {
     }
 
     private val PUBLIC_KEY_SHARE = "Intent(Intent.ACTION_SEND).setType(\"text/plain\").putExtra(Intent.EXTRA_TEXT, line)"
+
+    @Test
+    fun theSessionFile_isFedOnlyByTheBoard_throughTheGate() {
+        val src = mainSources().toMap()
+        assertEquals(emptyList<String>(), sessionFileHits(src.toList()))
+        fun broken(file: String, from: String, to: String): List<String> {
+            val code = src.getValue(file)
+            assertTrue(from in code, from)
+            return sessionFileHits(listOf(file to code.replaceFirst(from, to)))
+        }
+        // Planted: each piece of the rule taken away, and a second way in.
+        val vm = "SessionViewModel.kt"
+        assertEquals(listOf("sendMasked does not tell the gate in $vm"), broken(vm, "userSends(masked = true)", "userSends(masked = false)"))
+        assertEquals(listOf("send does not tell the gate in $vm"), broken(vm, "stream.gate.userSends(masked = false)", ""))
+        assertEquals(listOf("session file inputs in $vm"), broken(vm, "fun disconnect() {", "fun disconnect() {\n        s.board(1)"))
+        assertEquals(listOf("another way to send in $vm"), broken(vm, "fun disconnect() {", "fun disconnect() {\n        conn?.send(b)"))
+        val screen = "TerminalScreen.kt"
+        assertEquals(listOf("session file written in $screen"), broken(screen, "    var input by", "    log.textFromBoard(typed)\n    var input by"))
+        assertEquals(listOf("hidden entry not reported in $screen"), broken(screen, "ReportMaskedEntry(vm, maskedOpen)", ""))
+        assertEquals(listOf("SessionLog in Connection.kt"), captureHits(listOf("Connection.kt" to "val l = SessionLog(a)")))
+        assertEquals(listOf("SessionRecord in SessionLog.kt"), captureHits(listOf("SessionLog.kt" to "class SessionRecorder")))
+    }
 
     @Test
     fun recordingDoesNotExist_andScrollbackIsFedOnlyByTheScreen() {
