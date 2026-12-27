@@ -52,6 +52,30 @@ object PasswordPrompt {
         return words.any { it in l }
     }
 
+    /** The same answer straight from the grid, without building strings: a session file asks after every byte. */
+    fun detect(chars: CharArray, columns: Int, cursorRow: Int): Boolean {
+        if (columns <= 0) return false
+        val count = chars.size / columns
+        var row = cursorRow
+        if (row !in 0 until count || blank(chars, row * columns, columns)) {
+            row = count - 1
+            while (row >= 0 && blank(chars, row * columns, columns)) row--
+            if (row < 0) return false
+        }
+        val end = (row + 1) * columns
+        for (at in row * columns until end) for (w in words) {
+            var n = 0
+            while (n < w.length && at + n < end && chars[at + n].lowercaseChar() == w[n]) n++
+            if (n == w.length) return true
+        }
+        return false
+    }
+
+    private fun blank(chars: CharArray, from: Int, length: Int): Boolean {
+        for (i in from until from + length) if (!chars[i].isWhitespace()) return false
+        return true
+    }
+
     /** Rows of an 80-column character grid. */
     fun rows(chars: CharArray, columns: Int = 80): List<String> =
         if (columns <= 0) emptyList() else (0 until chars.size / columns).map { String(chars, it * columns, columns) }
