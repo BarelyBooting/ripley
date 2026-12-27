@@ -1,7 +1,9 @@
 package com.barelybooting.rip.data
 
+import com.barelybooting.rip.session.Charset
 import com.barelybooting.rip.session.GraphicsMode
 import com.barelybooting.rip.session.Profile
+import com.barelybooting.rip.session.TermSize
 
 /**
  * One saved BBS on the home screen. There is deliberately no password, key or secret field here: nothing secret is
@@ -27,12 +29,14 @@ data class SavedBbs(
     val lastConnectedMs: Long = 0L,
     /** #11: SSH login with the app's key instead of a password prompt. Always false for Telnet once connected. */
     val appIdentity: Boolean = false,
+    val size: TermSize = TermSize.S80X25,
+    val charset: Charset = Charset.CP437,
 ) {
     /** Name shown in the list: the friendly name, or host:port when none was given. */
     val displayName: String get() = name.ifBlank { if (port == defaultPort(ssh)) host else "$host:$port" }
 
     /** The connection request the session layer takes. The password is never part of it. */
-    fun toProfile(): Profile = Profile(host, port.toString(), if (ssh) sshUser else "", ssh, graphics, ssh && appIdentity)
+    fun toProfile(): Profile = Profile(host, port.toString(), if (ssh) sshUser else "", ssh, graphics, ssh && appIdentity, size, charset)
 
     /** Same endpoint and login: used to update an entry instead of adding a duplicate. */
     fun sameEndpoint(o: SavedBbs): Boolean =
@@ -91,7 +95,8 @@ object SavedBbsList {
  * Text form of the profile list (schema 2), stored as one DataStore string. Plain Kotlin, no org.json, so the
  * JVM tests run it. One record per line, fields separated by tabs, each field percent-escaped.
  * Unknown graphics names fall back to the default; a malformed line is skipped, never the whole list.
- * The eleventh field (key login, #11) may be missing: 0.9.1 and older wrote ten, and they ignore an eleventh.
+ * Fields after the tenth may be missing, and older versions ignore them: key login (0.9.2, #11), screen size and
+ * text encoding (1.0).
  */
 object SavedBbsCodec {
     const val HEADER = "ripley-profiles 2"
@@ -104,7 +109,7 @@ object SavedBbsCodec {
                 listOf(
                     b.id, b.name, b.host, b.port.toString(), if (b.ssh) "ssh" else "telnet", b.graphics.name,
                     b.sshUser, b.bbsHandle, if (b.favourite) "1" else "0", b.lastConnectedMs.toString(),
-                    if (b.ssh && b.appIdentity) "1" else "0",
+                    if (b.ssh && b.appIdentity) "1" else "0", b.size.name, b.charset.name,
                 ).joinToString("\t") { esc(it) },
             ).append('\n')
         }
@@ -128,6 +133,8 @@ object SavedBbsCodec {
             graphics = GraphicsMode.entries.firstOrNull { it.name == f[5] } ?: GraphicsMode.RIP_154,
             sshUser = f[6], bbsHandle = f[7], favourite = f[8] == "1", lastConnectedMs = f[9].toLongOrNull() ?: 0L,
             appIdentity = ssh && f.getOrNull(FIELDS) == "1",
+            size = TermSize.entries.firstOrNull { it.name == f.getOrNull(FIELDS + 1) } ?: TermSize.S80X25,
+            charset = Charset.entries.firstOrNull { it.name == f.getOrNull(FIELDS + 2) } ?: Charset.CP437,
         )
     }
 
