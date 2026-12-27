@@ -199,7 +199,8 @@ class LayoutDeviceTest {
         val t = terminal()
         val sb = statusBarBottom()
         log("LAYOUT $label terminal=$t statusBar=$sb screen=${bmp.width}x${bmp.height}")
-        check("$label: terminal top ${t.top} under the status bar ($sb)", t.top >= sb - 1)
+        // Landscape is full screen: the bar is hidden, though Android 10 still reports its height.
+        if (portrait) check("$label: terminal top ${t.top} under the status bar ($sb)", t.top >= sb - 1)
         if (portrait) {
             // Order, top to bottom: terminal, status line with Disconnect, controls (Password among them), key bar.
             val disc = bounds(DISCONNECT_TAG)

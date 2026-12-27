@@ -141,7 +141,9 @@ class TransferDeviceTest {
         compose.onNodeWithTag(TRANSFER_MENU_RECEIVE_TAG).performScrollTo().performClick()
         compose.waitUntil(10_000) { heard().endsWith("C") }
         // The header of a batch of two: the one-folder choice is there and "Skip" is not.
-        board!!.getOutputStream().run { write(ymodemHeader("GAME.ZIP\u0000300 0 0 0 2 900")); flush() }
+        // This is Telnet, so a 255 byte in the block goes out twice, as every board sends it.
+        val header = ymodemHeader("GAME.ZIP\u0000300 0 0 0 2 900").flatMap { if (it == (-1).toByte()) listOf(it, it) else listOf(it) }
+        board!!.getOutputStream().run { write(header.toByteArray()); flush() }
         compose.waitUntil(10_000) { shows(TRANSFER_SAVE_ALL_TAG) }
         assertTrue(compose.textVisible("GAME.ZIP", substring = true))
         assertFalse(shows(TRANSFER_SKIP_TAG))
