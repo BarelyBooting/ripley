@@ -12,6 +12,17 @@ import com.barelybooting.rip.ui.theme.RipleyTheme
 class MainActivity : ComponentActivity() {
     private val vm: SessionViewModel by viewModels()
 
+    // Bell and music are silent while RIPley is off screen.
+    override fun onStart() {
+        super.onStart()
+        vm.onVisible(true)
+    }
+
+    override fun onStop() {
+        vm.onVisible(false)
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Android 15+ draws edge to edge whatever the app asks for (targetSdk 37 here). Asking explicitly also sets the
