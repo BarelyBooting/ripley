@@ -731,17 +731,14 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
                     Modifier.testTag(MASKED_BUTTON_TAG).semantics { contentDescription = "Enter a password, hidden" },
                     icon = ToolIcons.Password, selected = atPasswordPrompt,
                 )
-                StripKey(
-                    null, onPaste, Modifier.testTag(PASTE_BUTTON_TAG).semantics { contentDescription = PasteText.BUTTON },
-                    icon = ToolIcons.Paste,
-                )
                 val keys: @Composable (List<KeyDef>) -> Unit = { list ->
                     list.forEach { k ->
                         val arrow = ToolIcons.arrow(k.label)
                         StripKey(if (arrow == null) k.label else null, { onKey(k.data) }, Modifier.semantics { contentDescription = k.description }, icon = arrow)
                     }
                 }
-                keys(TerminalKeys.ROW_ONE)
+                // The order fits a phone 360 dp wide: Ctrl stays clear of the cross above it, and all four arrows show unscrolled.
+                keys(TerminalKeys.ROW_ONE.take(1))
                 StripKey(
                     SessionControls.ctrlLabel(ctrlArmed), { ctrlArmed = !ctrlArmed },
                     Modifier.testTag(CTRL_TAG).semantics {
@@ -750,7 +747,12 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
                     },
                     selected = ctrlArmed,
                 )
+                keys(TerminalKeys.ROW_ONE.drop(1))
                 Row(Modifier.testTag(ARROWS_TAG)) { keys(TerminalKeys.ARROWS) }
+                StripKey(
+                    null, onPaste, Modifier.testTag(PASTE_BUTTON_TAG).semantics { contentDescription = PasteText.BUTTON },
+                    icon = ToolIcons.Paste,
+                )
                 keys(TerminalKeys.ROW_TWO)
                 keys(TerminalKeys.FUNCTION)
             }

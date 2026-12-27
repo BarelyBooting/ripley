@@ -133,7 +133,7 @@ In **Compose** mode you type a line in a text box and press **Send**, which send
 
 ### The key strip
 
-The key strip sends terminal keys that a phone keyboard lacks. Swipe it sideways for more. It starts with **Password** (a padlock) and **Paste** (a clipboard), then **Esc**, **Tab**, **Ctrl** and the four arrows, which are on screen without scrolling. After them come **Enter**, **^C** (Ctrl-C), **PgUp**, **PgDn**, **Home**, **End**, **Bksp** (Backspace), **Space**, F1 to F12, **Ins** and **Del**. When a board asks for a password, the padlock lights up and says **Password**.
+The key strip sends terminal keys that a phone keyboard lacks. Swipe it sideways for more. It starts with **Password** (a padlock), **Esc**, **Ctrl**, **Tab** and the four arrows, which are on screen without scrolling. After them come **Paste** (a clipboard), **Enter**, **^C** (Ctrl-C), **PgUp**, **PgDn**, **Home**, **End**, **Bksp** (Backspace), **Space**, F1 to F12, **Ins** and **Del**. When a board asks for a password, the padlock lights up and says **Password**.
 
 Tap **Ctrl** and then a letter to send a control code. While it is armed, the key is filled in and reads **CTRL ON**.
 
