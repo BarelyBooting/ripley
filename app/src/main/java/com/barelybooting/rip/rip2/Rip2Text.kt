@@ -18,13 +18,24 @@ internal class Rip2Text(private val painter: Rip2Painter) {
 
     private fun narrow(v: Int): Int = (v.toLong() * worldH / pictureH).toInt()
 
-    private fun outlineScale(st: Rip2Style, f: Rip2StrokeFont) = st.size.toDouble() / f.cap
+    private fun outlineScale(st: Rip2Style, f: Rip2StrokeFont) =
+        // The size counts in lines of the frame. RIPterm's plain face has capitals of about 7/10 of it.
+        st.size.toDouble() * pictureH / worldH / f.cap * if (st.font == Rip2Style.OUTLINE_PLAIN) 0.72 else 1.0
 
-    private fun font(st: Rip2Style) = Rip2Fonts.stroke[if (st.font == Rip2Style.OUTLINE) OUTLINE_SLOT else st.font - 1]
+    /** Our plain letters are narrower than those of RIPterm; the factor makes a line of text as long as there. */
+    private fun widening(st: Rip2Style) = if (st.font == Rip2Style.OUTLINE_PLAIN) 1.18 else 1.0
+
+    private fun font(st: Rip2Style) = Rip2Fonts.stroke[
+        when (st.font) {
+            Rip2Style.OUTLINE -> 0
+            Rip2Style.OUTLINE_PLAIN -> 5
+            else -> st.font - 1
+        },
+    ]
 
     private fun advance(st: Rip2Style, c: Int): Int = when (st.font) {
         0 -> 8 * st.size
-        Rip2Style.OUTLINE -> font(st).let { (it.width(c) * outlineScale(st, it)).toInt() }
+        Rip2Style.OUTLINE, Rip2Style.OUTLINE_PLAIN -> font(st).let { max(1, (it.width(c) * outlineScale(st, it) * widening(st)).toInt()) }
         else -> Rip2Fonts.scaled(font(st).width(c), st.size)
     }
 
@@ -33,7 +44,7 @@ internal class Rip2Text(private val painter: Rip2Painter) {
         for (ch in s) w += advance(st, ch.code and 255)
         if (st.font == 0) return Metrics(w, tall(7 * st.size), tall(8 * st.size))
         val f = font(st)
-        if (st.font == Rip2Style.OUTLINE) {
+        if (st.font >= Rip2Style.OUTLINE) {
             val k = outlineScale(st, f)
             return Metrics(w, ((f.cap + f.descender) * k).toInt(), ((f.cap + 2 * f.descender) * k).toInt(), (f.descender * k).toInt())
         }
@@ -74,7 +85,7 @@ internal class Rip2Text(private val painter: Rip2Painter) {
     /** From one line of a text region to the next. */
     fun lineStep(st: Rip2Style): Int = when (st.font) {
         0 -> tall(11 * st.size)
-        Rip2Style.OUTLINE -> measure(st, "").drop
+        Rip2Style.OUTLINE, Rip2Style.OUTLINE_PLAIN -> measure(st, "").drop
         else -> font(st).let { tall(Rip2Fonts.scaled(it.cap, st.size) + Rip2Fonts.scaled(it.descender, st.size) + 1) }
     }
 
@@ -96,12 +107,12 @@ internal class Rip2Text(private val painter: Rip2Painter) {
 
     private fun stroke(st: Rip2Style, c: Int, left: Int, top: Int, at: Int, m: Metrics, along: Int, pen: Rip2Pen) {
         val f = font(st)
-        val k = if (st.font == Rip2Style.OUTLINE) outlineScale(st, f) else 0.0
-        fun unit(v: Int) = if (st.font == Rip2Style.OUTLINE) (v * k).toInt() else Rip2Fonts.scaled(v, st.size)
+        val k = if (st.font >= Rip2Style.OUTLINE) outlineScale(st, f) else 0.0
+        fun unit(v: Int) = if (st.font >= Rip2Style.OUTLINE) (v * k).toInt() else Rip2Fonts.scaled(v, st.size)
         var px = 0
         var py = 0
         f.glyph(c) { gx, gy, draw ->
-            val a = at + unit(gx)
+            val a = at + if (st.font >= Rip2Style.OUTLINE) (gx * k * widening(st)).toInt() else unit(gx)
             val up = unit(gy)
             val nx: Int
             val ny: Int
@@ -110,7 +121,7 @@ internal class Rip2Text(private val painter: Rip2Painter) {
                 ny = top + along - 1 - tall(a)
             } else {
                 nx = left + a
-                ny = top + m.base - (if (st.font == Rip2Style.OUTLINE) up else Math.floorDiv(up * pictureH, worldH))
+                ny = top + m.base - (if (st.font >= Rip2Style.OUTLINE) up else Math.floorDiv(up * pictureH, worldH))
             }
             if (draw) painter.textStroke(px, py, nx, ny, pen)
             px = nx
@@ -139,8 +150,8 @@ internal class Rip2Text(private val painter: Rip2Painter) {
     }
 
     companion object {
-        // Flag values of RIPterm 2.30, measured. The 2.00 draft has other numbers, but no program used those: the scenes
-        // that shipped with RIPterm send 32 and 33 for text on its baseline.
+        // Flag values of RIPterm 2.30, measured. The 2.00 draft has other numbers. |y (outline fonts) reads its
+        // flags in its own way, see Rip2Engine.
         const val LEFT = 1
         const val RIGHT = 2
         const val CENTER = 4
@@ -152,8 +163,5 @@ internal class Rip2Text(private val painter: Rip2Painter) {
 
         /** At most one flag for each direction; else the command that sets them is ignored. */
         fun alignOk(f: Int) = Integer.bitCount(f and (LEFT or RIGHT or CENTER)) <= 1 && Integer.bitCount(f and (TOP or BOTTOM or BASELINE or MIDDLE)) <= 1
-
-        /** Our Triplex stands in for the named outline fonts. */
-        private const val OUTLINE_SLOT = 0
     }
 }

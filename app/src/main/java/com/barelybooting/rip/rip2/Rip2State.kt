@@ -23,6 +23,9 @@ internal data class Rip2Style(
     companion object {
         const val OUTLINE = 11
 
+        /** The same with the plain, narrow letters. */
+        const val OUTLINE_PLAIN = 12
+
         /** The twelve patterns of RIP_FILL_STYLE (reference 2.3). */
         val PATTERNS: List<List<Int>> = listOf(
             "0000000000000000", "FFFFFFFFFFFFFFFF", "FFFF0000FFFF0000", "0102040810204080",

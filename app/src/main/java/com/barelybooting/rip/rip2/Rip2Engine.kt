@@ -384,8 +384,13 @@ class Rip2Engine(
                 val size = a.num(2)
                 a.skip(18)
                 if (a.bad || size == 0) return
+                // Our letters for the outline fonts: with serifs for the face named "marin", plain for the others.
+                val serifs = a.rest().startsWith("marin", ignoreCase = true)
+                // Partly known only: the scenes that came with RIPterm send 32 or 33 for text centred on its baseline, and
+                // all others seen here stand on the baseline too.
+                val align = (if (flags and 32 != 0 && flags and 64 == 0) Rip2Text.CENTER else 0) or Rip2Text.BASELINE
                 style = style.copy(
-                    font = Rip2Style.OUTLINE, vertical = false, size = size.coerceAtMost(MAX_POINTS), align = if (Rip2Text.alignOk(flags)) flags and 255 else 0,
+                    font = if (serifs) Rip2Style.OUTLINE else Rip2Style.OUTLINE_PLAIN, vertical = false, size = size.coerceAtMost(MAX_POINTS), align = align,
                 )
             }
             'm' -> {
@@ -557,7 +562,7 @@ class Rip2Engine(
         val p = Rip2Points()
         p.add(x, y)
         painter.arcPoints(p, x, y, rx, ry, from, sweep)
-        painter.fillPolygon(p, ink())
+        painter.fillPie(x, y, rx, ry, from, sweep, ink())
         border {
             val pen = pen(false)
             painter.ellipse(x, y, rx, ry, pen.thick, pen.color, from, sweep)
@@ -1044,6 +1049,10 @@ class Rip2Engine(
         regionRevision++
     }
 
+    /** For the tests of the limits: mouse fields and buttons that take taps, and pixels held off the screen. */
+    internal val regionCount get() = regions.size
+    internal val offscreenPixels get() = ports.filterNotNull().filter { it.offscreen }.sumOf { it.surface.px.size.toLong() }
+
     private fun clearRegions() {
         if (regions.isEmpty()) return
         regions.clear()
@@ -1112,7 +1121,7 @@ class Rip2Engine(
             y1 = max(y1, y0 + ICON - 1)
         }
         if (x1 < x0 || y1 < y0) return
-        val bevel = if (b.flags and 512 != 0) b.bevel else 0
+        val bevel = if (b.flags and 512 != 0 && b.bevel > 0) sx(b.bevel).coerceIn(1, MAX_BEVEL) else 0
         if (aim(mode = Rip2Painter.COPY)) {
             val l = ox() + x0
             val t = oy() + y0

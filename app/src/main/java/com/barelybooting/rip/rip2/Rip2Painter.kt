@@ -323,27 +323,28 @@ internal class Rip2Painter {
             val outer = halfWidth(dy, ox, oy)
             val inner = if (ix < 0 || iy < 0 || dy >= iy) 0 else halfWidth(dy + 1, ix, iy)
             if (inner <= 0) {
-                arcSpan(y, cx - outer, cx + outer, cx, cy, color, start, sweep)
+                arcSpan(y, cx - outer, cx + outer, cx, cy, color, start, sweep, thick)
             } else {
-                arcSpan(y, cx - outer, cx - inner, cx, cy, color, start, sweep)
-                arcSpan(y, cx + inner, cx + outer, cx, cy, color, start, sweep)
+                arcSpan(y, cx - outer, cx - inner, cx, cy, color, start, sweep, thick)
+                arcSpan(y, cx + inner, cx + outer, cx, cy, color, start, sweep, thick)
             }
         }
     }
 
-    private fun arcSpan(y: Int, a: Int, b: Int, cx: Int, cy: Int, color: Int, start: Int, sweep: Int) {
+    private fun arcSpan(y: Int, a: Int, b: Int, cx: Int, cy: Int, color: Int, start: Int, sweep: Int, thick: Int) {
         if (sweep >= 360) {
             span(y, a, b, color)
             return
         }
         for (x in max(a, x0)..min(b, x1)) {
             work -= 8
-            // The true angle, also on an oval. A pixel belongs to the arc when the half steps to both sides of it do.
+            // The true angle, also on an oval. A pixel of a thin arc belongs to it when the half steps to both sides do; a
+            // thick one takes its end pixels, so that two halves meet.
             val dx = (x - cx).toDouble()
             val dy = (cy - y).toDouble()
             val rel = Math.toDegrees(atan2(dy, dx)) - start
-            val half = Math.toDegrees(0.5 * max(abs(dx), abs(dy)) / max(1.0, dx * dx + dy * dy))
-            if (rel - Math.floor(rel / 360) * 360 in half..sweep - half) span(y, x, x, color)
+            val half = if (thick > 1) 0.0 else Math.toDegrees(0.5 * max(abs(dx), abs(dy)) / max(1.0, dx * dx + dy * dy))
+            if (rel - Math.floor(rel / 360) * 360 in half..sweep - half + 1e-9) span(y, x, x, color)
         }
     }
 
@@ -417,7 +418,21 @@ internal class Rip2Painter {
     }
 
     /** Even-odd fill; a pixel is in when its upper left corner is, as in RIPterm 2.30. */
-    fun fillPolygon(p: Rip2Points, ink: Rip2Ink) {
+    fun fillPolygon(p: Rip2Points, ink: Rip2Ink) = fillPolygon(p, ink, false)
+
+    /** A slice of a filled ellipse. */
+    fun fillPie(cx: Int, cy: Int, rx: Int, ry: Int, start: Int, sweep: Int, ink: Rip2Ink) {
+        if (empty) return
+        val p = Rip2Points()
+        p.add(cx, cy)
+        arcPoints(p, cx, cy, 2 * rx + 2, 2 * ry + 2, start, sweep)
+        ellipseRows(cx, cy, rx, ry)
+        rows = min(rows, max(0, cy + ry - firstRow + 1))
+        fillPolygon(p, ink, true)
+    }
+
+    /** With [inRows] only what also lies in the shape of [left] and [right], by the rule of [fillRows]. */
+    private fun fillPolygon(p: Rip2Points, ink: Rip2Ink, inRows: Boolean) {
         if (empty || p.n < 3) return
         begin()
         val rowCount = y1 - y0 + 1
@@ -437,7 +452,12 @@ internal class Rip2Painter {
             crossings.sort(start[r], start[r + 1])
             var i = start[r]
             while (i + 1 < start[r + 1]) {
-                span(y0 + r, crossings[i], crossings[i + 1] - 1, ink)
+                val k = y0 + r - firstRow
+                if (!inRows) {
+                    span(y0 + r, crossings[i], crossings[i + 1] - 1, ink)
+                } else if (k in 0 until rows - 1) {
+                    span(y0 + r, max(crossings[i], max(left[k], left[k + 1])), min(crossings[i + 1], min(right[k], right[k + 1])) - 1, ink)
+                }
                 i += 2
             }
         }
