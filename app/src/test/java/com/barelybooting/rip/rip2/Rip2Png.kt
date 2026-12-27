@@ -6,7 +6,7 @@ import javax.imageio.ImageIO
 
 /**
  * Writes the engine's picture of each .rip file as a PNG, to compare with other programs. As a test run:
- * RIP2_PNG_IN=<file or folder> RIP2_PNG_OUT=<folder> with --tests '*Rip2PngTest*'.
+ * main(<file or folder>, <folder for the pictures>), from the IDE or a scratch test.
  */
 object Rip2Png {
     fun draw(bytes: ByteArray): Rip2Engine {
