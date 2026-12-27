@@ -35,6 +35,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.autofill.contentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
@@ -213,7 +215,8 @@ fun ConnectScreen(
                     isError = userError != null,
                     supportingText = { Text(userError ?: "Opens the SSH connection. Your BBS may ask for its own login after that.") },
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                    modifier = Modifier.fillMaxWidth().focusRequester(userFocus),
+                    // #11: hints for the user's password manager. It can fill the two SSH fields; Connect stays manual.
+                    modifier = Modifier.fillMaxWidth().focusRequester(userFocus).contentType(ContentType.Username),
                 )
                 OutlinedTextField(
                     value = password,
@@ -223,7 +226,7 @@ fun ConnectScreen(
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().contentType(ContentType.Password),
                 )
             }
 

@@ -68,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentDataType
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,6 +98,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDataType
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -586,7 +588,8 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
                             autoCorrectEnabled = false,
                         ),
                         keyboardActions = KeyboardActions(onSend = { submit(true) }),
-                        modifier = Modifier.weight(1f).focusRequester(inputFocus).testTag(INPUT_TAG),
+                        modifier = Modifier.weight(1f).focusRequester(inputFocus).testTag(INPUT_TAG)
+                            .semantics { contentDataType = ContentDataType.None },
                     )
                     Button(onClick = { submit(true) }, label = "Send")
                 }

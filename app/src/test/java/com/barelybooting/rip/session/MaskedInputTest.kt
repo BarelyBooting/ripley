@@ -138,6 +138,24 @@ class MaskedInputTest {
         assertEquals(listOf("ACTION_SEND in ReportLaunch.kt"), hits(listOf("ReportLaunch.kt" to "$email\nIntent(Intent.ACTION_SEND)"), logTokens))
     }
 
+    /**
+     * #11: password managers are invited to the connect form's two SSH fields and nowhere else. The hidden entry
+     * and the composer say so to autofill, and the instant-typing view opts out in its own way.
+     */
+    @Test
+    fun autofill_isOnlyOnTheConnectForm() {
+        val src = mainSources().toMap()
+        val hint = Regex("""contentType\(ContentType\.(\w+)\)""")
+        val hinted = src.mapValues { (_, code) -> hint.findAll(code).map { it.groupValues[1] }.toList() }.filterValues { it.isNotEmpty() }
+        assertEquals(mapOf("ConnectScreen.kt" to listOf("Username", "Password")), hinted)
+        for (name in listOf("MaskedEntry.kt", "TerminalScreen.kt")) {
+            assertEquals(1, Regex("contentDataType = ContentDataType\\.None").findAll(src.getValue(name)).count(), name)
+            // One text field in each, so the one opt-out covers all of them; a new field needs its own.
+            assertEquals(1, Regex("""\bOutlinedTextField\(""").findAll(src.getValue(name)).count(), name)
+        }
+        assertTrue("IMPORTANT_FOR_AUTOFILL_NO" in src.getValue("ImmediateInput.kt"))
+    }
+
     @Test
     fun maskedEntryAndComposer_keepTheirValueOutOfSavedState() {
         // rememberSaveable would put the value in the saved-instance Bundle (recents, process restore).
