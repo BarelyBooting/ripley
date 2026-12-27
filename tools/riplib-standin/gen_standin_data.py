@@ -125,6 +125,52 @@ CLASS_X = {
     "bold": (0.774, 0.730, 0.831),     # refitted 2026-12-12, outline inside the cap height
 }
 
+# Horizontal metrics of RIPterm 1.54's stroke text, measured 2026-12-27 for issue #3 on screens of our own documents
+# (tests/ripterm-ref/docs). Only distances were read: where each letter starts, how wide its ink is, how far on the next
+# one starts. No outline was traced or copied; every shape still comes from the Hershey data above.
+#   fx      ink width factor on the Hershey x coordinates (capitals, lowercase), the median over A-H and a-h at size 4
+#   gap     advance minus ink width, the same for every letter of a face; it gives the advance of the unmeasured letters
+#   digits  the common advance of all ten digits; each digit keeps its own bearing, counted from that of '0'
+#   adv     advances of A-P and a-p. A-H and a-h come from size 4, where one unit is one pixel; I-P and i-p come from
+#           size 1: the smallest change to the gap rule that puts the letters on the observed starts and string end
+# Letters start at the pen with no left bearing, as RIPterm's do (ours used to start 3 units later). Q-Z and q-z were not
+# measured, apart from the letters in "more" (Bold, two title screens). Script (slot 05) and lowercase Triplex Script are not refitted: their letters join, so starts cannot be read.
+MEASURED = {
+    "trip": {"fx": (1.000, 1.000), "gap": (3, 2), "digits": 21,
+             "adv": ("21 18 18 20 19 18 20 21 10 15 22 18 23 23 19 20", "17 19 16 18 16 13 16 21 14 10 20 10 32 21 17 18")},
+    "litt": {"fx": (1.000, 1.167), "gap": (2, 2), "digits": 6,
+             "adv": ("6 6 6 6 6 6 6 6 5 5 6 5 7 6 7 6", "6 6 6 6 6 5 6 6 4 4 6 5 9 6 6 6")},
+    "sans": {"fx": (1.000, 1.083), "gap": (5, 5), "digits": 22,
+             "adv": ("21 18 20 19 17 17 20 19 5 15 19 17 21 19 21 19", "18 18 17 18 17 13 18 17 7 8 17 5 28 17 18 18")},
+    "goth": {"fx": (1.000, 1.000), "gap": (4, 2), "digits": 21,
+             "adv": ("26 22 21 21 20 22 22 21 19 17 24 22 26 21 24 20", "14 16 14 12 13 14 14 16 8 8 17 9 24 16 16 16")},
+    "simp": {"fx": (1.062, 1.000), "gap": (3, 3), "digits": 22,
+             "adv": ("19 17 19 18 14 14 18 19 4 14 18 13 20 18 19 18", "16 15 15 16 15 10 16 13 5 9 14 7 25 15 16 15")},
+    "tscr": {"fx": (1.058, 1.291), "gap": (2, 3), "digits": 19,
+             "adv": ("20 23 19 22 23 23 19 27 15 20 23 22 32 29 18 23", "20 21 17 24 17 23 22 22 12 22 21 13 35 26 20 28")},
+    "lcom": {"fx": (1.261, 1.139), "gap": (5, 5), "digits": 23,
+             "adv": ("23 22 20 22 21 21 23 25 12 15 24 20 25 21 25 21", "20 21 18 21 18 14 19 22 8 14 22 12 34 22 19 20"),
+             "ink": {"h": 19}},
+    "euro": {"fx": (0.949, 0.875), "gap": (6, 6), "digits": 32,
+             "adv": ("37 32 34 35 30 29 35 33 6 27 33 29 40 34 36 33", "26 27 26 27 27 21 27 25 10 16 25 6 44 25 29 27")},
+    "bold": {"fx": (0.832, 0.848), "gap": (7, 7), "digits": 33,
+             "adv": ("36 32 34 33 31 28 33 30 15 27 34 29 37 32 33 32", "28 30 29 30 29 18 29 30 14 22 26 15 39 27 29 30"),
+             "more": {"P": 30, "R": 30, "l": 14, "n": 27, "r": 20, "s": 27, "t": 17, "u": 27}},
+}
+# Advance of the space, measured between words on RIPterm screens (12 strings on 8 screens for Small, 10 on 4 for Triplex,
+# 24 on 2 for Triplex Script, 2 each for Gothic and Bold, 4 on 1 for Sans); the other faces keep the Hershey space.
+SPACE = {"litt": 6, "trip": 17, "tscr": 19, "goth": 16, "sans": 16, "bold": 21}
+# RIPley's own skeletons, drawn for this project from scratch (issue #3): lists of (x, y) in stroke units, y up from the
+# middle of the bottom stroke. Bold 'a' has two storeys, because screens that fill Bold titles put one seed in the upper
+# hook and one where the bowl meets the stem; the single-storey Hershey letter has nothing in either place. Bold '!' stands
+# at the pen, where its two seeds go.
+OWN_SKELETONS = {("bold", "!"): [[(0, 33), (0, 11)], [(0, 1), (0, 0)]],
+                 ("bold", "a"): [[(1, 19), (3, 22), (6, 23), (11, 23), (14, 22), (16, 19), (16, 0)],
+                                 [(16, 13), (6, 13), (2, 11.5), (0, 8.5), (0, 4.5), (2, 1.5), (5, 0), (11, 0), (16, 4)]]}
+# Joined lowercase Triplex Script: a-h fit at size 4, but the size-1 string shows i-p 8 px short.
+I_TO_Z = {"tscr": 1.10}
+JOINED = {("scri", 0), ("scri", 1), ("scri", 2), ("tscr", 1)}
+
 # Pen-up marker in the .jhf coordinate pairs. Coordinates are the character code minus ord('R').
 JHF_UP = " R"
 FIRST_CHAR = 0x20
@@ -218,7 +264,8 @@ def _rdp(pts, eps):
 
 def outline_loops(strokes, width):
     """Closed contours (lists of (x, y) in stroke units, last point == first) of the union of the strokes
-    thickened by a round brush of `width`. Strokes are lists of (x, y). Rasterise on a grid of
+    thickened by a round brush of `width`; where a stroke starts or ends in a horizontal or vertical segment the end is
+    square, so a stem has corners (issue #3: fills are often seeded in the corner of a stem). Strokes are lists of (x, y). Rasterise on a grid of
     OUTLINE_GRID cells per unit, follow the boundary between inside and outside cells, simplify."""
     r = width / 2.0
     g = OUTLINE_GRID
@@ -230,6 +277,11 @@ def outline_loops(strokes, width):
             segs.append((a[0], a[1], b[0], b[1]))
     if not segs:
         return []
+    squares = []
+    for st in strokes:
+        for (ex, ey), (nx_, ny_) in ((st[0], st[1]), (st[-1], st[-2])) if len(st) > 1 and st[0] != st[-1] else ():
+            if ex == nx_ or ey == ny_:
+                squares.append((ex, ey))
     x0 = min(min(sg[0], sg[2]) for sg in segs) - r - 1
     y0 = min(min(sg[1], sg[3]) for sg in segs) - r - 1
     x1 = max(max(sg[0], sg[2]) for sg in segs) + r + 1
@@ -246,6 +298,11 @@ def outline_loops(strokes, width):
                 if (i, j) in inside:
                     continue
                 if _seg_dist2(x0 + (i + 0.5) / g, y0 + (j + 0.5) / g, ax, ay, bx, by) <= r * r:
+                    inside.add((i, j))
+    for ex, ey in squares:
+        for i in range(max(0, int((ex - r - x0) * g)), min(nx, int((ex + r - x0) * g) + 1)):
+            for j in range(max(0, int((ey - r - y0) * g)), min(ny, int((ey + r - y0) * g) + 1)):
+                if abs(x0 + (i + 0.5) / g - ex) <= r and abs(y0 + (j + 0.5) / g - ey) <= r:
                     inside.add((i, j))
     # directed boundary edges, inside on the left (counter-clockwise outer boundary)
     nxt = {}
@@ -305,9 +362,37 @@ def hershey_to_bgi(glyphs, slot):
             kxg = (adv_out - w_out) / adv if adv else 1.0
         else:
             adv_out = round(adv * kxg + w_out)
+        if slot in I_TO_Z and 0x69 <= code <= 0x7A:
+            kxg *= I_TO_Z[slot]
+            adv_out = round(adv * kxg + w_out)
+        x_org = left
+        xs = [x for st in sts for x, _ in st]
+        m = MEASURED.get(slot)
+        if code == 0x20:
+            adv_out = SPACE.get(slot, adv_out)
+        cls = class_index(code)
+        if m and xs and (slot, cls) not in JOINED and chr(code).isalnum():
+            if cls == 2:
+                adv_out = m["digits"]
+                x_org = left + min(x for st in glyphs[0x30][2] for x, _ in st) - glyphs[0x30][0]
+                if slot in ("trip", "litt", "sans", "goth", "simp", "tscr", "lcom"):
+                    kxg = ky_g
+            else:
+                x_org = min(xs)
+                ink = max(xs) - x_org
+                kxg = m.get("ink", {}).get(chr(code), m["fx"][cls] * ink * ky_g) / ink if ink else ky_g
+                n = code - (0x61 if cls else 0x41)
+                known = [int(v) for v in m["adv"][cls].split()]
+                adv_out = known[n] if n < len(known) else round(ink * kxg + w_out) + m["gap"][cls]
+                adv_out = m.get("more", {}).get(chr(code), adv_out)
+                if code == 0x49:
+                    adv_out = I_ADVANCE_RAW[slot]
+                if ink * kxg + w_out > adv_out:          # a letter never runs into the next one
+                    kxg = (adv_out - w_out) / ink
         pts = []
         if slot in OUTLINE:
-            sk = [[((x - left) * kxg, (9 - y) * ky_g) for x, y in st] for st in sts]
+            sk = [[((x - x_org) * kxg, (9 - y) * ky_g) for x, y in st] for st in sts]
+            sk = OWN_SKELETONS.get((slot, chr(code)), sk)
             shift = OUTLINE[slot] / 2.0
             for lp in outline_loops(sk, OUTLINE[slot]):
                 for j, (x, y) in enumerate(lp):
@@ -318,7 +403,7 @@ def hershey_to_bgi(glyphs, slot):
         else:
             for st in sts:
                 for j, (x, y) in enumerate(st):
-                    sx = round((x - left) * kxg)
+                    sx = round((x - x_org) * kxg)
                     sy = round((9 - y) * ky)
                     if not (-64 <= sx <= 63 and -64 <= sy <= 63):
                         raise SystemExit(f"{slot}: glyph {code:#04x} point ({sx},{sy}) outside the 7-bit stroke range")

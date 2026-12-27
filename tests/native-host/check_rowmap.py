@@ -372,5 +372,19 @@ for y1 in range(107, 114):
         bad.append((y1, rows[-1:] ))
 report(not bad, "bar bottom: ends with its source row", f"wrong: {bad}")
 
+# 23. Bold letters: fills seeded where RIP title art seeds them stay inside (issue #3). The seeds are the corner of a stem,
+#     the hook and the bowl of 'a', the bar of 'e', and both parts of '!'. Any one that misses floods the screen.
+SEEDS = {"p": [(3, 26), (4, 5)], "a": [(3, 20), (20, 12)], "n": [(3, 26), (20, 5)], "E": [(3, 38), (15, 38)], "!": [(3, 30), (3, 2)],
+         "l": [(3, 38), (3, 2)], "e": [(12, 15), (3, 15)]}
+missed = []
+for ch, seeds in SEEDS.items():
+    for up, (sx, sy) in enumerate(seeds):
+        ty = 100                                        # size 4 is 1:1; the baseline is 60 rows below the anchor (53 + 7)
+        fb = render(f"bold{ord(ch)}{up}", [FULL, "|c0F", "|Y0A000400", "|@" + mn(300) + mn(ty) + ch.replace("!", "\\!"),
+                                           "|S010C", "|F" + mn(300 + sx) + mn(ty + 60 - sy) + "0F"])
+        if fb is None or src(fb, 20, 20) != 0 or src(fb, 300 + sx, ty + 60 - sy) != 12:
+            missed.append((ch, sx, sy))
+report(not missed, "Bold letters: common fill seeds stay inside the letter", f"missed (letter, x, height): {missed}")
+
 print(f"PASS {results['PASS']}  FAIL {results['FAIL']}  COULD-NOT-RUN {results['COULD-NOT-RUN']}")
 sys.exit(1 if results["FAIL"] or results["COULD-NOT-RUN"] else 0)
