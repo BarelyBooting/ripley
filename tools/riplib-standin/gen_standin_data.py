@@ -17,6 +17,9 @@ Outputs:
     - cp437_8x16[4096]: the Dominus d16cp437 bytes, copied unchanged.
     - cp437_8x8[2048]: font0-cp437-8x8.bin with each byte bit-reversed, so bit 0 is the leftmost pixel,
       the layout RIPlib's draw_text expects for an 8-row font (index (ch << 3) | row).
+  * app/src/main/resources/com/barelybooting/rip/rip2/standin-fonts.bin
+    - the same data for the Kotlin RIP 2.0 engine (package rip2): "RP2F", then the ten stroke fonts, the 16-row
+      cells and the 8-row cells, each as a 4-byte big-endian length and its bytes. Bit 7 is the leftmost pixel.
 
 Usage: python -I tools/riplib-standin/gen_standin_data.py <repo-root>
 """
@@ -454,10 +457,12 @@ def main():
         "#pragma once\n"
         "#include <stdint.h>\n\n"
     ]
+    blobs = []
     for slot, fname in SLOT_MAP:
         path = os.path.join(chr_dir, fname)
         check_pin(fname, path)
         body = hershey_to_bgi(parse_jhf(path), slot)
+        blobs.append(body)
         parts.append(f"/* RIP slot {slot}: Hershey {fname}, {len(body)} bytes */\n")
         parts.append(c_array(f"bgi_font_{slot}", body))
         parts.append("\n")
@@ -477,6 +482,12 @@ def main():
     with open(out, "w", encoding="utf-8", newline="\n") as fh:
         fh.write("".join(parts))
     print("wrote", out, hashlib.sha256(open(out, "rb").read()).hexdigest())
+
+    res = os.path.join(root, "app", "src", "main", "resources", "com", "barelybooting", "rip", "rip2", "standin-fonts.bin")
+    os.makedirs(os.path.dirname(res), exist_ok=True)
+    with open(res, "wb") as fh:
+        fh.write(b"RP2F" + b"".join(len(b).to_bytes(4, "big") + b for b in blobs + [rows, rows8]))
+    print("wrote", res, hashlib.sha256(open(res, "rb").read()).hexdigest())
 
 
 if __name__ == "__main__":
