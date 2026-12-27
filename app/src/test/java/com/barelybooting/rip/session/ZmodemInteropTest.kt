@@ -440,7 +440,8 @@ class ZmodemInteropTest {
 
     @Test
     fun cancellingYmodemStopsBothEndsOfLrzsz() {
-        val f = bin("big.bin", 3_000_000)
+        // Large: progress is reported a few times a second, and a fast PC moves 3 MB between two reports.
+        val f = bin("big.bin", 40_000_000)
         var asked = false
         val sink = MemorySink()
         val down = Session(lrzsz("sh", "-c", "sb -q -b ${f.name}; printf 'Main menu: '"), true) {
@@ -448,6 +449,7 @@ class ZmodemInteropTest {
             if (it is TransferState.Running && it.done > 0 && !asked) { asked = true; t.cancel() }
         }
         val e = down.run { t.receiveYmodem() } as TransferState.Ended
+        assertTrue(asked, "the file was over before it could be cancelled")
         assertEquals(com.barelybooting.rip.protocol.TransferFault.CANCELLED_HERE, e.fault)
         assertTrue(sink.discarded)
         assertTrue(down.terminal.toByteArray().decodeToString().endsWith("Main menu: "), down.terminal.toByteArray().decodeToString())
