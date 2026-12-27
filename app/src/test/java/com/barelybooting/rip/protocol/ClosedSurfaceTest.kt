@@ -117,7 +117,15 @@ class ClosedSurfaceTest {
     private val pickedFileAllowed = "ui/SshKeyImport.kt"
     private val pickedFileCall = "context.contentResolver.openInputStream(uri)"
 
-    /** The extra rules of the two #11 files. Compared without white space, so formatting does not matter. */
+    /**
+     * #6: the content resolver, for the fonts and icons the user picked, in one file. Exactly two uses: the picked file's
+     * display name, and opening it for reading. Their picker is the one that opens several files, in one other file.
+     */
+    private val ripFileAllowed = "ui/RipFileImport.kt"
+    private val ripFileNameCall = "context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)"
+    private val ripPickerAllowed = "ui/RipFilesScreen.kt"
+
+    /** The extra rules of the two #11 files and the #6 one. Compared without white space, so formatting does not matter. */
     private fun scanKeyFiles(rel: String, code: String): List<String> {
         val c = code.filterNot { it.isWhitespace() }
         fun count(s: String) = Regex(Regex.escape(s.filterNot { it.isWhitespace() })).findAll(c).count()
@@ -130,6 +138,9 @@ class ClosedSurfaceTest {
         }
         if (rel == pickedFileAllowed && (count(pickedFileCall) != 1 || count("contentResolver") != 1)) {
             hits += "a content resolver use that is not the one read in $rel"
+        }
+        if (rel == ripFileAllowed && (count(pickedFileCall) != 1 || count(ripFileNameCall) != 1 || count("contentResolver") != 2)) {
+            hits += "a content resolver use that is not the name or the one read in $rel"
         }
         return hits
     }
@@ -165,6 +176,7 @@ class ClosedSurfaceTest {
             backupPickerAllowed -> setOf("CreateDocument", "OpenDocument")
             keyPickerAllowed -> setOf("OpenDocument")
             sessionFilePickerAllowed -> setOf("CreateDocument")
+            ripPickerAllowed -> setOf("OpenMultipleDocuments")
             else -> null
         }
         if (rel !in documentUsers && Regex("""\bTransferFiles\(""").containsMatchIn(code)) hits += "TransferFiles in $rel"
@@ -173,7 +185,7 @@ class ClosedSurfaceTest {
             if (m.groupValues[1] !in pickers) hits += "${m.value} in $rel"
         }
         // #11: the one openInputStream of the picked key file, counted in scanKeyFiles.
-        val keyImport = if (rel == pickedFileAllowed) setOf("openInputStream") else emptySet()
+        val keyImport = if (rel == pickedFileAllowed || rel == ripFileAllowed) setOf("openInputStream") else emptySet()
         if (rel != documentsAllowed) {
             val folder = if (rel == folderAllowed) setOf("DocumentsContract") else emptySet() // counted in folderHits
             for (t in documentTokens) if (code.contains(t) && t !in keyImport && t !in folder) hits += "$t in $rel"
@@ -202,7 +214,7 @@ class ClosedSurfaceTest {
         for (t in forbidden) {
             val allowed = (rel == clipboardAllowed && t in clipboardTokens) || (targets != null && t in launchTokens) ||
                 (rel == pasteAllowed && t == "ClipboardManager") || (rel == sessionServiceAllowed && (t == "Intent(" || t == "Intent." || t == "PendingIntent")) ||
-                (rel == shareAllowed && t in launchTokens) || (rel == pickedFileAllowed && t == "contentResolver") ||
+                (rel == shareAllowed && t in launchTokens) || ((rel == pickedFileAllowed || rel == ripFileAllowed) && t == "contentResolver") ||
                 ((rel == documentsAllowed || rel == folderAllowed) && t == "contentResolver")
             if (code.contains(t) && !allowed) hits += "$t in $rel"
         }
@@ -408,6 +420,31 @@ class ClosedSurfaceTest {
             assertTrue(scan("ui/SshKeyImport.kt", "$read\ncontext.contentResolver.$other").isNotEmpty(), other)
         }
         assertTrue(scan("ui/SshKeyImport.kt", "$read\nFile(p).writeBytes(x)").isNotEmpty(), "keeping a copy")
+    }
+
+    /** #6: the allowance both ways: the two calls and the picker pass in their own files, anything else fails. */
+    @Test
+    fun theRipFileAllowanceIsTwoCallsAndOnePicker() {
+        val here = "ui/RipFileImport.kt"
+        val name = "$ripFileNameCall?.use { it.getString(0) }"
+        val read = "context.contentResolver.openInputStream(uri)?.use { readCapped(it, n) }"
+        assertEquals(emptyList<String>(), scan(here, "$name\n$read"))
+        for (other in listOf("ui/RipFilesScreen.kt", "session/RipFilesViewModel.kt", "data/RipFilesStore.kt", "ui/SshKeyImport.kt")) {
+            assertTrue(scan(other, "$name\n$read").isNotEmpty(), other)
+        }
+        for (bad in listOf(
+            read, name, "$name\n$read\n$read", "$name\n$name\n$read", "$name\n$read\nval r = context.contentResolver",
+            "$name\n${read.replace("(uri)", "(other)")}", "${name.replace("DISPLAY_NAME", "SIZE")}\n$read",
+            "$name\n$read\ncontext.contentResolver.delete(uri, null, null)", "$name\n$read\ncontext.contentResolver.openOutputStream(uri)",
+            "$name\n$read\ncontext.contentResolver.takePersistableUriPermission(uri, 1)", "$name\n$read\nFile(p).writeBytes(b)",
+            "$name\n$read\nUri.parse(s)", "$name\n$read\nstartActivity(i)",
+        )) assertTrue(scan(here, bad).isNotEmpty(), bad)
+        val picker = "rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments())"
+        assertEquals(emptyList<String>(), scan("ui/RipFilesScreen.kt", picker))
+        for (other in listOf("ui/SshKeyScreen.kt", "ui/TerminalScreen.kt", "ui/BackupScreen.kt", "ui/SessionLogControls.kt", "ui/AboutScreen.kt", here)) assertTrue(scan(other, picker).isNotEmpty(), other)
+        for (bad in listOf("OpenDocumentTree", "CreateDocument", "GetContent", "OpenDocument")) {
+            assertTrue(scan("ui/RipFilesScreen.kt", "ActivityResultContracts.$bad()").isNotEmpty(), bad)
+        }
     }
 
     @Test

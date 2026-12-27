@@ -7,6 +7,7 @@
 #include "ripscrip.h"
 #include "feed_core.h"
 #include "palette_expand.h"
+#include "standin/ripley_user_files.h"
 #define W 640
 #define H 400
 /*
@@ -146,4 +147,56 @@ JNIEXPORT jlong JNICALL JNI_FN(skippedRows)(JNIEnv *e,jclass c){
     jlong r=(jlong)feed_skipped_rows();
     pthread_mutex_unlock(&lock);
     return r;
+}
+/*
+ * The user's own fonts and icons (issue #6, standin/ripley_user_files.h). The files come from the picker, so they are
+ * untrusted: every check is in ripley_user_file_check(), and a file it refuses is never stored. They outlive reset().
+ */
+static bool user_file_name(JNIEnv *e,jstring name,char out[64]){
+    out[0]=0;
+    if(!name)return false;
+    jsize u=(*e)->GetStringUTFLength(e,name);
+    if(u<1||u>=64)return false;
+    (*e)->GetStringUTFRegion(e,name,0,(*e)->GetStringLength(e,name),out);
+    out[u]=0;
+    return true;
+}
+/* The RIPLEY_UF_* code for one file; stores it when `keep`. The size is looked at before any byte is copied. */
+static int user_file(JNIEnv *e,jstring name,jbyteArray bytes,bool keep){
+    char n[64];
+    if(!bytes||!user_file_name(e,name,n))return RIPLEY_UF_NAME;
+    jsize len=(*e)->GetArrayLength(e,bytes);
+    if(len<1||len>RIPLEY_UF_MAX_FILE)return RIPLEY_UF_SIZE;
+    jbyte *data=(*e)->GetByteArrayElements(e,bytes,NULL);
+    if(!data)return RIPLEY_UF_FULL;
+    int r=keep?ripley_user_file_add(n,(const uint8_t *)data,(int)len):ripley_user_file_check(n,(const uint8_t *)data,(int)len);
+    (*e)->ReleaseByteArrayElements(e,bytes,data,JNI_ABORT);
+    return r;
+}
+JNIEXPORT jint JNICALL JNI_FN(checkUserFile)(JNIEnv *e,jclass c,jstring name,jbyteArray bytes){
+    (void)c;
+    pthread_mutex_lock(&lock);
+    int r=user_file(e,name,bytes,false);
+    pthread_mutex_unlock(&lock);
+    return r;
+}
+/* Replaces the whole set in one step, so a frame never sees half of it. Returns how many files are in use. */
+JNIEXPORT jint JNICALL JNI_FN(setUserFiles)(JNIEnv *e,jclass c,jobjectArray names,jobjectArray files){
+    (void)c;
+    if(!names||!files){throw_new(e,"java/lang/NullPointerException","names and files");return 0;}
+    jsize n=(*e)->GetArrayLength(e,names);
+    if((*e)->GetArrayLength(e,files)!=n){throw_new(e,"java/lang/IllegalArgumentException","one name for each file");return 0;}
+    int used=0;
+    pthread_mutex_lock(&lock);
+    ripley_user_files_clear();
+    for(jsize i=0;i<n&&i<RIPLEY_UF_MAX_ICONS+16;i++){
+        jstring name=(jstring)(*e)->GetObjectArrayElement(e,names,i);
+        jbyteArray data=(jbyteArray)(*e)->GetObjectArrayElement(e,files,i);
+        if(user_file(e,name,data,true)==RIPLEY_UF_OK)used++;
+        if(name)(*e)->DeleteLocalRef(e,name);
+        if(data)(*e)->DeleteLocalRef(e,data);
+        if((*e)->ExceptionCheck(e))break;
+    }
+    pthread_mutex_unlock(&lock);
+    return used;
 }

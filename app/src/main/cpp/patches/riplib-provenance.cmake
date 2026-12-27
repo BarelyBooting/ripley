@@ -1186,6 +1186,199 @@ static bool clip_line(int16_t *x0, int16_t *y0, int16_t *x1, int16_t *y1) {
 }
 " "clip_line overflow")
 
+# 16 to 18. Lines, fill patterns and flood fill as RIPterm 1.54 draws them (issues #4 and #5, 2026-12-27). The code is
+#    RIPley's own and lives in standin/ripley_raster.h, which drawing.c includes; what replaces what:
+#    16. draw_line(): from the upper end to the lower end, ties step the minor axis. Bottom-up lines were a pixel off here
+#        and there, and fills leaked through the hole.
+#    17. The built-in fill patterns, measured from a RIPterm screen, and their phase: rows count in source rows.
+#    18. draw_flood_fill(): runs from border to border, and a run one pixel wide at the screen edge is not entered.
+#    Checks: tests/native-host/check_rowmap.py 12 to 17.
+rp_cut("${_dr}" "static const uint8_t fill_patterns[11][8] = {" "" "};\n" "" "fill pattern table 17")
+rp_cut("${_dr}" "void draw_line(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {" "    if (!ripley_work_charge(" "mark_dirty(lo, hi);\n    }\n}\n"
+    "#include \"ripley_raster.h\"   /* RIPley patch 16 to 18 */
+
+void draw_line(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
+    if (!draw_ready()) return;
+    if (g_height != 400u) { draw_line_frame(x0, y0, x1, y1); return; }
+    if (!ripley_work_charge((abs(x1 - x0) > abs(y1 - y0) ? abs(x1 - x0) : abs(y1 - y0)) / 2 + 1)) return; /* RIPley patch 14 */
+    ripley_line(x0, y0, x1, y1);   /* RIPley patch 16 */
+}
+" "line 16")
+rp_cut("${_dr}" "static int outcode(int16_t x, int16_t y) {" "" "    return code;\n}\n\n" "" "unused outcode 16")
+rp_replace_once("${_dr}" "static inline void put_pixel(int16_t x, int16_t y) {\n"
+    "static const uint8_t fill_patterns[11][8];   /* RIPley patch 17: ripley_raster.h */
+static inline int ripley_src_row(int y);
+static inline void put_pixel(int16_t x, int16_t y) {\n" "fill pattern declaration 17")
+rp_replace_once("${_dr}" "    uint8_t pat_row = pat[y & 7];\n" "    uint8_t pat_row = pat[ripley_src_row(y) & 7];   /* RIPley patch 17 */\n" "fill pattern phase 17")
+rp_cut("${_dr}" "void draw_flood_fill(int16_t x, int16_t y, uint8_t border_color) {" "    mark_dirty(dirty_y0, dirty_y1);" "        free(stack);\n}\n"
+    "/* draw_flood_fill(): ripley_raster.h (RIPley patch 18). */\n" "flood fill 18")
+rp_cut("${_rs}" "        case 2:  return 4;   /* LINE" "" "        case 12: return 11;"
+    "        case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9: case 10: case 11:
+            return (int8_t)(bgi_style - 1);   /* RIPley patch 17: ripley_raster.h keeps the RIP order */
+        case 12: return 11;" "fill style map 17")
+
+# 19. Drawing defaults as RIPterm 1.54 (issue #5, owner approval 2026-12-27; docs/RIP-COMPATIBILITY.md lists the evidence):
+#    - the draw and fill colours start as 7, not 15, and |* puts them back to 7;
+#    - after |*, lines and outlines draw nothing until the next |c (fills, text and pixels do draw);
+#    - |W01 draws in copy mode.
+rp_replace_once("${_rs}" "    s->draw_color = 15; /* white */\n" "    s->draw_color = 7; /* RIPley patch 19 */\n    ripley_no_pen = false;\n" "default colour 19a")
+rp_replace_once("${_rs}" "    s->fill_color = 15; /* Default fill_color is white (15), not black — matches DLL rip_defaults */\n" "    s->fill_color = 7; /* RIPley patch 19 */\n" "default fill 19a")
+rp_replace_once("${_rs}" "    s->draw_color = 15;\n    s->back_color = 0;\n    s->write_mode = 0;\n" "    s->draw_color = 7; /* RIPley patch 19 */\n    ripley_no_pen = false;\n    s->back_color = 0;\n    s->write_mode = 0;\n" "default colour 19b")
+rp_replace_once("${_rs}" "    s->fill_color = 15;\n    s->font_id = 0;\n" "    s->fill_color = 7; /* RIPley patch 19 */\n    s->font_id = 0;\n" "default fill 19b")
+rp_replace_once("${_rs}" "    s->draw_color = 15;\n    s->draw_x = 0; s->draw_y = 0;\n" "    s->draw_color = 7; /* RIPley patch 19 */\n    ripley_no_pen = true;\n    s->draw_x = 0; s->draw_y = 0;\n" "reset colour 19c")
+rp_replace_once("${_rs}" "    s->fill_pattern = 1; s->fill_color = 15;\n" "    s->fill_pattern = 1; s->fill_color = 7; /* RIPley patch 19 */\n" "reset fill 19c")
+rp_replace_once("${_rs}" "static bool rip_begin_filled_border(rip_state_t *s, uint8_t *saved_mode);\n"
+    "static bool rip_begin_filled_border(rip_state_t *s, uint8_t *saved_mode);\nstatic bool ripley_no_pen;   /* RIPley patch 19: true from |* to the next |c, while RIPterm draws no lines or outlines */\n" "pen flag 19")
+rp_replace_once("${_rs}" "    if (!s || !saved_mode || !s->filled_borders_enabled)\n" "    if (!s || !saved_mode || !s->filled_borders_enabled || ripley_no_pen)   /* RIPley patch 19 */\n" "no outline 19")
+rp_replace_once("${_rs}" "    /* Level 0 commands */\n    switch (s->cmd_char) {\n" "    /* Level 0 commands */\n    if (ripley_no_pen && s->cmd_char && strchr(\"LRCOVAZPl\", s->cmd_char)) return;   /* RIPley patch 19 */\n    switch (s->cmd_char) {\n" "no lines 19")
+rp_replace_once("${_rs}" "        if (len >= 2) s->draw_color = mega2(p) & 0x0F;\n" "        if (len >= 2) { s->draw_color = mega2(p) & 0x0F; ripley_no_pen = false; }   /* RIPley patch 19 */\n" "colour ends no pen 19")
+rp_replace_once("${_rs}" "            if (wm > 4) wm = 0;\n" "            if (wm > 4 || wm == DRAW_MODE_XOR) wm = 0;   /* RIPley patch 19: RIPterm draws |W01 in copy mode */\n" "write mode 19")
+
+# 20. RIP_BUTTON faces are solid whatever fill style is set (RIPterm 1.54: grey faces under |S0809). RIPlib filled them
+#    with the current pattern.
+rp_replace_once("${_rs}" "                draw_set_color(surf);\n                draw_rect(bx0, by0, bw, bh, true);\n"
+    "                draw_set_color(surf);\n                draw_set_fill_style(0, surf);   /* RIPley patch 20: solid face */\n                draw_rect(bx0, by0, bw, bh, true);\n                apply_session_draw_state(s);\n" "button face 20")
+
+# 21. The bottom edge of a bar, rectangle or image. scale_y1() rounded up, so in six rows of seven the shape reached one
+#    frame row into the source row below it (JULY493, LTHOUSE and ZIGPARTY against RIPterm). It now ends on the last
+#    frame row its own source row owns; adjacent shapes still touch.
+rp_replace_once("${_rs}" "    return (int16_t)((y * 8 + 6) / 7);\n" "    return (int16_t)(((y + 1) * 8) / 7 - 1);   /* RIPley patch 21: last frame row of source row y */\n" "bottom edge 21")
+rp_replace_once("${_rp_root}/src/ripscrip2.c" "    return (int16_t)((y * 8 + 6) / 7);\n" "    return (int16_t)(((y + 1) * 8) / 7 - 1);   /* RIPley patch 21 */\n" "bottom edge 21, ports")
+
+# 22. Circles, ovals, arcs and pie slices: RIPterm 1.54 takes a circle's radius as given across and 775/1000 of it down
+#    (EGA pixels are taller than wide; radius 40 measured 40 x 31, radius 30 measured 30 x 23), and steps every ellipse in
+#    source rows. RIPlib stretched the radius by 8/7 both ways and stepped in frame rows. ripley_ellipse() is RIPley's own
+#    (standin/ripley_raster.h).
+rp_replace_once("${_rs}" "static bool ripley_no_pen;   /* RIPley patch 19" "/* RIPley patch 22: ripley_raster.h. RIP coordinates; a circle's height is 775/1000 of its width. */
+void ripley_ellipse(int cx, int cy, int rx, int ry, int start, int end, bool slice, bool fill);
+static int ripley_ry(int r) { return r * 775 / 1000; }
+static bool ripley_no_pen;   /* RIPley patch 19" "ellipse declaration 22")
+rp_replace_once("${_rs}" "            draw_circle(mega2(p), scale_y(mega2(p + 2)),\n                        scale_y(mega2(p + 4)), false);\n"
+    "            ripley_ellipse(mega2(p), mega2(p + 2), mega2(p + 4), ripley_ry(mega2(p + 4)), 0, 360, false, false);   /* RIPley patch 22 */\n" "circle 22")
+rp_replace_once("${_rs}" "            int16_t cx = mega2(p), cy = scale_y(mega2(p + 2));
+            int16_t sa = mega2(p + 4), ea = mega2(p + 6);
+            int16_t rx = mega2(p + 8), ry = scale_y(mega2(p + 10));
+            draw_elliptical_arc(cx, cy, rx, ry, sa, ea);
+" "            ripley_ellipse(mega2(p), mega2(p + 2), mega2(p + 8), mega2(p + 10), mega2(p + 4), mega2(p + 6), false, false);   /* RIPley patch 22 */\n" "oval 22")
+rp_replace_once("${_rs}" "            int16_t cx = mega2(p), cy = scale_y(mega2(p + 2));
+            int16_t sa = mega2(p + 4), ea = mega2(p + 6);
+            int16_t r = scale_y(mega2(p + 8));
+            draw_arc(cx, cy, r, sa, ea);
+" "            ripley_ellipse(mega2(p), mega2(p + 2), mega2(p + 8), ripley_ry(mega2(p + 8)), mega2(p + 4), mega2(p + 6), false, false);   /* RIPley patch 22 */\n" "arc 22")
+rp_replace_once("${_rs}" "            int16_t cx = mega2(p), cy = scale_y(mega2(p + 2));
+            int16_t rx = mega2(p + 4), ry_s = scale_y(mega2(p + 6));
+            uint8_t border_mode;
+" "            int cx = mega2(p), cy = mega2(p + 2), rx = mega2(p + 4), ry = mega2(p + 6);   /* RIPley patch 22 */
+            uint8_t border_mode;
+" "filled oval 22")
+rp_replace_once("${_rs}" "                draw_ellipse(cx, cy, rx, ry_s, true);\n" "                ripley_ellipse(cx, cy, rx, ry, 0, 360, false, true);\n" "filled oval fill 22")
+rp_replace_once("${_rs}" "                draw_ellipse(cx, cy, rx, ry_s, false);\n" "                ripley_ellipse(cx, cy, rx, ry, 0, 360, false, false);\n" "filled oval outline 22")
+rp_replace_once("${_rs}" "            int16_t cx = mega2(p), cy = scale_y(mega2(p + 2));
+            int16_t sa = mega2(p + 4), ea = mega2(p + 6);
+            int16_t r  = scale_y(mega2(p + 8));
+" "            int cx = mega2(p), cy = mega2(p + 2), sa = mega2(p + 4), ea = mega2(p + 6);   /* RIPley patch 22 */
+            int r = mega2(p + 8);
+" "pie 22")
+rp_replace_once("${_rs}" "                draw_pie(cx, cy, r, sa, ea, true);\n" "                ripley_ellipse(cx, cy, r, ripley_ry(r), sa, ea, true, true);\n" "pie fill 22")
+rp_replace_once("${_rs}" "                draw_pie(cx, cy, r, sa, ea, false);\n" "                ripley_ellipse(cx, cy, r, ripley_ry(r), sa, ea, true, false);\n" "pie outline 22")
+rp_replace_once("${_rs}" "            int16_t cx = mega2(p), cy = scale_y(mega2(p + 2));
+            int16_t sa = mega2(p + 4), ea = mega2(p + 6);
+            int16_t rx = mega2(p + 8), ry_s = scale_y(mega2(p + 10));
+            uint8_t border_mode;
+" "            int cx = mega2(p), cy = mega2(p + 2), sa = mega2(p + 4), ea = mega2(p + 6);   /* RIPley patch 22 */
+            int rx = mega2(p + 8), ry = mega2(p + 10);
+            uint8_t border_mode;
+" "oval pie 22")
+rp_replace_once("${_rs}" "                draw_elliptical_pie(cx, cy, rx, ry_s, sa, ea, true);\n" "                ripley_ellipse(cx, cy, rx, ry, sa, ea, true, true);\n" "oval pie fill 22")
+rp_replace_once("${_rs}" "                draw_elliptical_pie(cx, cy, rx, ry_s, sa, ea, false);\n" "                ripley_ellipse(cx, cy, rx, ry, sa, ea, true, false);\n" "oval pie outline 22")
+
+# 23. Two 1.54 argument forms RIPlib did not accept: RIP_COPY_REGION has one destination, the line (x stays), and
+#    RIP_WRITE_ICON has a one-digit res before the name.
+rp_replace_once("${_rs}" "            if (len >= 14) {\n                int16_t rx0 = mega2(p), ry0 = scale_y(mega2(p + 2));\n"
+    "            if (len >= 12) {\n                int16_t rx0 = mega2(p), ry0 = scale_y(mega2(p + 2));\n" "copy region 23a")
+rp_replace_once("${_rs}" "                int16_t dest_x = mega2(p + 10);             /* destination X */
+                int16_t dest_y = scale_y(mega2(p + 12));    /* destination Y */\n"
+    "                int16_t dest_x = (len >= 14) ? mega2(p + 10) : rx0;                    /* RIPley patch 23 */
+                int16_t dest_y = scale_y(mega2(p + ((len >= 14) ? 12 : 10)));\n" "copy region 23b")
+rp_replace_once("${_rs}" "                    name = p + 2;\n                    name_len -= 2;\n                }\n"
+    "                    name = p + 2;\n                    name_len -= 2;\n                } else if (name_len > 1 && p[0] == '0') {   /* RIPley patch 23 */\n                    name = p + 1;\n                    name_len -= 1;\n                }\n" "write icon 23")
+
+# 24. The cursor and erase commands act on the text window RIPlib draws. RIPlib only handed them to a host compositor,
+#    which RIPley does not have. Cells are the 8 x 16 frame pixels rip_tw_putchar() uses; the cursor stays inside.
+rp_replace_once("${_rs}" "/* ══════════════════════════════════════════════════════════════════
+ * MOUSE HIT-TEST" "/* RIPley patch 24: true when the drawn text window is visible and holds at least one cell. */
+static bool ripley_tw(const rip_state_t *s) {
+    return s->tw_active && s->tw_x1 >= s->tw_x0 + 7 && scale_y1(s->tw_y1) >= scale_y(s->tw_y0) + 15;
+}
+static void ripley_tw_goto(rip_state_t *s, int col, int row) {
+    if (!ripley_tw(s)) return;
+    int cols = (s->tw_x1 - s->tw_x0 + 1) / 8, rows = (scale_y1(s->tw_y1) - scale_y(s->tw_y0) + 1) / 16;
+    if (col >= cols) col = cols - 1;
+    if (row >= rows) row = rows - 1;
+    s->tw_cur_x = (int16_t)(s->tw_x0 + 8 * col);
+    s->tw_cur_y = (int16_t)(scale_y(s->tw_y0) + 16 * row);
+}
+/* Solid background from (x0, y0) to (x1, y1), frame rows, whatever fill style is set. */
+static void ripley_blank(rip_state_t *s, int x0, int y0, int x1, int y1) {
+    if (x1 < x0 || y1 < y0) return;
+    draw_set_write_mode(DRAW_MODE_COPY);
+    draw_set_color(s->palette[s->back_color & 0x0F]);
+    draw_set_fill_style(0, s->palette[s->back_color & 0x0F]);
+    draw_rect((int16_t)x0, (int16_t)y0, (int16_t)(x1 - x0 + 1), (int16_t)(y1 - y0 + 1), true);
+    apply_session_draw_state(s);
+}
+
+/* ══════════════════════════════════════════════════════════════════
+ * MOUSE HIT-TEST" "text window helpers 24")
+rp_replace_once("${_rs}" "            comp_set_cursor(c, mega2(p), mega2(p + 2));\n" "            comp_set_cursor(c, mega2(p), mega2(p + 2));\n            ripley_tw_goto(s, mega2(p), mega2(p + 2));   /* RIPley patch 24 */\n" "gotoxy 24")
+rp_replace_once("${_rs}" "    case 'H': /* RIP_HOME */\n        comp_set_cursor(c, 0, 0);\n" "    case 'H': /* RIP_HOME */\n        comp_set_cursor(c, 0, 0);\n        ripley_tw_goto(s, 0, 0);   /* RIPley patch 24 */\n" "home 24")
+rp_replace_once("${_rs}" "        comp_clear_screen(c, 2);\n        break;\n    case 'E':" "        comp_clear_screen(c, 2);
+        if (ripley_tw(s)) {   /* RIPley patch 24 */
+            ripley_blank(s, s->tw_x0, scale_y(s->tw_y0), s->tw_x1, scale_y1(s->tw_y1));
+            ripley_tw_goto(s, 0, 0);
+        }
+        break;
+    case 'E':" "erase window 24")
+rp_replace_once("${_rs}" "        comp_clear_line(c, 0);\n" "        comp_clear_line(c, 0);\n        if (ripley_tw(s)) ripley_blank(s, s->tw_cur_x, s->tw_cur_y, s->tw_x1, s->tw_cur_y + 15);   /* RIPley patch 24 */\n" "erase eol 24")
+rp_replace_once("${_rs}" "            uint8_t bg = s->palette[s->back_color & 0x0F];
+            uint8_t fg = s->palette[s->draw_color & 0x0F];
+            draw_set_color(bg);
+            draw_rect(s->vp_x0, s->vp_y0,
+                      (int16_t)(s->vp_x1 - s->vp_x0 + 1),
+                      (int16_t)(s->vp_y1 - s->vp_y0 + 1), true);
+            draw_set_color(fg);
+" "            ripley_blank(s, s->vp_x0, s->vp_y0, s->vp_x1, s->vp_y1);   /* RIPley patch 24: solid */\n" "erase view 24")
+
+# 25. A button style with a width and a height sets the size of its buttons; |1U then gives only the corner (1.54,
+#    RIP_BUTTON_STYLE, and one RIPterm screen). RIPlib read the size and dropped it, so such a button was neither drawn
+#    nor tappable.
+rp_replace_once("${_rs}" "                int16_t bx1 = mega2(p + 4), by1 = scale_y1(mega2(p + 6));
+                rip_button_style_t *bs = &s->button_style;
+                uint8_t surf" "                int16_t bx1 = mega2(p + 4), by1 = scale_y1(mega2(p + 6));
+                rip_button_style_t *bs = &s->button_style;
+                if (bs->width > 0 && bs->height > 0) {   /* RIPley patch 25 */
+                    bx1 = (int16_t)(bx0 + bs->width - 1);
+                    by1 = scale_y1((int16_t)(mega2(p + 2) + bs->height - 1));
+                }
+                uint8_t surf" "button size 25")
+
+# 26. Fonts and icons the user imported (issue #6, standin/ripley_user_files*.h). With nothing imported, ripley_font() is
+#    the stand-in and ripley_user_icon() is false, so every picture stays as it was. An icon the BBS saved in this session
+#    comes first, as it would have replaced the file. RIP_FILE_QUERY does not look here: a board is not told what the user
+#    has.
+rp_replace_once("${_rs}" "#define bgi_triplex_loaded  bgi_fonts_loaded\n" "#define bgi_triplex_loaded  bgi_fonts_loaded\n#include \"ripley_user_files_impl.h\"   /* RIPley patch 26 */\n" "user files 26")
+rp_replace_once("${_rs}" "                   bgi_fonts[fid].strokes);\n" "                   ripley_font(fid)->strokes);   /* RIPley patch 26 */\n" "user font 26a")
+rp_replace_once("${_rs}" "? bgi_font_string_width(&bgi_fonts[fid], vbuf" "? bgi_font_string_width(ripley_font(fid), vbuf" "user font 26b")
+rp_replace_once("${_rs}" "(int16_t)ripley_cs(bgi_fonts[fid].top, fscale)" "(int16_t)ripley_cs(ripley_font(fid)->top, fscale)" "user font 26c")
+rp_replace_once("${_rs}" "ripley_cs(bgi_fonts[fid].top - bgi_fonts[fid].bottom, fscale)" "ripley_cs(ripley_font(fid)->top - ripley_font(fid)->bottom, fscale)" "user font 26d")
+rp_replace_once("${_rs}" "adv = bgi_font_draw_string_ex(&bgi_fonts[fid], tx" "adv = bgi_font_draw_string_ex(ripley_font(fid), tx" "user font 26e")
+rp_replace_once("${_rs}" "bgi_fonts_loaded && bgi_fonts[s->font_id].strokes) {\n                                const bgi_font_t *lf = &bgi_fonts[s->font_id];"
+    "bgi_fonts_loaded && ripley_font(s->font_id)->strokes) {\n                                const bgi_font_t *lf = ripley_font(s->font_id);" "user font 26f")
+rp_replace_once("${_rs}" "                    if (rip_icon_lookup(&s->icon_state, path, fname_len, &icon)) {\n                        rip_draw_icon_pixels(s, ix, iy"
+    "                    if (rip_icon_lookup(&s->icon_state, path, fname_len, &icon) || ripley_user_icon(s, path, fname_len, mega2(p + 2), &icon)) {   /* RIPley patch 26 */\n                        rip_draw_icon_pixels(s, ix, iy" "user icon 26g")
+rp_replace_once("${_rs}" "                    if (rip_icon_lookup(&s->icon_state, icon_name, nlen, &icon)) {\n"
+    "                    if (rip_icon_lookup(&s->icon_state, icon_name, nlen, &icon) || ripley_user_icon(s, icon_name, icon_len, mega2(p + 2), &icon)) {   /* RIPley patch 26 */\n" "user icon 26h")
+
 # ---- src/rip_icons.c --------------------------------------------------------------------------
 rp_replace_once("${_rp_root}/src/rip_icons.c"
     "#include \"rip_icons_data.h\"\n#include \"rip_icns_data.h\"\n"

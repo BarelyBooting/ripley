@@ -8,7 +8,7 @@ and size 1 or 4 it measures, in the capture and in the host render of the same d
   UC  = 'ABCDEFGHIJKLMNOP' ink x extent        DIG = '0123456789' ink x extent
   LC  = 'abcdefghijklmnop' ink x extent        H, p = single glyph ink top offset from the anchor and height
 Rows are y-scaled by 8/7 on the host side (ripscrip.c scale_y). A string width differs by more than
-max(tol-px, tol-pct of the reference) -> FAIL. Missing capture -> COULD-NOT-RUN (never a pass).
+max(3 px, 2 percent of the reference) -> FAIL (8 percent before 2026-12-27, issue #3). Missing capture -> COULD-NOT-RUN (never a pass).
 Lines are PASS / FAIL / COULD-NOT-RUN; exit 1 on any FAIL.
 """
 import os
@@ -53,6 +53,8 @@ def measure(img, host, f, size, top, step):
     out = {}
     out["UC"] = cluster(img, 8, 326, sy(r1), sy(r2))
     out["DIG"] = cluster(img, 326, 640, sy(r1), sy(r2))
+    if size == 1 and f <= 8 and f != 2:      # rows of the lowercase line only: the row above and the 'p' below reach into the band
+        r2, r3 = r2 + 7, r2 + 20
     out["LC"] = cluster(img, 8, 326, sy(r2), sy(r3))
     return out
 
@@ -61,7 +63,7 @@ def main():
     harness, capdir = sys.argv[1], sys.argv[2]
     args = sys.argv[3:]
     out = os.environ.get("RIPLEY_SCRATCH", "build/scratch/ripley-render") + "/strings"
-    tol_pct, tol_px, tsv = 8.0, 3, None
+    tol_pct, tol_px, tsv = 2.0, 3, None
     if "--out" in args:
         out = args[args.index("--out") + 1]
     if "--tol-pct" in args:
