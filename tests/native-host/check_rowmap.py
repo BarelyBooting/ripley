@@ -10,7 +10,7 @@ data), renders it with --dump and reads the framebuffer (palette slots 240..255)
 Driven both ways on 2026-12-12: the harness built from ri-integrate-1212 (6a5f0d5) FAILS checks 1, 2 and 5
 (text window, pixel rows, source-row line); the harness from ri-render-1212 passes all five. Checks 3 and 4
 are guards that pass on both. Checks 6-11 (ri-render2-1212, patches 8-12) FAIL on the ri-touch-1212 (746989a)
-harness and pass on ri-render2-1212. Checks 12-17 (patches 16-18, 2026-12-27) FAIL on the 0.9.2 harness except the
+harness and pass on ri-render2-1212. Checks 12-22 (patches 16-21, 2026-12-27) FAIL on the 0.9.2 harness except the
 guard 15, and pass here. Lines are PASS / FAIL / COULD-NOT-RUN; exit 1 on any FAIL.
 """
 import os
@@ -202,7 +202,7 @@ else:
     rows = [y for y in range(195, 206) if fb[sc(y) * W + 200] == 255]
     report(rows == [199, 200, 201], "bezier thickness: thickness 3 curve covers three source rows", f"rows {rows}")
 
-# ---- lines, flood fill, fill patterns and defaults (patches 16 to 18, issues #4 and #5) ----
+# ---- lines, flood fill, fill patterns and defaults (patches 16 to 21, issues #4 and #5) ----
 # Expected values come from RIPterm 1.54 screens. Colours below are palette slots: slot = 240 + colour.
 FULL = "|*"
 
@@ -321,6 +321,56 @@ for kind in ("bar", "fill"):
         if n:
             wrong[style] = n
     report(not wrong, f"fill patterns, {kind}: styles 1 to 12 match the RIPterm cells", f"wrong pixels by style: {wrong}")
+
+# 18. Defaults: a fresh terminal draws and fills in colour 7, and |* puts both back to 7.
+circle = "|C" + mn(400) + mn(100) + mn(20)
+bar = "|B" + mn(100) + mn(100) + mn(140) + mn(120)
+for label, first in (("fresh", []), ("after reset", ["|c0A", "|S0104", FULL])):
+    fb = render("default" + label.replace(" ", ""), first + [bar, "|@" + mn(300) + mn(200) + "Hello"])
+    if fb is None:
+        report(None, f"default colour, {label}", "harness failed")
+    else:
+        text = {fb[y * W + x] - 240 for y in range(220, 250) for x in range(300, 345)} - {0, -240}   # -240: never drawn
+        report(src(fb, 120, 110) == 7 and text == {7}, f"default colour, {label}: bar and text are colour 7", f"bar {src(fb, 120, 110)}, text {text}")
+fb = render("defaultline", [line_cmd(10, 150, 300, 150)])
+report(None if fb is None else src(fb, 50, 150) == 7, "default colour, fresh: a line is colour 7", "" if fb is None else f"line {src(fb, 50, 150)}")
+
+# 19. From |* to the next |c, lines and outlines draw nothing; fills do, without their outline.
+oval = "|o" + mn(250) + mn(40) + mn(40) + mn(25)
+fb = render("nopen", ["|c0A", FULL, line_cmd(10, 150, 300, 150), circle, oval])
+fb2 = render("pen", ["|c0A", FULL, "|c0A", line_cmd(10, 150, 300, 150), circle, oval])
+if fb is None or fb2 is None:
+    report(None, "no pen after reset", "harness failed")
+else:
+    a, b = {v - 240 for v in fb}, {v - 240 for v in fb2}
+    report(a == {0, 7} and src(fb, 50, 150) == 0 and src(fb, 250, 40) == 7 and src(fb2, 50, 150) == 10 and 10 in b,
+           "no pen after reset: lines wait for a colour, fills do not", f"colours without |c {sorted(a)}, with |c {sorted(b)}")
+
+# 20. |W01 draws lines, rectangles and polygons in copy mode.
+fb = render("writemode", [FULL, "|c0F", "|S0101", "|B" + mn(0) + mn(0) + mn(400) + mn(200), "|W01", "|c0A", line_cmd(10, 20, 300, 20),
+                          "|R" + mn(10) + mn(40) + mn(60) + mn(60), "|P03" + "".join(mn(v) for v in (100, 40, 160, 40, 130, 80))])
+if fb is None:
+    report(None, "write mode", "harness failed")
+else:
+    got = [src(fb, 50, 20), src(fb, 30, 40), src(fb, 130, 40)]
+    report(got == [10, 10, 10], "write mode: |W01 draws the plain colour over blue", f"line, rectangle, polygon {got}")
+
+# 21. A button face is solid under any fill style.
+fb = render("buttonface", [FULL, "|c0F", "|S0809", "|1B00000200M00305000F080700000F07000000", "|1U" + mn(100) + mn(100) + mn(200) + mn(150) + "0000<><>"])
+if fb is None:
+    report(None, "button face", "harness failed")
+else:
+    face = {src(fb, x, y) for x in range(110, 190) for y in range(110, 140)}
+    report(face == {7}, "button face: solid under fill style 08", f"colours {sorted(face)}")
+
+# 22. A bar ends on the last frame row of its last source row, in every phase of the 8/7 scale.
+bad = []
+for y1 in range(107, 114):
+    fb = render(f"baredge{y1}", [FULL, "|c0F", "|S010E", "|B" + mn(100) + mn(100) + mn(120) + mn(y1)])
+    rows = [] if fb is None else [y for y in range(H) if fb[y * W + 110] == 254]
+    if not rows or rows[-1] != sc(y1 + 1) - 1:
+        bad.append((y1, rows[-1:] ))
+report(not bad, "bar bottom: ends with its source row", f"wrong: {bad}")
 
 print(f"PASS {results['PASS']}  FAIL {results['FAIL']}  COULD-NOT-RUN {results['COULD-NOT-RUN']}")
 sys.exit(1 if results["FAIL"] or results["COULD-NOT-RUN"] else 0)

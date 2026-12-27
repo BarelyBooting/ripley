@@ -101,7 +101,7 @@ foreach(m "RIPley patch 16 to 18" "ripley_line(x0, y0, x1, y1);" "RIPley patch 1
         message(FATAL_ERROR "apply-patch: marker missing in src/drawing.c: ${m} (stale or unpatched checkout)")
     endif()
 endforeach()
-foreach(m "RIPley patch 17: ripley_raster.h keeps the RIP order")
+foreach(m "RIPley patch 17: ripley_raster.h keeps the RIP order" "RIPley patch 19: true from" "RIPley patch 20: solid face" "RIPley patch 21: last frame row")
     string(FIND "${body_rs}" "${m}" pos)
     if(pos EQUAL -1)
         message(FATAL_ERROR "apply-patch: marker missing in src/ripscrip.c: ${m} (stale or unpatched checkout)")
