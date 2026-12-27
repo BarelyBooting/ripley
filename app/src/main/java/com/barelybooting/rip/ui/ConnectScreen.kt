@@ -42,6 +42,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -51,12 +52,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.barelybooting.rip.data.SavedBbs
+import com.barelybooting.rip.session.Charset
 import com.barelybooting.rip.session.ConnectForm
 import com.barelybooting.rip.session.FormField
 import com.barelybooting.rip.session.GraphicsMode
+import com.barelybooting.rip.session.TermSize
 
 const val EDITOR_TAG = "profile-editor"
 const val ADVANCED_TAG = "profile-advanced"
+
+/** Test tag of one screen size or text encoding choice. */
+fun choiceTag(choice: Enum<*>): String = "choice-${choice.name}"
 
 /** Shown under the protocol choice while Telnet is selected (the dialog before connecting stays as well). */
 const val TELNET_NOTE = "Telnet is not encrypted. Anyone on the network path can read what you type, including passwords."
@@ -85,6 +91,8 @@ fun ConnectScreen(
     var handle by rememberSaveable { mutableStateOf(editing?.bbsHandle.orEmpty()) }
     var favourite by rememberSaveable { mutableStateOf(editing?.favourite ?: false) }
     var graphics by rememberSaveable { mutableStateOf(editing?.graphics ?: GraphicsMode.RIP_154) }
+    var size by rememberSaveable { mutableStateOf(editing?.size ?: TermSize.S80X25) }
+    var charset by rememberSaveable { mutableStateOf(editing?.charset ?: Charset.CP437) }
     var advanced by rememberSaveable { mutableStateOf(false) }
     var appIdentity by rememberSaveable { mutableStateOf(editing?.appIdentity ?: false) }
     val id = rememberSaveable { editing?.id ?: newId() }
@@ -103,7 +111,7 @@ fun ConnectScreen(
 
     // The first bad field takes focus (and scrolls into view) and a summary appears beside the button.
     fun validated(): SavedBbs? {
-        val r = ConnectForm.validate(host, port, user, ssh, graphics)
+        val r = ConnectForm.validate(host, port, user, ssh, graphics, size, charset)
         hostError = r.hostError
         portError = r.portError
         userError = r.userError
@@ -119,6 +127,7 @@ fun ConnectScreen(
             id = id, name = name.trim(), host = p.host, port = p.port.toInt(), ssh = p.ssh, graphics = p.graphics,
             sshUser = if (p.ssh) p.user else "", bbsHandle = handle.trim(), favourite = favourite,
             lastConnectedMs = editing?.lastConnectedMs ?: 0L, appIdentity = p.ssh && appIdentity,
+            size = p.size, charset = p.charset,
         )
     }
 
@@ -257,7 +266,7 @@ fun ConnectScreen(
                 Column(Modifier.weight(1f)) {
                     Text("Advanced", style = MaterialTheme.typography.titleSmall)
                     Text(
-                        ConnectForm.advancedSummary(graphics, handle),
+                        ConnectForm.advancedSummary(graphics, handle, size, charset),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -282,6 +291,24 @@ fun ConnectScreen(
                     "RIP 2.0 support is experimental and incomplete. If a board's art looks wrong, try ANSI only.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                // The chosen size is kept while RIP is selected, so trying RIP and going back loses nothing.
+                val shownSize = size.allowedWith(graphics)
+                Text("Screen size", style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
+                TermSize.entries.forEach { s ->
+                    ChoiceRow(
+                        label = s.label,
+                        selected = shownSize == s,
+                        onSelect = { size = s },
+                        enabled = s.allowedWith(graphics) == s,
+                        modifier = Modifier.testTag(choiceTag(s)).semantics { contentDescription = ConnectForm.sizeDescription(s) },
+                    )
+                }
+                Text(ConnectForm.SIZE_NOTE, style = MaterialTheme.typography.bodyMedium)
+                Text("Text encoding", style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
+                Charset.entries.forEach { c ->
+                    ChoiceRow(c.label, selected = charset == c, onSelect = { charset = c }, modifier = Modifier.testTag(choiceTag(c)))
+                }
+                Text(ConnectForm.CHARSET_NOTE, style = MaterialTheme.typography.bodyMedium)
                 OutlinedTextField(
                     value = handle,
                     onValueChange = { handle = it.take(40) },
@@ -325,6 +352,25 @@ fun ConnectScreen(
                 onConnect(entry, isNew, "")
             },
             onCancel = { pendingTelnet = null },
+        )
+    }
+}
+
+/** One radio choice across the whole width, in the style of the graphics choice. */
+@Composable
+private fun ChoiceRow(label: String, selected: Boolean, onSelect: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .selectable(selected = selected, enabled = enabled, onClick = onSelect, role = Role.RadioButton),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null, enabled = enabled)
+        Text(
+            label,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = if (enabled) 1f else 0.38f),
+            modifier = Modifier.padding(start = 8.dp),
         )
     }
 }

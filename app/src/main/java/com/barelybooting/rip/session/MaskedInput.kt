@@ -39,7 +39,7 @@ object PasswordPrompt {
     private val words = listOf("password", "passwd", "passcode", "pass word", "pin:", "pw:", "kennwort", "mot de passe")
 
     /**
-     * [rows] is the 80x25 text, one string per row; [cursorRow] the cursor row, or -1 when unknown. The cursor line,
+     * [rows] is the screen's text, one string per row; [cursorRow] the cursor row, or -1 when unknown. The cursor line,
      * or with no cursor the last non-blank row, is checked.
      */
     fun detect(rows: List<String>, cursorRow: Int): Boolean {
@@ -76,7 +76,7 @@ object PasswordPrompt {
         return true
     }
 
-    /** Rows of an 80-column character grid. */
+    /** Rows of a character grid [columns] wide. */
     fun rows(chars: CharArray, columns: Int = 80): List<String> =
         if (columns <= 0) emptyList() else (0 until chars.size / columns).map { String(chars, it * columns, columns) }
 }

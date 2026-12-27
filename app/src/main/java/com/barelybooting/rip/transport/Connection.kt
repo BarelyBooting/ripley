@@ -32,6 +32,9 @@ class Connection(
     private val listener: Listener,
     /** #11: set when the board logs in with the SSH key; gives null when there is none. Never called for Telnet. */
     private val loginKey: (() -> LoginKey?)? = null,
+    /** The text grid, told to the board (Telnet NAWS, SSH pty). Fixed for the life of the connection. */
+    private val cols: Int = 80,
+    private val rows: Int = 25,
 ) {
     interface Listener {
         fun status(s: String)
@@ -154,7 +157,7 @@ class Connection(
                 if (closed) return
                 val ch = s.openChannel("shell") as ChannelShell
                 channel = ch
-                ch.setPtyType("ansi", 80, 25, 640, 400)
+                ch.setPtyType("ansi", cols, rows, cols * 8, rows * 16)
                 input = ch.inputStream
                 output = ch.outputStream
                 ch.connect(12000)
@@ -171,7 +174,7 @@ class Connection(
             if (closed) return
             val buf = ByteArray(4096)
             val decoded = ByteArrayOutputStream()
-            if (!ssh) wire = Wire(output!!) { decoded.write(it) }
+            if (!ssh) wire = Wire(output!!, cols, rows) { decoded.write(it) }
             listener.status("Connected · $host:$port" + if (ssh) " · SSH" else " · Telnet (unencrypted)")
             while (!closed) {
                 val n = input.read(buf)

@@ -34,10 +34,9 @@ class SessionLogTest {
     }
 
     /** One session as SessionViewModel wires it: bytes in, screen, gate, file. */
-    private inner class Session(val form: LogForm, val sink: Memory = Memory(), charset: Charset = Charset.CP437, max: Long = SessionLog.MAX_BYTES, queued: Int = SessionLog.QUEUED, start: Boolean = true) {
+    private inner class Session(val form: LogForm, val sink: Memory = Memory(), charset: Charset = Charset.CP437, max: Long = SessionLog.MAX_BYTES, queued: Int = SessionLog.QUEUED, start: Boolean = true, val screen: Ansi = Ansi { }) {
         var now = 1_000L
         val tap = SessionTap { now }
-        val screen = Ansi { }
         val mux = RipMux("RIPSCRIP015410", { tap.text(it, screen) }, { }, { })
         @Volatile var state: LogState? = null
         val log = SessionLog(sink, form, charset, tap.gate, { state = it }, max, queued)
@@ -64,6 +63,20 @@ class SessionLogTest {
     private fun await(done: () -> Boolean) {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
         while (!done()) { check(System.nanoTime() < end) { "timed out" }; Thread.sleep(5) }
+    }
+
+    /** The password question is found by the screen's own width: with 80 assumed, row 30 of 132 columns is elsewhere. */
+    @Test
+    fun everyScreenSize_leavesThePasswordOut() {
+        for (size in TermSize.entries) for (charset in Charset.entries) for (form in LogForm.entries) {
+            val s = Session(form, charset = charset, screen = Ansi(size.cols, size.rows, charset == Charset.UTF_8) { })
+            s.board("hello\r\n\u001b[${size.rows};1HMain menu\u001b[${size.rows - 3};${size.cols - 40}HPassword: ")
+            s.types()
+            s.board(secret)
+            val text = s.end()
+            assertTrue("hello" in text, "$size $charset $form")
+            assertFalse(secret in text, "$size $charset $form")
+        }
     }
 
     // ---- content ----

@@ -115,6 +115,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.barelybooting.rip.protocol.Ansi
+import com.barelybooting.rip.protocol.Cells
 import com.barelybooting.rip.session.ComposerHistory
 import com.barelybooting.rip.session.InputMode
 import com.barelybooting.rip.session.MaskedSend
@@ -253,7 +254,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
     var immediateView by remember { mutableStateOf<TerminalInputView?>(null) }
 
     val atPasswordPrompt = remember(frame) {
-        frame?.let { PasswordPrompt.detect(PasswordPrompt.rows(it.chars), it.cursorRow) } ?: false
+        frame?.let { PasswordPrompt.detect(PasswordPrompt.rows(it.chars, it.cols), it.cursorRow) } ?: false
     }
     // The composer hides its text while the screen asks for a password, and keeps that line out of history.
     val composerMasked = atPasswordPrompt
@@ -750,7 +751,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
                 // The three children are always the same composables in the same order, so moving between the two
                 // placements never recreates the composer or loses its focus.
                 val slotHold = remember(boxWidth) { SessionControls.SlotHold() }
-                val slot = slotHold.hold(SessionControls.slotHeight(boxWidth.value, screen)).dp
+                val slot = slotHold.hold(SessionControls.slotHeight(boxWidth.value, screen, frame?.cols ?: Ansi.W, frame?.rows ?: Ansi.H)).dp
                 val arrangement = remember(imeVisible) { StackArrangement(anchored = 1, keyboardShown = imeVisible) }
                 Column(Modifier.fillMaxSize(), verticalArrangement = arrangement) {
                     terminal(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = slot))
@@ -800,7 +801,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
             onStay = { askDisconnect = false },
         )
     }
-    if (scrollbackOpen) ScrollbackDialog(load = vm::scrollback, onClose = { scrollbackOpen = false })
+    if (scrollbackOpen) ScrollbackDialog(load = vm::scrollback, onClose = { scrollbackOpen = false }, cols = frame?.cols ?: Ansi.W)
     paste?.let { r ->
         PasteDialog(r, hidden = atPasswordPrompt, onSend = { paste = null; if (atPasswordPrompt) vm.sendMasked(r.text) else vm.sendRaw(r.text) }, onCancel = { paste = null })
     }
@@ -937,25 +938,25 @@ private fun Button(onClick: () -> Unit, label: String) {
     androidx.compose.material3.Button(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
 }
 
-/** Top and bottom of the text cursor row in unzoomed view pixels, or null when no text shows it. */
-private fun cursorBand(f: TerminalFrame?, w: Float, h: Float, screen: ScreenMode, gapPx: Float): Pair<Float, Float>? {
-    if (f == null || f.cursorRow !in 0 until 25) return null
+/** Where the text cursor is in unzoomed view pixels, or null when no text shows it. No width: only its row counts. */
+private fun cursorBand(f: TerminalFrame?, w: Float, h: Float, screen: ScreenMode, gapPx: Float): Rect? {
+    if (f == null || f.cursorRow !in 0 until f.rows) return null
+    fun inGrid(top: Float): Rect {
+        val (cw, ch) = Viewport.cell(w, h - top, f.cols, f.rows)
+        val x = (w - cw * f.cols) / 2 + f.cursorCol * cw
+        return Rect(x, top + f.cursorRow * ch, x + cw, top + (f.cursorRow + 1) * ch)
+    }
     return when (screen) {
-        ScreenMode.TEXT -> {
-            val (_, ch) = Viewport.cell(w, h)
-            f.cursorRow * ch to (f.cursorRow + 1) * ch
-        }
+        ScreenMode.TEXT -> inGrid(0f)
         ScreenMode.SPLIT -> {
             if (!ScreenLayout.pictureSplit(screen, w, h)) return null
-            val top = ripRect(w, h, true).bottom + gapPx
-            val (_, ch) = Viewport.cell(w, h - top)
-            top + f.cursorRow * ch to top + (f.cursorRow + 1) * ch
+            inGrid(ripRect(w, h, true).bottom + gapPx)
         }
         ScreenMode.PICTURE -> {
             val win = f.textWindow ?: return null
             val d = ripRect(w, h, false)
             val sy = d.height / 350f
-            d.top + win.y0 * sy to d.top + (win.y1 + 1) * sy
+            Rect(0f, d.top + win.y0 * sy, 0f, d.top + (win.y1 + 1) * sy)
         }
     }
 }
@@ -981,14 +982,16 @@ private fun TerminalArea(
     val latestScreen by androidx.compose.runtime.rememberUpdatedState(screen)
     val latestOnTap by androidx.compose.runtime.rememberUpdatedState(onTap)
     // Keep the zoom inside the view after a size change, and the cursor line in view while zoomed and typing.
-    LaunchedEffect(viewSize, frame?.cursorRow, followCursor, zoom.zoomed, screen) {
+    LaunchedEffect(viewSize, frame?.cursorRow, frame?.cursorCol, followCursor, zoom.zoomed, screen) {
         val w = viewSize.width.toFloat()
         val h = viewSize.height.toFloat()
         var z = Viewport.resized(latestZoom, w, h)
-        if (followCursor) cursorBand(frame, w, h, screen, gapPx)?.let { (t, b) -> z = Viewport.follow(z, t, b, w, h) }
+        if (followCursor) cursorBand(frame, w, h, screen, gapPx)?.let { c ->
+            z = Viewport.follow(z, c.top, c.bottom, w, h, c.left, c.right)
+        }
         if (z != latestZoom) onZoom(z)
     }
-    val description = remember(frame) { "BBS terminal. " + (frame?.let { TerminalKeys.screenText(it.chars) } ?: "") }
+    val description = remember(frame) { "BBS terminal. " + (frame?.let { TerminalKeys.screenText(it.chars, it.cols, it.ext) } ?: "") }
     Box(
         modifier = modifier
             .background(Color.Black)
@@ -1079,21 +1082,33 @@ private fun DrawScope.drawTextWindow(f: TerminalFrame, win: RipTextWindow.Window
     val sy = d.height / 350f
     val left = d.left + win.x0 * sx
     val top = d.top + win.y0 * sy
-    val cols = win.cols.coerceIn(1, 80)
-    val rows = win.rows.coerceIn(1, 25)
+    val cols = win.cols.coerceIn(1, f.cols)
+    val rows = win.rows.coerceIn(1, f.rows)
     val cw = (win.x1 - win.x0 + 1) * sx / cols
     val ch = (win.y1 - win.y0 + 1) * sy / rows
-    val last = if (f.cursorRow in 0 until 25) f.cursorRow else 24
+    val last = if (f.cursorRow in 0 until f.rows) f.cursorRow else f.rows - 1
     val first = (last - rows + 1).coerceAtLeast(0)
     drawGrid(f, left, top, cw, ch, first, last - first + 1, cols, paint)
 }
 
-/** The 80x25 text grid, fitted to the area: full width, cells up to the EGA 8x14-on-4:3 shape (Viewport.cell). */
+/**
+ * The text grid, fitted to the area: full width, cells up to the EGA 8x14-on-4:3 shape (Viewport.cell). The cursor is
+ * a line under its cell, unless the board hid it.
+ */
 private fun DrawScope.drawAnsi(f: TerminalFrame, left: Float, top: Float, w: Float, h: Float, paint: Paint) {
     if (h <= 0f) return
-    val (cw, ch) = Viewport.cell(w, h)
+    val (cw, ch) = Viewport.cell(w, h, f.cols, f.rows)
     if (cw <= 0f) return
-    drawGrid(f, left + (w - cw * 80) / 2, top, cw, ch, 0, 25, 80, paint)
+    val x0 = left + (w - cw * f.cols) / 2
+    drawGrid(f, x0, top, cw, ch, 0, f.rows, f.cols, paint)
+    if (f.cursorVisible && f.cursorRow in 0 until f.rows && f.cursorCol in 0 until f.cols) {
+        val line = ch * 0.12f
+        drawRect(
+            color = Color(Ansi.COLORS[7]),
+            topLeft = Offset(x0 + f.cursorCol * cw, top + (f.cursorRow + 1) * ch - line),
+            size = Size(cw, line),
+        )
+    }
 }
 
 /** Rows [firstRow] .. [firstRow]+[rowCount]-1 and the first [colCount] columns of the grid, in cells of [cw] x [ch]. */
@@ -1113,21 +1128,41 @@ private fun DrawScope.drawGrid(
     paint.textScaleX = 1f
     val advance = paint.measureText("M")
     // Taller cells than the font's own shape: narrow the glyphs to the cell instead of letting them overlap.
-    paint.textScaleX = if (advance > 0f) min(1.4f, cw * 0.98f / advance) else 1f
+    val narrow = if (advance > 0f) min(1.4f, cw * 0.98f / advance) else 1f
+    // Double-width characters come from other fonts, about as wide as they are high; emoji a little wider.
+    val wideAdvance by lazy(LazyThreadSafetyMode.NONE) {
+        paint.textScaleX = 1f
+        maxOf(paint.measureText("\u6f22"), paint.measureText("\ud83d\ude00"))
+    }
+    val cols = colCount.coerceAtMost(f.cols)
     for (r in 0 until rowCount) {
         val y = firstRow + r
-        if (y !in 0 until 25) continue
-        for (x in 0 until colCount.coerceAtMost(80)) {
-            val i = y * 80 + x
-            val xx = x0 + x * cw
-            val yy = top + r * ch
+        if (y !in 0 until f.rows) continue
+        val yy = top + r * ch
+        // Backgrounds first, one rectangle per stretch of colour: a larger grid has over 6,000 cells, and a
+        // double-width character must not be covered by the background of its second cell.
+        var x = 0
+        while (x < cols) {
+            val from = x
+            val colour = f.bg[y * f.cols + x]
+            while (x < cols && f.bg[y * f.cols + x] == colour) x++
             drawRect(
-                color = Color(Ansi.COLORS[f.bg[i] and 15]),
-                topLeft = Offset(xx, yy),
-                size = Size(cw + 0.2f, ch + 0.2f),
+                color = Color(Ansi.argb(colour)),
+                topLeft = Offset(x0 + from * cw, yy),
+                size = Size((x - from) * cw + 0.2f, ch + 0.2f),
             )
-            if (f.chars[i] != ' ') {
-                paint.color = Ansi.COLORS[f.fg[i] and 15]
+        }
+        for (c in 0 until cols) {
+            val i = y * f.cols + c
+            if (f.chars[i] == ' ' && f.ext?.get(i) == null || f.chars[i] == Cells.TAIL) continue
+            val wide = c + 1 < f.cols && f.chars[i + 1] == Cells.TAIL
+            paint.textScaleX = if (wide && wideAdvance > 0f) min(1.4f, 2 * cw * 0.98f / wideAdvance) else narrow
+            paint.color = Ansi.argb(f.fg[i])
+            val xx = x0 + c * cw
+            val text = f.ext?.get(i)
+            if (text != null) {
+                drawContext.canvas.nativeCanvas.drawText(text, xx, yy + ch * 0.78f, paint)
+            } else {
                 drawTerminalChar(drawContext.canvas.nativeCanvas, f.chars, i, xx, yy, cw, ch, paint)
             }
         }

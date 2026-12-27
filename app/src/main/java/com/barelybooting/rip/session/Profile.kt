@@ -12,6 +12,12 @@ enum class TermSize(val cols: Int, val rows: Int) {
     S80X25(80, 25), S80X50(80, 50), S132X25(132, 25), S132X50(132, 50);
 
     val label: String get() = "$cols x $rows"
+
+    /**
+     * RIP draws its text in a window on a 640x350 picture made for 80x25, so a RIP session always has that grid: the
+     * board is never told a size its own pictures cannot show. The other sizes are for ANSI only.
+     */
+    fun allowedWith(graphics: GraphicsMode): TermSize = if (graphics == GraphicsMode.ANSI_ONLY) this else S80X25
 }
 
 /** How a board's text bytes are read and typed text is sent. */
@@ -31,4 +37,7 @@ data class Profile(
     val appIdentity: Boolean = false,
     val size: TermSize = TermSize.S80X25,
     val charset: Charset = Charset.CP437,
-)
+) {
+    /** The grid this connection really uses. See [TermSize.allowedWith]. */
+    val grid: TermSize get() = size.allowedWith(graphics)
+}

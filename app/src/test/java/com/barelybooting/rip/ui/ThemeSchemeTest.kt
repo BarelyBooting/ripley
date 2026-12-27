@@ -118,7 +118,7 @@ class ThemeSchemeTest {
         assertEquals(emptyList<String>(), themed(screen.substring(start)))
         val scrollback = File(src, "ui/ScrollbackView.kt").readText()
         val render = scrollback.substring(scrollback.indexOf("object ScrollbackRender"), scrollback.indexOf("fun ScrollbackDialog("))
-        assertTrue("Ansi.COLORS" in render)
+        assertTrue("Ansi.argb(" in render)
         assertEquals(emptyList<String>(), themed(render))
         for (f in listOf("protocol/Ansi.kt", "session/SessionViewModel.kt")) assertEquals(emptyList<String>(), themed(File(src, f).readText()), f)
         assertEquals(listOf("MaterialTheme", "colorScheme"), themed("color = MaterialTheme.colorScheme.primary"))

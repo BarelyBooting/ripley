@@ -93,7 +93,7 @@ class PlainText(private val charset: Charset) {
 
     private fun csi(command: Char) {
         when (command) {
-            'C' -> printed(" ".repeat((seq.split(';').first().toIntOrNull() ?: 1).coerceIn(1, 80)))
+            'C' -> printed(" ".repeat((seq.split(';').first().toIntOrNull() ?: 1).coerceIn(1, 132)))
             'H', 'f', 'A', 'B', 'd', 'J', 'u' -> breakLine()
         }
     }
@@ -312,5 +312,5 @@ class SessionTap(clock: () -> Long) {
         log?.settle()
     }
 
-    private fun look(screen: Ansi) = gate.screen(PasswordPrompt.detect(screen.chars, Ansi.W, screen.y))
+    private fun look(screen: Ansi) = gate.screen(PasswordPrompt.detect(screen.chars, screen.cols, screen.y))
 }
