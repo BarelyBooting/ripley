@@ -133,6 +133,13 @@ class Rip2EngineTest {
     }
 
     @Test
+    fun twoThickHalves_makeAWholeRing() {
+        val ring = bench().flat("=00000005", "C" + megas(100, 100, 40))
+        val halves = bench().flat("=00000005", "A" + megas(100, 100, 0, 180, 40), "A" + megas(100, 100, 180, 360, 40))
+        assertEquals(ring.picture(), halves.picture())
+    }
+
+    @Test
     fun filledShapes_withoutBorder_areOneShort() {
         val q = megas(10, 10, 30, 40)
         assertEquals(listOf(10, 10, 30, 40), bench().flat("B$q").box())

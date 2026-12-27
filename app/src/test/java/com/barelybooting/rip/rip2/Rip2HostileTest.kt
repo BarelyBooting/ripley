@@ -79,9 +79,22 @@ class Rip2HostileTest {
     @Test
     fun everyLimit_dropsTheCommand_notTheSession() {
         val e = engine()
-        // Off-screen ports of the largest size, all 35 of them: the memory limit refuses most.
-        val ports = "123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".map { "2P${it}0000HR9P00010000" }.joinToString("|")
+        // Off-screen ports of nearly the largest size, all 35 of them: the memory limit refuses most.
+        val ports = "123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ".map { "2P${it}0000ZKP000010000" }.joinToString("|")
+        e.feed("!|$ports\r\n".toByteArray())
+        assertTrue(e.offscreenPixels in 9_000_000..12_000_000, "${e.offscreenPixels} pixels off the screen")
+        e.feed(many("1M00000005051000000x"))
+        assertEquals(128, e.regionCount)
         survive(e, "!|$ports\r\n!|T${"x".repeat(100_000)}\r\n!|${"9".repeat(50)}\r\n".toByteArray(), "limits")
+    }
+
+    /** A flood of heavy commands is drawn over many turns, so the app stays alive between them. */
+    @Test
+    fun workPerTurn_isBounded() {
+        val e = engine()
+        e.feed(many("B0000HR9P", 50_000))
+        assertTrue(e.nextWakeMillis() >= 0, "5000 full screens were drawn in one turn")
+        survive(e, ByteArray(0), "work")
     }
 
     @Test
