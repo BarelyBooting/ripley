@@ -107,6 +107,17 @@ class AnsiSequencesTest {
         assertEquals('y', a.chars[80])
     }
 
+    /** A full line and then a colour change is how most BBS art is drawn: its 80th character must survive. */
+    @Test
+    fun colourOrReportAfterAFullLine_keepsTheLastColumn() {
+        for (between in listOf("^[[0m", "^[[1;33;44m", "^[[6n", "^[[c", "^[[?25l", "^[[9z", "^[[0*r")) {
+            val a = screen("x".repeat(79) + "Z" + between + "a")
+            assertEquals(listOf("x".repeat(79) + "Z", "a"), a.rows(2), between)
+        }
+        // A cursor move still ends the wait at the edge.
+        assertEquals("x".repeat(78) + "aZ", screen("x".repeat(79) + "Z^[[Da").row(0))
+    }
+
     @Test
     fun saveAndRestore_keepPosition_andTheEscFormColoursToo() {
         val a = screen("^[[1;31m^[[3;4H^[7^[[0m^[[9;9H^[8X")

@@ -366,7 +366,8 @@ class Ansi(
         val p = y * cols + x
         val rowEnd = (y + 1) * cols
         val inRegion = y in top..bottom
-        wrap = false
+        // Only what moves the cursor or changes cells ends the wait at the edge. A colour change after a full line does not.
+        if (cmd in "ABCDEFGHJKLMPSTXdfru@") wrap = false
         when (cmd) {
             'A' -> up(n)
             'B' -> down(n)
