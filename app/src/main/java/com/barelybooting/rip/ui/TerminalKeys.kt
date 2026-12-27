@@ -132,6 +132,14 @@ object TerminalKeys {
         return named ?: unicode.takeIf { it != 0 }?.let { Character.toString(it) }
     }
 
+    /**
+     * Whether a hardware key may go to the BBS without being offered to the input method first (TerminalInputView).
+     * Not a dead key ([unicode] carries the combining-accent flag), which the input method combines with the next
+     * letter, and not a shortcut held with Meta.
+     */
+    fun beforeInputMethod(unicode: Int, meta: Boolean): Boolean =
+        !meta && unicode and android.view.KeyCharacterMap.COMBINING_ACCENT == 0
+
     val EXTENDED: List<KeyDef> = listOf(
         KeyDef("F1", "F1", "${ESC}OP"),
         KeyDef("F2", "F2", "${ESC}OQ"),
