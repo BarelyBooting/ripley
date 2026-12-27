@@ -101,7 +101,7 @@ Under the picture:
 
 ### Leaving the app during a session
 
-The session stays connected while you use another app, for example to look up a password. RIPley shows Android's notice that a session is open, without the board's name. It stops when the session ends. Swiping RIPley away from the recent apps list ends the session.
+The session stays connected while you use another app, for example to look up a password. RIPley shows Android's notice that a session is open, without the board's name. It stops when the session ends. Swiping RIPley away from the recent apps list ends the session. A [one-minute video](media/stay-connected.mp4) shows it, recorded on an emulator with a made-up board.
 
 ### Typing modes
 
