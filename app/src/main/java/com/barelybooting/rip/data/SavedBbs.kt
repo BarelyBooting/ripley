@@ -138,14 +138,14 @@ object SavedBbsCodec {
         )
     }
 
-    private fun esc(s: String): String = buildString {
+    internal fun esc(s: String): String = buildString {
         for (c in s) when (c) {
             '%' -> append("%25"); '\t' -> append("%09"); '\n' -> append("%0A"); '\r' -> append("%0D")
             else -> append(c)
         }
     }
 
-    private fun unesc(s: String): String {
+    internal fun unesc(s: String): String {
         if ('%' !in s) return s
         val out = StringBuilder()
         var i = 0
