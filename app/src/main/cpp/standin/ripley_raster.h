@@ -1,4 +1,4 @@
-/* ripley_raster.h -- RIPley's own line, fill-pattern and flood-fill rasterising (patch items 16 to 18).
+/* ripley_raster.h -- RIPley's own line, ellipse, fill-pattern and flood-fill rasterising (patch items 16 to 18, 22).
  *
  * Included once, inside RIPlib's src/drawing.c (patches/riplib-provenance.cmake), so it can use that file's static
  * state. All of it is original RIPley code. The rules were worked out by comparing our renders with screens of
@@ -69,6 +69,94 @@ static void ripley_line(int x0, int fy0, int x1, int fy1) {
         err += 2 * minor;
         if (xmajor) cx += stx; else cy++;
     }
+    if (lo <= hi) mark_dirty((int16_t)lo, (int16_t)hi);
+}
+
+/* Circles, ovals, arcs and pie slices, in source rows (patch item 22).
+ *
+ * RIPterm's outline is the midpoint ellipse in both directions: for every column up to one past the point where the
+ * slope reaches 1, the nearest row; for every row, the nearest column. Circles and ovals drawn in frame rows instead
+ * differ by a pixel in places, and the touch-up fills next to them then leak. */
+static int16_t pixel_angle(int16_t dx, int16_t dy);
+static bool angle_in_range(int16_t angle, int16_t start, int16_t end);
+static void sincos_deg(int16_t deg, int16_t *out_s, int16_t *out_c);
+
+/* Whole number nearest to b * sqrt(1 - (n / a)^2) for 0 <= n <= a, by the midpoint test without its quarter term:
+ * values a hair under one half round up, as measured. `from` is any value not below the answer. */
+static int ripley_ellipse_step(int a, int b, int n, int from) {
+    const int64_t a2 = (int64_t)a * a, room = (int64_t)b * b * (a2 - (int64_t)n * n);
+    while (from > 0 && ((int64_t)from * from - from) * a2 >= room) from--;
+    return from;
+}
+
+/* One source row of an ellipse, from column x0 to x1: every frame row it owns. */
+static void ripley_ellipse_span(int x0, int x1, int ys) {
+    if (ys < 0 || ys > 32767 / 8 || x1 < g_clip_x0 || x0 > g_clip_x1) return;
+    if (x0 < g_clip_x0) x0 = g_clip_x0;
+    if (x1 > g_clip_x1) x1 = g_clip_x1;
+    for (int y = (ys * 8) / 7; y <= ((ys + 1) * 8) / 7 - 1; y++) fill_span((int16_t)x0, (int16_t)y, (int16_t)(x1 - x0 + 1));
+}
+
+static bool ripley_ellipse_has(int dx, int dy, int rx, int ry, int start, int end) {
+    if (end - start >= 360) return true;
+    /* The angle of the circle this ellipse is a squeezed copy of, which is also where the radii of a slice end. */
+    const float deg = atan2f((float)-dy * (float)rx, (float)dx * (float)ry) * (180.0f / 3.14159265f);
+    return angle_in_range((int16_t)((int)(deg + 360.5f) % 360), (int16_t)start, (int16_t)end);
+}
+
+static void ripley_ellipse_dot(int cx, int cy, int dx, int dy, int rx, int ry, int start, int end) {
+    if (cy + dy < 0 || !ripley_ellipse_has(dx, dy, rx, ry, start, end)) return;
+    for (int y = ((cy + dy) * 8) / 7; y <= ((cy + dy + 1) * 8) / 7 - 1; y++) put_pixel((int16_t)(cx + dx), (int16_t)y);
+}
+
+/* cx, cy, rx, ry in RIP coordinates (0 to 1295). `slice` adds the two radii of a pie; `fill` paints the area in the
+ * current colour and pattern instead of drawing the outline. */
+void ripley_ellipse(int cx, int cy, int rx, int ry, int start, int end, bool slice, bool fill) {
+    if (!draw_ready() || rx <= 0 || ry <= 0 || rx > 1295 || ry > 1295 || abs(cx) > 1295 || abs(cy) > 1295) return;
+    if (!ripley_work_charge(4 * (rx + ry))) return;
+    int16_t edge[1296];                                     /* fill: outermost outline column of each row */
+    int x = rx, y = ry;
+    for (int dy = 0; dy <= ry; dy++) {
+        x = ripley_ellipse_step(ry, rx, dy, x);
+        edge[dy] = (int16_t)x;
+        /* Rows below the crossover belong to the column walk alone. */
+        if (!fill && (int64_t)ry * ry * x >= (int64_t)rx * rx * dy)
+            for (int q = 0; q < 4; q++) ripley_ellipse_dot(cx, cy, (q & 1) ? -x : x, (q & 2) ? -dy : dy, rx, ry, start, end);
+    }
+    for (int dx = 0; dx <= rx; dx++) {
+        /* b^2 x <= a^2 y for the column before this one, with the true (unrounded) y: x * sqrt(a^2 + b^2) <= a^2. */
+        const int64_t p = dx ? dx - 1 : 0, a2 = (int64_t)rx * rx;
+        if (p * p * (a2 + (int64_t)ry * ry) > a2 * a2) break;
+        y = ripley_ellipse_step(rx, ry, dx, y);
+        if (dx > edge[y]) edge[y] = (int16_t)dx;
+        if (!fill)
+            for (int q = 0; q < 4; q++) ripley_ellipse_dot(cx, cy, (q & 1) ? -dx : dx, (q & 2) ? -y : y, rx, ry, start, end);
+    }
+    if (fill) {
+        const bool whole = end - start >= 360;
+        for (int dy = -ry; dy <= ry; dy++) {
+            const int ys = cy + dy, w = edge[abs(dy)];
+            if (ys < 0 || (ys * 8) / 7 > g_clip_y1 || ((ys + 1) * 8) / 7 - 1 < g_clip_y0) continue;
+            if (whole) { ripley_ellipse_span(cx - w, cx + w, ys); continue; }
+            const int l = (cx - w < g_clip_x0) ? g_clip_x0 : cx - w, r = (cx + w > g_clip_x1) ? g_clip_x1 : cx + w;
+            if (r < l) continue;
+            if (!ripley_work_charge(r - l + 1)) break;
+            for (int px = l, from = -1; px <= r + 1; px++) {
+                const bool in = px <= r && ripley_ellipse_has(px - cx, dy, rx, ry, start, end);
+                if (in && from < 0) from = px;
+                if (!in && from >= 0) { ripley_ellipse_span(from, px - 1, ys); from = -1; }
+            }
+        }
+    } else if (slice) {
+        for (int i = 0; i < 2; i++) {
+            int16_t s, c;
+            sincos_deg((int16_t)(i ? end : start), &s, &c);
+            draw_line((int16_t)cx, (int16_t)((cy * 8) / 7), (int16_t)(cx + rx * c / 1024), (int16_t)(((cy - ry * s / 1024) * 8) / 7));
+        }
+    }
+    int lo = ((cy - ry) * 8) / 7 - 1, hi = ((cy + ry + 1) * 8) / 7;
+    if (lo < g_clip_y0) lo = g_clip_y0;
+    if (hi > g_clip_y1) hi = g_clip_y1;
     if (lo <= hi) mark_dirty((int16_t)lo, (int16_t)hi);
 }
 

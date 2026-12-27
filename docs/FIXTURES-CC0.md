@@ -17,6 +17,7 @@ These are the RIPscrip byte streams we wrote ourselves, by script or by hand, to
 | same folder | `stroke-slots.rip` | written by hand, commit 78171eb | read: our own commands only |
 | `tests/native-host/synthetic/` | 11 `.rip` | `tests/native-host/make_synthetic.py` | regenerated: 11 of 11 byte-identical |
 | same folder | `fill-bezier.rip`, `fill-edge.rip` (added 2026-12-27) | `tests/native-host/make_synthetic.py` | regenerated 2026-12-27: byte-identical |
+| `tests/native-host/commands/` (added 2026-12-27) | 53 files, one for each RIPscrip 1.54 command | `tests/native-host/command_table.py --write` | `--check` compares every file with the script |
 | same folder | `text.rip` | written by hand, commit fd2d3ca | read: our own commands only |
 | `tests/fuzz/regress/` | `.rip` and `.expect` files | written by hand, commit 1bb38de | read: our own commands only |
 | `tests/ripterm-ref/docs/` | `.rip` files | written by hand, commit 95d046c; its README says they are our own synthetic documents | read: our own commands only |
