@@ -100,6 +100,7 @@ class ClosedSurfaceTest {
      * It may only open and query them, and delete a partial one; it may not build an address, insert, or keep a lasting
      * permission. The file-write tokens above stay forbidden there too. The picker itself is opened from one file.
      */
+    private val sessionServiceAllowed = "session/SessionService.kt"
     private val documentsAllowed = "session/TransferFiles.kt"
     private val documentTokens = listOf("DocumentsContract", "openFileDescriptor", "openOutputStream", "openInputStream", "ParcelFileDescriptor", "ContentResolver")
     private val documentCalls = setOf("openFileDescriptor", "query")
@@ -148,7 +149,7 @@ class ClosedSurfaceTest {
         val targets = launchAllowed[rel]
         for (t in forbidden) {
             val allowed = (rel == clipboardAllowed && t in clipboardTokens) || (targets != null && t in launchTokens) ||
-                (rel == pasteAllowed && t == "ClipboardManager") ||
+                (rel == pasteAllowed && t == "ClipboardManager") || (rel == sessionServiceAllowed && (t == "Intent(" || t == "Intent." || t == "PendingIntent")) ||
                 (rel == shareAllowed && t in launchTokens) || (rel == pickedFileAllowed && t == "contentResolver") ||
                 (rel == documentsAllowed && t == "contentResolver")
             if (code.contains(t) && !allowed) hits += "$t in $rel"
@@ -163,9 +164,28 @@ class ClosedSurfaceTest {
             if (code.contains(t)) hits += "$t in $rel"
         }
         hits += scanKeyFiles(rel, code)
+        if (rel == sessionServiceAllowed) {
+            // Every Intent starts or stops the service itself, and the one PendingIntent opens RIPley.
+            val own = Regex.escape("Intent(context, SessionService::class.java)")
+            if (Regex("""\bIntent[(.]""").findAll(code).count() != Regex(own).findAll(code).count()) hits += "a foreign Intent in $rel"
+            val opens = "PendingIntent.getActivity(this, 0, packageManager.getLaunchIntentForPackage(packageName), PendingIntent.FLAG_IMMUTABLE)"
+            if (Regex("""PendingIntent\.get""").findAll(code).count() != 1 || !code.contains(opens)) hits += "a PendingIntent that does not open RIPley in $rel"
+        }
         if (rel == clipboardAllowed) for (t in clipboardReads) if (code.contains(t)) hits += "$t in $rel"
         if (rel !in fileWriteAllowed) for (t in fileWriteTokens) if (code.contains(t)) hits += "$t in $rel"
         return hits + documentHits(rel, code)
+    }
+
+    @Test
+    fun theSessionServiceMayOnlyNameItselfAndOpenRipley() {
+        val opens = "PendingIntent.getActivity(this, 0, packageManager.getLaunchIntentForPackage(packageName), PendingIntent.FLAG_IMMUTABLE)\n"
+        val ok = "context.startService(Intent(context, SessionService::class.java))\n$opens"
+        val here = "session/SessionService.kt"
+        assertEquals(emptyList<String>(), scan(here, ok))
+        assertTrue(scan("session/SessionViewModel.kt", ok).isNotEmpty())
+        for (bad in listOf("Intent(Intent.ACTION_VIEW)", "Intent(context, Other::class.java)", "PendingIntent.getBroadcast(a, 0, b, 0)", "startActivity(i)", "ClipboardManager"))
+            assertTrue(scan(here, ok + bad + "\n").isNotEmpty(), bad)
+        assertTrue(scan(here, ok.replace("getLaunchIntentForPackage(packageName)", "getLaunchIntentForPackage(other)")).isNotEmpty())
     }
 
     @Test
@@ -272,16 +292,16 @@ class ClosedSurfaceTest {
     }
 
     @Test
-    fun manifestRequestsOnlyInternetAndExportsOnlyTheLauncherActivity() {
+    fun manifestRequestsInternetAndOneSessionServiceAndExportsOnlyTheLauncherActivity() {
         val m = File(repoRoot(), "app/src/main/AndroidManifest.xml").readText()
         val perms = Regex("""<uses-permission\s+android:name="([^"]+)"""").findAll(m).map { it.groupValues[1] }.toList()
-        assertEquals(listOf("android.permission.INTERNET"), perms)
+        assertEquals(listOf("INTERNET", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE").map { "android.permission.$it" }, perms)
         val actions = Regex("""<action\s+android:name="([^"]+)"""").findAll(m).map { it.groupValues[1] }.toList()
         assertEquals(listOf("android.intent.action.MAIN"), actions, "no deep-link or VIEW/SEND intent filter may be added")
         assertEquals(1, Regex("""android:exported="true"""").findAll(m).count())
         // 0.9.1 (#20): a provider block that only removes library entries from the merged manifest declares nothing.
         val declared = removalOnlyProvider.replace(m, "")
-        assertTrue(!declared.contains("<provider") && !declared.contains("<receiver") && !declared.contains("<service"))
+        assertTrue(!declared.contains("<provider") && !declared.contains("<receiver") && declared.split("<service").size == 2)
         // Guard check, both ways: a removal-only block is dropped, a block that adds or declares anything is not.
         val removal = """<provider android:name="androidx.startup.InitializationProvider" tools:node="merge">
             <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove" /></provider>"""

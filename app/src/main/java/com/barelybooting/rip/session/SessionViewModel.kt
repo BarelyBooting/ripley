@@ -156,6 +156,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
                 override fun ended() {
                     // Deliver a trailing command or a held ESC that the stream ended on.
+                    viewModelScope.launch { if (gen == generation) SessionService.stop(getApplication()) }
                     synchronized(engine) {
                         // Even after a disconnect: an incomplete download is removed here.
                         files?.connectionEnded()
@@ -174,6 +175,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             loginKey = if (profile.ssh && profile.appIdentity) ({ runBlocking { sshKeys.loginKey() } }) else null,
         )
         conn = c
+        SessionService.start(getApplication())
         actions.execute {
             try {
                 init(gen, ver)
@@ -541,6 +543,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         _changedKey.value = null
         val c = conn
         conn = null
+        if (c != null) SessionService.stop(getApplication())
         _frame.value = null
         _transfer.value = null
         if (c != null) Thread(c::close, "bbs-close").start()

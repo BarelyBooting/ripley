@@ -99,6 +99,10 @@ Under the picture:
 - **Typing: Instant** (or **Typing: Compose**) switches the typing mode (below).
 - **Keyboard** (or **Hide keyboard**) shows or hides the on-screen keyboard. RIPley also raises and lowers it on its own (down for a RIP menu, up for a text screen), and one tap overrides that.
 
+### Leaving the app during a session
+
+The session stays connected while you use another app, for example to look up a password. RIPley shows Android's notice that a session is open, without the board's name. It stops when the session ends. Swiping RIPley away from the recent apps list ends the session.
+
 ### Typing modes
 
 In **Instant** mode each key is sent to the board as you press it. Use it for menus, door games and full-screen editors.
