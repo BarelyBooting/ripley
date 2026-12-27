@@ -1118,11 +1118,12 @@ private fun TerminalArea(
                 // from the current size, so the mapping follows every viewport change.
                 fun click(offset: Offset) {
                     val screen = latestScreen
-                    if (latestFrame == null || screen == ScreenMode.TEXT) return
+                    val shown = latestFrame
+                    if (shown == null || screen == ScreenMode.TEXT) return
                     val w = size.width.toFloat()
                     val h = size.height.toFloat()
                     val (cx, cy) = Viewport.toContent(latestZoom, offset.x, offset.y)
-                    RipGeometry.viewToFrameIn(cx, cy, w, h, ScreenLayout.pictureSplit(screen, w, h))
+                    RipGeometry.viewToFrameIn(cx, cy, w, h, ScreenLayout.pictureSplit(screen, w, h), shown.bitmap?.height ?: RipGeometry.FRAME_H)
                         ?.let { (fx, fy) -> latestOnTap(fx, fy) }
                 }
                 var down = Offset.Zero
