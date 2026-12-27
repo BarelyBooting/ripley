@@ -48,12 +48,13 @@ const val RIP_FILE_REMOVE_TAG = "rip-file-remove"
 /** #6: About's part: says when the user's own files are in use, and opens the screen that lists them. */
 @Composable
 fun RipFilesAbout(onOpen: () -> Unit) {
-    val state by viewModel<RipFilesViewModel>().state.collectAsStateWithLifecycle()
+    val vm: RipFilesViewModel = viewModel()
+    val state by vm.state.collectAsStateWithLifecycle()
     RipFilesText.inUse(state.fonts.size, state.icons.size)?.let {
         Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag(RIP_FILES_IN_USE_TAG))
     }
     OutlinedButton(
-        onClick = onOpen,
+        onClick = { vm.forgetNotice(); onOpen() },
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(RIP_FILES_BUTTON_TAG),
     ) { Text(RipFilesText.TITLE) }
 }

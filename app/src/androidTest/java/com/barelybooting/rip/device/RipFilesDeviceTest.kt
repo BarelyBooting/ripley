@@ -69,5 +69,11 @@ class RipFilesDeviceTest {
         compose.onNodeWithTag(RIP_FILE_REMOVE_TAG).performClick()
         compose.awaitText(RipFilesText.EMPTY)
         compose.waitUntil(5_000) { corner() == without }
+
+        compose.awaitText(RipFilesText.REMOVED)
+        compose.onNodeWithText(RipFilesText.BACK).performScrollTo().performClick()
+        compose.onNodeWithTag(RIP_FILES_BUTTON_TAG).performScrollTo().performClick()
+        compose.awaitText(RipFilesText.EMPTY)
+        compose.onNodeWithText(RipFilesText.REMOVED).assertDoesNotExist()
     }
 }
