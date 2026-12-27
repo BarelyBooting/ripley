@@ -157,7 +157,7 @@ private fun SshKeyDialog(vm: SshKeyViewModel, onClose: () -> Unit) {
     }
 }
 
-/** Public data only. The line is not selectable: Share is the way out, and the clipboard stays for fingerprints (D-036). */
+/** Public data only. The line is not selectable: Share is the way out, so this screen never uses the clipboard. */
 @Composable
 private fun KeyDetails(key: PublicKeyInfo) {
     Text(SshKeyText.TYPE)

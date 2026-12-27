@@ -5,11 +5,12 @@ import android.content.ClipboardManager
 import android.content.Context
 
 /**
- * 0.9.0 (owner dispatch 2026-12-13, section 8; owner ruling D-036): the copy-fingerprint action. The only clipboard
- * use in the app, and write-only: it never reads the clipboard. ClosedSurfaceTest allows the clipboard tokens in this
- * file alone and checks that it only writes.
+ * 0.9.0 (owner dispatch 2026-12-13, section 8; owner ruling D-036): the copy-fingerprint action. The only place
+ * the app itself writes the clipboard, and write-only: it never reads it. ClosedSurfaceTest checks that.
  *
- * D-036: the clipboard may only ever receive a host-key fingerprint. [copy] refuses anything that is not exactly an
+ * D-036 was amended on 2026-12-27: the user may also copy terminal text they select in the history view (Android's own
+ * Copy) and paste text into the session. Masked passwords and private keys must still never reach the clipboard.
+ * This action keeps its original rule: [copy] refuses anything that is not exactly an
  * OpenSSH SHA-256 fingerprint ("SHA256:" and 43 unpadded base64 characters, the form JSch and sshFingerprint() use),
  * so a password, a private key, authentication material or terminal text cannot reach the clipboard through it
  * (FingerprintClipboardTest).
