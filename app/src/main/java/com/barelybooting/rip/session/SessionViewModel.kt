@@ -7,11 +7,15 @@ import android.os.Handler
 import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.barelybooting.rip.audio.AudioTrackSink
+import com.barelybooting.rip.audio.SoundPlayer
+import com.barelybooting.rip.data.AppSettingsStore
 import com.barelybooting.rip.data.ProfileStore
 import com.barelybooting.rip.NativeRip
 import com.barelybooting.rip.protocol.Ansi
 import com.barelybooting.rip.protocol.RipMux
 import com.barelybooting.rip.protocol.ScrollbackCopy
+import com.barelybooting.rip.protocol.SoundStream
 import com.barelybooting.rip.protocol.TransferFault
 import com.barelybooting.rip.protocol.encodeCp437
 import com.barelybooting.rip.sshkey.SshKeyVault
@@ -20,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -86,7 +91,21 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private var sceneRevision = -1L
     private var sceneDrawn = false
 
+    // Bell and ANSI music: all sound goes through [sound]; [soundStream] is guarded by [engine].
+    private val sound = SoundPlayer(::AudioTrackSink, android.os.SystemClock::elapsedRealtime)
+    private var soundStream: SoundStream? = null
+    @Volatile private var heldGeneration = 0
+    private val releaseHeld = Runnable { showHeldText() }
+
+    init {
+        // Silent until the setting has been read; an unreadable setting leaves it silent.
+        viewModelScope.launch { AppSettingsStore(application).settings.catch { }.collect { sound.enabled = it.sound } }
+    }
+
     private companion object {
+        /** How long a possible music string may wait for its next byte before it is shown as text. */
+        const val HELD_TEXT_MS = 2000L
+
         /** How long the transfer thread rests when there is nothing to send. */
         const val PUMP_IDLE_MS = 20L
     }
@@ -162,6 +181,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                         files?.connectionEnded()
                         if (gen != generation) return
                         mux?.finish()
+                        soundStream?.release()
                         publish()
                     }
                 }
@@ -302,6 +322,31 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         if (!terminalFed) return
         terminalFed = false
         publish()
+        main.removeCallbacks(releaseHeld)
+        if (soundStream?.holding == true) {
+            heldGeneration = generation
+            main.postDelayed(releaseHeld, HELD_TEXT_MS)
+        }
+    }
+
+    /** The board went quiet inside what might have been music: it was text after all. */
+    private fun showHeldText() {
+        val gen = heldGeneration
+        try {
+            actions.execute {
+                synchronized(engine) {
+                    if (gen != generation) return@execute
+                    soundStream?.release()
+                    publish()
+                }
+            }
+        } catch (ignored: RejectedExecutionException) {
+        }
+    }
+
+    /** The app went to or came back from the background; it is silent while away. */
+    fun onVisible(visible: Boolean) {
+        sound.foreground = visible
     }
 
     /** Runs a choice from the transfer dialogs off the UI thread: it may open or remove a document. */
@@ -408,13 +453,20 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             // the Ansi grid, so clear it there and home the cursor, in stream order (the mux hands the RIP line over
             // before any text that follows it). Fed as ANSI so the grid code itself is unchanged.
             val tw = RipTextWindow { CLEAR_TEXT.forEach { a.accept(it.code) } }
+            val s = SoundStream(
+                a::accept,
+                { if (gen == generation) sound.bell() },
+                { if (gen == generation) sound.play(it) },
+            )
+            soundStream = s
             textWindow = tw
             val regions = com.barelybooting.rip.protocol.RipRegionWatch()
             regionWatch = regions
             mux = RipMux(
                 ver,
-                { a.accept(it) },
+                s::accept,
                 { b ->
+                    s.release() // text held back came before this RIP line
                     seenRip = true
                     ripRevision++
                     regions.feed(b)
@@ -536,6 +588,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
     private fun stop() {
         generation++
+        main.removeCallbacks(releaseHeld)
+        sound.silence()
         // Pending host-key questions belong to the session being stopped: refuse them and clear their dialogs.
         _trust.value?.decide(false)
         _trust.value = null
