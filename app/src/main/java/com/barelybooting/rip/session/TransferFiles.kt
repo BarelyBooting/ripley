@@ -65,7 +65,14 @@ internal class TransferFiles(private val context: Context) {
 
         override fun commit() = guarded {
             val o = out ?: throw IOException("closed")
-            o.flush()
+            try {
+                o.flush()
+            } catch (e: IOException) {
+                // A session file keeps what it got (SessionLog), so the document is closed here, not by discard().
+                out = null
+                runCatching { o.close() }
+                throw e
+            }
             try {
                 file?.fileDescriptor?.sync()
             } catch (ignored: IOException) {

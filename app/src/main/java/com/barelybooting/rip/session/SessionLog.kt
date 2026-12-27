@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 enum class LogForm(val extension: String) { TEXT("txt"), ANSI("ans") }
 
 /** Why saving stopped without being asked to. */
-enum class LogFault { LIMIT, STORAGE, TOO_SLOW }
+enum class LogFault { LIMIT, STORAGE, TOO_SLOW, NO_SESSION }
 
 /** What the person sees. Null in the flow means nothing was saved in this session. */
 sealed interface LogState {

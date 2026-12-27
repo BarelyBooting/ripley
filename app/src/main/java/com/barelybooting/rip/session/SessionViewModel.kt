@@ -8,6 +8,8 @@ import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.barelybooting.rip.data.ProfileStore
+import com.barelybooting.rip.data.QuickText
+import com.barelybooting.rip.data.QuickTexts
 import com.barelybooting.rip.NativeRip
 import com.barelybooting.rip.protocol.Ansi
 import com.barelybooting.rip.protocol.RipMux
@@ -126,6 +128,15 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private var terminalFed = false
     private var pumpFor = -1
 
+    /** 1.0: the session file. Its rules are in [SessionTap], one for each connection. Null when none was asked for. */
+    private val _saving = MutableStateFlow<LogState?>(null)
+    val saving: StateFlow<LogState?> = _saving.asStateFlow()
+    @Volatile private var stream = newStream()
+    @Volatile private var fileTurn = 0
+    private var charset = Charset.CP437
+
+    private fun newStream() = SessionTap(android.os.SystemClock::elapsedRealtime)
+
     fun connect(profile: Profile, password: String) {
         viewModelScope.launch { profileStore.save(profile) }
         stop()
@@ -135,6 +146,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         _forceText.value = false
         _manualGraphics.value = false
         _status.value = "Connecting…"
+        charset = profile.charset
         val ver = profile.graphics.probe
         var files: FileTransfer? = null // this connection's own; set and read under [engine]
         val c = Connection(
@@ -162,6 +174,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                         files?.connectionEnded()
                         if (gen != generation) return
                         mux?.finish()
+                        stream.settle(ansi)
+                        stream.log?.stop()
                         publish()
                     }
                 }
@@ -239,17 +253,65 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     /** Sends text typed by the user. [enter] appends a carriage return. */
     fun send(text: String, enter: Boolean = false) {
         if (transferBusy()) return
+        stream.gate.userSends(masked = false)
         conn?.send(encodeCp437(if (enter) text + "\r" else text))
+    }
+
+    /** Like [sendRaw], for what must not be readable anywhere: the hidden entry, and a line typed at a password question. */
+    fun sendMasked(text: String) {
+        if (transferBusy()) return
+        stream.gate.userSends(masked = true)
+        conn?.send(encodeCp437(text))
+    }
+
+    /** The hidden entry opened or closed. */
+    fun maskedEntry(open: Boolean) = stream.gate.maskedEntry(open)
+
+    /** Sends a quick text, unless the board is asking for a password. False when it was not sent. */
+    fun sendQuick(q: QuickText): Boolean {
+        val g = stream.gate
+        if (conn?.closed != false || !QuickTexts.maySend(g.masked, g.atPrompt, transferBusy())) return false
+        send(q.text, q.enter)
+        return true
+    }
+
+    /** Starts writing what the board sends to [uri], a document the user just made in the system picker. */
+    fun startSaving(uri: Uri, form: LogForm) {
+        val sink = transferFiles.sink(uri)
+        val c = conn
+        val t = stream
+        if (c == null || c.closed || _saving.value is LogState.Saving) {
+            Thread({ sink.discard() }, "bbs-file-tidy").start()
+            if (_saving.value !is LogState.Saving) _saving.value = LogState.Ended(0, LogFault.NO_SESSION)
+            return
+        }
+        // Slow storage can finish an earlier file late; only the newest file is shown.
+        val turn = ++fileTurn
+        val log = SessionLog(sink, form, charset, t.gate, { if (turn == fileTurn) _saving.value = it })
+        log.start()
+        t.log = log
+        if (c.closed) log.stop()
+    }
+
+    fun stopSaving() {
+        stream.log?.stop()
+    }
+
+    fun dismissSaving() {
+        val s = _saving.value
+        if (s is LogState.Ended) _saving.compareAndSet(s, null)
     }
 
     fun sendRaw(text: String) {
         if (transferBusy()) return
+        stream.gate.userSends(masked = false)
         conn?.send(encodeCp437(text))
     }
 
     /** A tap in RIP pixel coordinates. Dispatched off the UI thread, as in the alpha. */
     fun tap(x: Int, y: Int) {
         if (transferBusy()) return
+        stream.gate.userSends(masked = false)
         val gen = generation
         val watch = regionWatch
         val touched = watch.revision
@@ -278,14 +340,19 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
     private fun newTransfer(gen: Int, c: Connection): FileTransfer? {
         if (gen != generation) return null
+        val s = stream
         val t = FileTransfer(
             send = c::send,
             dropBlocks = c::dropBlocks,
             terminal = { b ->
                 val m = mux
                 if (gen == generation && m != null) {
-                    for (z in b) m.accept(z.toInt() and 255)
+                    for (z in b) {
+                        s.board(z.toInt() and 255)
+                        m.accept(z.toInt() and 255)
+                    }
                     m.flush()
+                    s.settle(ansi)
                     terminalFed = true
                 }
             },
@@ -404,6 +471,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             // Every Ansi and RIP-feed output here answers a BBS query: an automatic reply (D-037), not user input.
             val a = Ansi { s -> sendReply(gen, s.toByteArray(StandardCharsets.US_ASCII)) }
             ansi = a
+            val s = stream
             // RIP_RESET_WINDOWS and RIP_ERASE_WINDOW clear the text window (RIPscrip 1.54). The plain text lives in
             // the Ansi grid, so clear it there and home the cursor, in stream order (the mux hands the RIP line over
             // before any text that follows it). Fed as ANSI so the grid code itself is unchanged.
@@ -413,7 +481,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             regionWatch = regions
             mux = RipMux(
                 ver,
-                { a.accept(it) },
+                { s.text(it, a) },
                 { b ->
                     seenRip = true
                     ripRevision++
@@ -541,6 +609,9 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         _trust.value = null
         _changedKey.value?.answer(false)
         _changedKey.value = null
+        // What came in so far is still written; a new session gets a stream and a gate of its own.
+        stream.log?.stop()
+        stream = newStream()
         val c = conn
         conn = null
         if (c != null) SessionService.stop(getApplication())
