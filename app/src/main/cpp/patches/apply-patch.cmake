@@ -55,7 +55,7 @@ endif()
 # Marker self-check: a checkout without the current patch can never build silently.
 file(READ "${here}/src/ripscrip.c" body_rs)
 foreach(m "ripley_font0_text" "ripley_region_line" "ripley_charsize.h"
-          "ripley_cs(bgi_fonts[fid].top - bgi_fonts[fid].bottom, fscale)"
+          "ripley_cs(ripley_font(fid)->top - ripley_font(fid)->bottom, fscale)"
           "RIPley patch: font 0 is an 8x8 cell)"
           "RIPley patch: line pattern bit 0 first")
     string(FIND "${body_rs}" "${m}" pos)
@@ -102,7 +102,7 @@ foreach(m "RIPley patch 16 to 18" "ripley_line(x0, y0, x1, y1);" "RIPley patch 1
     endif()
 endforeach()
 foreach(m "RIPley patch 17: ripley_raster.h keeps the RIP order" "RIPley patch 19: true from" "RIPley patch 20: solid face" "RIPley patch 21: last frame row"
-        "RIPley patch 22: ripley_raster.h" "RIPley patch 23 " "RIPley patch 24: true when" "bs->height > 0) {   /* RIPley patch 25")
+        "RIPley patch 22: ripley_raster.h" "RIPley patch 23 " "RIPley patch 24: true when" "bs->height > 0) {   /* RIPley patch 25" "ripley_font(fid)->strokes);   /* RIPley patch 26 */")
     string(FIND "${body_rs}" "${m}" pos)
     if(pos EQUAL -1)
         message(FATAL_ERROR "apply-patch: marker missing in src/ripscrip.c: ${m} (stale or unpatched checkout)")

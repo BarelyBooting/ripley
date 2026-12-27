@@ -149,7 +149,7 @@ ROWS = [
  (1, "W", "RIP_WRITE_ICON", R + GRAB, "|1W0OWN.ICN", "|1I" + m(200, 100) + "00000OWN.ICN", "the saved icon loads under its name",
   lambda s: s.is_((205, 105, 4), (220, 105, 0)), "Kept in memory for the session, not in a file."),
  (1, "I", "RIP_LOAD_ICON", R + GRAB + "|1W0OWN.ICN", "|1I" + m(200, 100) + "00000OWN.ICN", "", "the icon appears at 200,100",
-  lambda s: s.is_((205, 105, 4), (220, 105, 0)), "RIPterm's own icon files are not shipped; a missing icon shows as an empty 32x32 box."),
+  lambda s: s.is_((205, 105, 4), (220, 105, 0)), "RIPley ships no icon files, but you can add your own. A missing icon shows as an empty 32x32 box."),
  (1, "B", "RIP_BUTTON_STYLE", R, "|1B" + m(100, 50, 2) + "0000" + m(3, 0, 15, 15, 8, 4, 0, 0, 0, 0) + "000000", "|1U" + m(100, 100, 0, 0, 0) + "00<><>", "a red button, 100 by 50 as the style says",
   lambda s: s.is_((150, 125, 4), (190, 140, 4), (201, 125, 0), (150, 151, 0)), "Bevels are drawn inside the box; RIPterm draws them around it."),
  (1, "U", "RIP_BUTTON", R + "|1B" + m(0, 0, 2) + "0000" + m(3, 0, 15, 15, 8, 4, 0, 0, 0, 0) + "000000", "|1U" + m(100, 100, 200, 150, 0) + "00<><>HOST", "", "a button is drawn and can be tapped",

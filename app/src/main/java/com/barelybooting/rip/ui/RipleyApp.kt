@@ -40,6 +40,7 @@ fun RipleyApp(vm: SessionViewModel) {
     val trust by vm.trust.collectAsStateWithLifecycle()
     val changed by vm.changedKey.collectAsStateWithLifecycle()
     val profilesVm: ProfilesViewModel = viewModel()
+    viewModel<com.barelybooting.rip.session.RipFilesViewModel>() // #6: puts the user's own RIP fonts and icons to use
     val profiles by profilesVm.profiles.collectAsStateWithLifecycle()
     var showAbout by rememberSaveable { mutableStateOf(false) }
     // #22: terms before the first connection, the local block list, and "Report this board".

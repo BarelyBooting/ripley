@@ -1362,6 +1362,23 @@ rp_replace_once("${_rs}" "                int16_t bx1 = mega2(p + 4), by1 = scal
                 }
                 uint8_t surf" "button size 25")
 
+# 26. Fonts and icons the user imported (issue #6, standin/ripley_user_files*.h). With nothing imported, ripley_font() is
+#    the stand-in and ripley_user_icon() is false, so every picture stays as it was. An icon the BBS saved in this session
+#    comes first, as it would have replaced the file. RIP_FILE_QUERY does not look here: a board is not told what the user
+#    has.
+rp_replace_once("${_rs}" "#define bgi_triplex_loaded  bgi_fonts_loaded\n" "#define bgi_triplex_loaded  bgi_fonts_loaded\n#include \"ripley_user_files_impl.h\"   /* RIPley patch 26 */\n" "user files 26")
+rp_replace_once("${_rs}" "                   bgi_fonts[fid].strokes);\n" "                   ripley_font(fid)->strokes);   /* RIPley patch 26 */\n" "user font 26a")
+rp_replace_once("${_rs}" "? bgi_font_string_width(&bgi_fonts[fid], vbuf" "? bgi_font_string_width(ripley_font(fid), vbuf" "user font 26b")
+rp_replace_once("${_rs}" "(int16_t)ripley_cs(bgi_fonts[fid].top, fscale)" "(int16_t)ripley_cs(ripley_font(fid)->top, fscale)" "user font 26c")
+rp_replace_once("${_rs}" "ripley_cs(bgi_fonts[fid].top - bgi_fonts[fid].bottom, fscale)" "ripley_cs(ripley_font(fid)->top - ripley_font(fid)->bottom, fscale)" "user font 26d")
+rp_replace_once("${_rs}" "adv = bgi_font_draw_string_ex(&bgi_fonts[fid], tx" "adv = bgi_font_draw_string_ex(ripley_font(fid), tx" "user font 26e")
+rp_replace_once("${_rs}" "bgi_fonts_loaded && bgi_fonts[s->font_id].strokes) {\n                                const bgi_font_t *lf = &bgi_fonts[s->font_id];"
+    "bgi_fonts_loaded && ripley_font(s->font_id)->strokes) {\n                                const bgi_font_t *lf = ripley_font(s->font_id);" "user font 26f")
+rp_replace_once("${_rs}" "                    if (rip_icon_lookup(&s->icon_state, path, fname_len, &icon)) {\n                        rip_draw_icon_pixels(s, ix, iy"
+    "                    if (rip_icon_lookup(&s->icon_state, path, fname_len, &icon) || ripley_user_icon(s, path, fname_len, mega2(p + 2), &icon)) {   /* RIPley patch 26 */\n                        rip_draw_icon_pixels(s, ix, iy" "user icon 26g")
+rp_replace_once("${_rs}" "                    if (rip_icon_lookup(&s->icon_state, icon_name, nlen, &icon)) {\n"
+    "                    if (rip_icon_lookup(&s->icon_state, icon_name, nlen, &icon) || ripley_user_icon(s, icon_name, icon_len, mega2(p + 2), &icon)) {   /* RIPley patch 26 */\n" "user icon 26h")
+
 # ---- src/rip_icons.c --------------------------------------------------------------------------
 rp_replace_once("${_rp_root}/src/rip_icons.c"
     "#include \"rip_icons_data.h\"\n#include \"rip_icns_data.h\"\n"

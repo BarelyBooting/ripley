@@ -58,6 +58,12 @@ fun AboutScreen(onBack: () -> Unit, blocked: Set<String> = emptySet(), onUnblock
         TrustedKeysScreen(onBack = { showKeys = false })
         return
     }
+    // #6: so does the screen of the user's own RIP fonts and icons.
+    var showRipFiles by rememberSaveable { mutableStateOf(false) }
+    if (showRipFiles) {
+        RipFilesScreen(onBack = { showRipFiles = false })
+        return
+    }
     BackHandler(enabled = true) { onBack() }
     var showTerms by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -131,6 +137,8 @@ fun AboutScreen(onBack: () -> Unit, blocked: Set<String> = emptySet(), onUnblock
             Spacer(Modifier.height(10.dp))
         }
 
+        RipFilesAbout(onOpen = { showRipFiles = true })
+        Spacer(Modifier.height(12.dp))
         PrivacyPolicyLink()
         Spacer(Modifier.height(12.dp))
 
