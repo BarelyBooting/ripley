@@ -77,7 +77,7 @@ There are two typing modes:
 - **Instant**: each key goes to the board as you press it. This suits menus, door games and anything that reacts to single keys.
 - **Compose**: you type a line in a box and press **Send**. This suits messages and chat.
 
-A key bar gives you Ctrl, Esc, Tab, Backspace, Enter, the four arrow keys and more, with function and navigation keys one tap away. Hardware and Bluetooth keyboards also work. When a board asks for a password, the **Password** button lets you type it hidden. Hidden entries are sent to the board and then forgotten. They are not shown, kept in history or saved.
+A key strip above the keyboard gives you Esc, Tab, Ctrl and the four arrow keys. Swipe it sideways for Enter, Backspace, and the navigation and function keys. Hardware and Bluetooth keyboards also work. When a board asks for a password, the **Password** button lets you type it hidden. Hidden entries are sent to the board and then forgotten. They are not shown, kept in history or saved.
 
 ## Privacy
 

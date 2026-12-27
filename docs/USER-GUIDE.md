@@ -106,15 +106,20 @@ Host keys are tied to host and port. A saved board entry never overrides them.
 
 ## The terminal screen
 
-The board's screen is at the top. RIP pictures keep their 4:3 shape and are never stretched; on a tall phone the space below is used for the controls.
+The board's screen is at the top. RIP pictures keep their 4:3 shape and are never stretched. The controls are two slim rows at the bottom, right above the on-screen keyboard when it is up.
 
-Under the picture:
+The upper row is the session bar. From left to right:
 
-- **The status line** shows the host, port and protocol, or the reason a connection ended. Tap it to see the whole message.
-- **Disconnect** ends the session after asking "Disconnect?". Choose **Stay connected** to go back. If the connection has already dropped, it returns to the list without asking.
-- **RIP | ANSI** switches between the RIP picture and the plain text view of the same session. The current view is filled in. ANSI view helps when a picture hides text.
-- **Typing: Instant** (or **Typing: Compose**) switches the typing mode (below).
-- **Keyboard** (or **Hide keyboard**) shows or hides the on-screen keyboard. RIPley also raises and lowers it on its own (down for a RIP menu, up for a text screen), and one tap overrides that.
+- **The keyboard button** shows or hides the on-screen keyboard. RIPley also raises and lowers it on its own (down for a RIP menu, up for a text screen), and one tap overrides that.
+- **The board's name** and how you are connected, or the reason a connection ended. Tap it to see the whole message.
+- **The cross** ends the session after asking "Disconnect?". Choose **Stay connected** to go back. If the connection has already dropped, it reads **Close** and returns to the list without asking.
+- **The grid button** opens the other controls: **RIP | ANSI**, **Typing**, **Scrollback**, **Transfer**, **Save session**, **Quick texts** and **Report**.
+
+**RIP | ANSI** switches between the RIP picture and the plain text view of the same session. ANSI view helps when a picture hides text. **Typing** switches the typing mode (below).
+
+The lower row is the key strip (below).
+
+With the phone on its side, the same controls are in a panel beside the picture. **Hide controls** gives the picture the whole screen.
 
 ### Leaving the app during a session
 
@@ -126,11 +131,11 @@ In **Instant** mode each key is sent to the board as you press it. Use it for me
 
 In **Compose** mode you type a line in a text box and press **Send**, which sends the line and Enter. Lines you sent can be recalled from the history button.
 
-### The key bar
+### The key strip
 
-The key bar sends terminal keys that a phone keyboard lacks, in two fixed rows that never scroll. The first row has **Ctrl**, **Esc**, **Bksp** (Backspace), **Enter** and the four arrows. The second has **Tab**, **Space**, **^C** (Ctrl-C), **PgUp**, **PgDn**, **Home**, **End** and **Fn**. **Fn** adds F1 to F12, **Ins** and **Del**.
+The key strip sends terminal keys that a phone keyboard lacks. Swipe it sideways for more. It starts with **Password** (a padlock) and **Paste** (a clipboard), then **Esc**, **Tab**, **Ctrl** and the four arrows, which are on screen without scrolling. After them come **Enter**, **^C** (Ctrl-C), **PgUp**, **PgDn**, **Home**, **End**, **Bksp** (Backspace), **Space**, F1 to F12, **Ins** and **Del**. When a board asks for a password, the padlock lights up and says **Password**.
 
-Tap **Ctrl** and then a letter to send a control code. While it is armed, the button turns red and reads **CTRL ON**, so you can tell without relying on color alone.
+Tap **Ctrl** and then a letter to send a control code. While it is armed, the key is filled in and reads **CTRL ON**.
 
 ### Scrollback
 

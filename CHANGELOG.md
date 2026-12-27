@@ -13,6 +13,7 @@ Everything listed under 0.9.2-rc1 below, and:
 - Save a session to a file as text or ANSI, without password entry.
 - Quick texts: short texts you send with a tap.
 - Back up your board list to a file and restore it.
+- New controls: two slim rows above the keyboard, one of them a strip of keys you swipe sideways. The rest of the screen belongs to the board.
 - Keys from a hardware keyboard no longer arrive late or go missing while the on-screen keyboard is starting. ([#1](https://github.com/BarelyBooting/ripley/issues/1))
 
 ## 0.9.2-rc1 (version code 90201, closed test only)

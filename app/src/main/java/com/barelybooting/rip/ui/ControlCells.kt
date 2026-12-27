@@ -132,7 +132,7 @@ internal object ToolIcons {
     val Keyboard by lazy { icon("keyboard", "M3 6H21V18H3Z M7 10H7.01 M11 10H11.01 M15 10H15.01 M18 10H18.01 M8 14.5H16") }
     val Password by lazy { icon("password", "M6 11H18V20H6Z M8.5 11V8A3.5 3.5 0 0 1 15.5 8V11 M12 14.5V16.5") }
     val Paste by lazy { icon("paste", "M9 5H6V21H18V5H15 M9 3.5H15V7H9Z M9 12H15 M9 16H13") }
-    val Scrollback by lazy { icon("scrollback", "M4 7H12 M4 12H12 M4 17H20 M17 13V4 M14 7L17 4L20 7") }
+    val LinesUp by lazy { icon("lines-up", "M4 7H12 M4 12H12 M4 17H20 M17 13V4 M14 7L17 4L20 7") }
     val Transfer by lazy { icon("transfer", "M8 20V4 M4.5 7.5L8 4L11.5 7.5 M16 4V20 M12.5 16.5L16 20L19.5 16.5") }
     /** The arrow keys, drawn larger than the font's arrows. Null for every other key. */
     fun arrow(label: String): ImageVector? = when (label) {

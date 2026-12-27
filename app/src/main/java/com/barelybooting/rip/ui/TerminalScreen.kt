@@ -691,7 +691,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
                 Row(Modifier.fillMaxWidth()) {
                     val cell = Modifier.weight(1f)
                     ToolCell(
-                        ScrollbackWords.BUTTON, ToolIcons.Scrollback, { toolsOpen = false; scrollbackOpen = true },
+                        ScrollbackWords.BUTTON, ToolIcons.LinesUp, { toolsOpen = false; scrollbackOpen = true },
                         cell.testTag(SCROLLBACK_BUTTON_TAG),
                     )
                     // XMODEM and YMODEM have to be started by hand; ZMODEM starts by itself.
