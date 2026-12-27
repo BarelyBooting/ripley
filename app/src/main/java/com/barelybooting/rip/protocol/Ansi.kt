@@ -4,11 +4,20 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Bounded 80x25 DOS ANSI grid. Not a general-purpose xterm emulator.
- * Behaviour is a port of the alpha's Ansi.java; the tests in ProtocolTest pin it.
+ * Bounded DOS ANSI text grid, 80x25 unless the board's settings say otherwise. Not a general-purpose xterm emulator.
+ * Behaviour started as a port of the alpha's Ansi.java; the tests in ProtocolTest pin it.
+ *
+ * Bytes are CP437, or UTF-8 when [utf8] is set. Decoding happens here, behind RipMux, so RIP lines, the RIP query,
+ * Telnet and file transfers always see the raw bytes.
  */
-class Ansi(private val reply: (String) -> Unit) {
+class Ansi(
+    val cols: Int = W,
+    val rows: Int = H,
+    utf8: Boolean = false,
+    private val reply: (String) -> Unit,
+) {
     companion object {
+        /** The default grid, and the one RIP screens always use. */
         const val W = 80
         const val H = 25
 
@@ -42,63 +51,230 @@ class Ansi(private val reply: (String) -> Unit) {
             )
             for (i in points.indices) table[i] = points[i].toChar()
         }
+
+        /** A cell colour as ARGB: 0..15 is the DOS palette, anything else is already opaque ARGB. */
+        fun argb(c: Int): Int = if (c in 0..15) COLORS[c] else c or (0xff shl 24)
+
+        /** Not a colour (opaque ARGB always has its top bits set). */
+        private const val NO_COLOR = Int.MIN_VALUE
+
+        private fun rgb(r: Int, g: Int, b: Int): Int =
+            if (r > 255 || g > 255 || b > 255) NO_COLOR else (0xff shl 24) or (r shl 16) or (g shl 8) or b
+
+        /** The xterm 256-colour palette: the 16 DOS colours, a 6x6x6 cube, 24 greys. */
+        private fun indexed(n: Int): Int = when (n) {
+            in 0..15 -> n
+            in 16..231 -> {
+                fun level(v: Int) = if (v == 0) 0 else 55 + 40 * v
+                rgb(level((n - 16) / 36), level((n - 16) / 6 % 6), level((n - 16) % 6))
+            }
+            in 232..255 -> (8 + 10 * (n - 232)).let { rgb(it, it, it) }
+            else -> NO_COLOR
+        }
     }
 
-    val chars = CharArray(W * H)
-    val fg = IntArray(W * H)
-    val bg = IntArray(W * H)
+    init {
+        require(cols in 2..1000 && rows in 2..1000) { "grid $cols x $rows" }
+    }
+
+    /** One entry per cell. [ext] and [Cells.TAIL] are for UTF-8 boards only: see [Cells]. */
+    val chars = CharArray(cols * rows)
+    val fg = IntArray(cols * rows)
+    val bg = IntArray(cols * rows)
+    private val extCells: Array<String?>? = if (utf8) arrayOfNulls(cols * rows) else null
+    val ext: Array<String?>? get() = if (extUsed) extCells else null
     var x = 0
     var y = 0
+
+    /** ?25: the board wants its cursor seen. */
+    var cursorVisible = true
+        private set
     private var sx = 0
     private var sy = 0
+    private var saved: Attributes? = null
     private var fore = 7
     private var back = 0
     private var mode = 0
     private var bright = false
     private var reverse = false
+    private var blink = false
+
+    /** ?33: a blinking cell on black is dark grey too, not only one on a colour. */
+    private var ice = false
+
+    /** ?7: writing goes on at the next line past the last column. */
+    private var autowrap = true
     private var wrap = false
+
+    /** The scroll region (DECSTBM), first and last row. */
+    private var top = 0
+    private var bottom = rows - 1
     private val seq = StringBuilder()
+    private val decoder = if (utf8) Utf8Decoder() else null
+    private val decoded: (Int) -> Unit = ::take
+
+    /** Set once a double-width character or a cell string was ever stored, so other boards skip that work. */
+    private var wideUsed = false
+    private var extUsed = false
 
     /** Lines that left the grid, for the scrollback view. Lives and dies with this grid (one session). */
-    val scrollback = Scrollback()
+    val scrollback = Scrollback(cols, rows)
+
+    private class Attributes(val fore: Int, val back: Int, val bright: Boolean, val reverse: Boolean, val blink: Boolean)
 
     init {
-        clear(0, W * H)
+        clear(0, cols * rows)
     }
 
     private fun clear(a: Int, b: Int) {
         chars.fill(' ', a, b)
         fg.fill(front(), a, b)
         bg.fill(rear(), a, b)
+        if (extUsed) extCells?.fill(null, a, b)
     }
 
     /** A copy of the kept lines and the current screen. */
-    fun history(): ScrollbackCopy = scrollback.copyWith(chars, fg, bg)
+    fun history(): ScrollbackCopy = scrollback.copyWith(chars, fg, bg, ext)
 
     /** Clears the whole screen; what it showed goes to the scrollback. */
     private fun clearScreen() {
-        scrollback.addScreen(chars, fg, bg)
-        clear(0, W * H)
+        scrollback.addScreen(chars, fg, bg, ext)
+        clear(0, cols * rows)
     }
 
-    private fun front(): Int = if (reverse) back else fore or (if (bright) 8 else 0)
+    private fun lit(c: Int): Int = if (c in 0..7) c or 8 else c
 
-    private fun rear(): Int = if (reverse) fore or (if (bright) 8 else 0) else back
+    private fun front(): Int = if (reverse) back else if (bright) lit(fore) else fore
+
+    /**
+     * Blink is shown as a bright background and never flashes. On a coloured background that is what art drawn for
+     * iCE colours means; on black it is usually a prompt, so there only the board's own iCE switch (?33) counts.
+     */
+    private fun rear(): Int {
+        val c = if (!reverse) back else if (bright) lit(fore) else fore
+        return if (blink && (c != 0 || ice)) lit(c) else c
+    }
+
+    // ---- moving cells ----
+
+    private fun move(from: Int, to: Int, n: Int) {
+        if (n <= 0) return
+        System.arraycopy(chars, from, chars, to, n)
+        System.arraycopy(fg, from, fg, to, n)
+        System.arraycopy(bg, from, bg, to, n)
+        if (extUsed && extCells != null) System.arraycopy(extCells, from, extCells, to, n)
+    }
+
+    /** Rows [a]..[b] move up by [count]. Lines that leave the top of the screen are kept when [keep] is set. */
+    private fun scrollUp(a: Int, b: Int, count: Int, keep: Boolean) {
+        val n = min(count, b - a + 1)
+        if (keep && a == 0) for (r in 0 until n) scrollback.addRow(chars, fg, bg, ext, r)
+        move((a + n) * cols, a * cols, (b - a + 1 - n) * cols)
+        clear((b + 1 - n) * cols, (b + 1) * cols)
+    }
+
+    private fun scrollDown(a: Int, b: Int, count: Int) {
+        val n = min(count, b - a + 1)
+        move(a * cols, (a + n) * cols, (b - a + 1 - n) * cols)
+        clear(a * cols, (a + n) * cols)
+    }
 
     private fun newline() {
         wrap = false
-        y++
-        if (y >= H) {
-            y = H - 1
-            scrollback.addRow(chars, fg, bg, 0)
-            System.arraycopy(chars, W, chars, 0, W * (H - 1))
-            System.arraycopy(fg, W, fg, 0, W * (H - 1))
-            System.arraycopy(bg, W, bg, 0, W * (H - 1))
-            clear(W * (H - 1), W * H)
+        if (y == bottom) scrollUp(top, bottom, 1, keep = true) else if (y < rows - 1) y++
+    }
+
+    private fun reverseIndex() {
+        wrap = false
+        if (y == top) scrollDown(top, bottom, 1) else if (y > 0) y--
+    }
+
+    // ---- double-width characters ----
+
+    private fun blank(i: Int) {
+        chars[i] = ' '
+        extCells?.set(i, null)
+    }
+
+    /** Before cell [i] is overwritten: half of a double-width character is no use, so its other half goes. */
+    private fun cut(i: Int) {
+        if (!wideUsed) return
+        if (chars[i] == Cells.TAIL && i % cols > 0) blank(i - 1)
+        if (i % cols < cols - 1 && chars[i + 1] == Cells.TAIL) blank(i + 1)
+    }
+
+    /** After cells of row [r] were moved or cleared: blanks the halves that lost their other half. */
+    private fun mend(r: Int) {
+        if (!wideUsed) return
+        var i = r * cols
+        val end = i + cols
+        while (i < end) {
+            val tail = i + 1 < end && chars[i + 1] == Cells.TAIL
+            when {
+                chars[i] == Cells.TAIL -> blank(i)
+                wideAt(i) -> if (tail) i++ else blank(i)
+            }
+            i++
         }
     }
 
+    private fun wideAt(i: Int): Boolean =
+        CharWidth.of(extCells?.get(i)?.codePointAt(0) ?: chars[i].code) == 2
+
+    /** Adds a mark of no width to the character before the cursor. With none there, or a full cell, it is dropped. */
+    private fun combine(cp: Int) {
+        val cells = extCells ?: return
+        var i = y * cols + if (wrap) x else x - 1
+        if (i < y * cols) return
+        if (chars[i] == Cells.TAIL) i--
+        val old = cells[i] ?: chars[i].toString()
+        if (old.codePointCount(0, old.length) > Cells.MAX_MARKS) return
+        cells[i] = old + String(Character.toChars(cp))
+        extUsed = true
+    }
+
+    private fun print(cp: Int, width: Int) {
+        if (width < 0) return
+        if (width == 0) return combine(cp)
+        if (wrap) { x = 0; newline() }
+        if (width == 2 && x == cols - 1) {
+            // No room for both halves: the next line, or without autowrap the last two columns.
+            if (autowrap) { x = 0; newline() } else x = cols - 2
+        }
+        val i = y * cols + x
+        cut(i)
+        if (width == 2) cut(i + 1)
+        put(i, cp)
+        if (width == 2) {
+            wideUsed = true
+            put(i + 1, Cells.TAIL.code)
+        }
+        x += width
+        if (x >= cols) { x = cols - 1; wrap = autowrap }
+    }
+
+    private fun put(i: Int, cp: Int) {
+        if (cp > 0xffff) {
+            chars[i] = '\ufffd'
+            extCells?.set(i, String(Character.toChars(cp)))
+            extUsed = true
+        } else {
+            chars[i] = cp.toChar()
+            if (extUsed) extCells?.set(i, null)
+        }
+        fg[i] = front()
+        bg[i] = rear()
+    }
+
+    // ---- input ----
+
+    /** One byte from the board, 0..255. */
     fun accept(b: Int) {
+        if (decoder == null) take(b) else decoder.feed(b and 255, decoded)
+    }
+
+    /** One CP437 byte, or one decoded character. */
+    private fun take(b: Int) {
         if (mode == 3) {
             if (b == 7) mode = 0 else if (b == 27) mode = 4
             return
@@ -107,18 +283,19 @@ class Ansi(private val reply: (String) -> Unit) {
             mode = if (b == 92) 0 else 3
             return
         }
+        if (mode == 5) {
+            // ESC ( B and the like: the choice of a character set, which this grid does not have. Its last byte ends it.
+            if (b == 27) mode = 1 else if (b !in 0x20..0x2f) mode = 0
+            return
+        }
         if (mode == 1) {
             mode = 0
             when {
                 b == '['.code -> { mode = 2; seq.setLength(0) }
                 b == ']'.code || b == 'P'.code || b == '_'.code || b == '^'.code -> mode = 3
-                b == '7'.code -> { sx = x; sy = y }
-                b == '8'.code -> { x = sx; y = sy; wrap = false }
-                b == 'c'.code -> {
-                    fore = 7; back = 0; bright = false; reverse = false; wrap = false
-                    x = 0; y = 0
-                    clearScreen()
-                }
+                b in 0x20..0x2f -> mode = 5
+                b == 27 -> mode = 1
+                else -> esc(b)
             }
             return
         }
@@ -129,7 +306,7 @@ class Ansi(private val reply: (String) -> Unit) {
             } else if (b == 27) {
                 mode = 1
             } else if (seq.length < 96) {
-                seq.append(b.toChar())
+                seq.append(if (b > 0xffff) '\ufffd' else b.toChar())
             } else {
                 mode = 0
             }
@@ -139,15 +316,36 @@ class Ansi(private val reply: (String) -> Unit) {
         if (b == 13) { x = 0; wrap = false; return }
         if (b == 10) { newline(); return }
         if (b == 8) { x = max(0, x - 1); wrap = false; return }
-        if (b == 9) { x = min(W - 1, (x / 8 + 1) * 8); wrap = false; return }
+        if (b == 9) { x = min(cols - 1, (x / 8 + 1) * 8); wrap = false; return }
         if (b == 12) { x = 0; y = 0; wrap = false; clearScreen(); return }
         if (b < 32 || b == 127) return
-        if (wrap) { x = 0; newline() }
-        val i = y * W + x
-        chars[i] = CP[b and 255]
-        fg[i] = front()
-        bg[i] = rear()
-        if (x == W - 1) wrap = true else x++
+        if (decoder == null) print(CP[b and 255].code, 1) else print(b, CharWidth.of(b))
+    }
+
+    private fun esc(b: Int) {
+        when (b.toChar().takeIf { b < 128 }) {
+            '7' -> { sx = x; sy = y; saved = Attributes(fore, back, bright, reverse, blink) }
+            '8' -> {
+                x = sx; y = sy; wrap = false
+                saved?.let { fore = it.fore; back = it.back; bright = it.bright; reverse = it.reverse; blink = it.blink }
+            }
+            'D' -> newline()
+            'E' -> { x = 0; newline() }
+            'M' -> reverseIndex()
+            'c' -> {
+                plain()
+                ice = false; autowrap = true; cursorVisible = true; wrap = false
+                top = 0; bottom = rows - 1
+                saved = null; sx = 0; sy = 0
+                x = 0; y = 0
+                clearScreen()
+            }
+            else -> {}
+        }
+    }
+
+    private fun plain() {
+        fore = 7; back = 0; bright = false; reverse = false; blink = false
     }
 
     private fun value(a: List<String>, i: Int, d: Int): Int {
@@ -157,34 +355,67 @@ class Ansi(private val reply: (String) -> Unit) {
     }
 
     private fun csi(cmd: Char, s: String) {
-        if (s.startsWith("?") || s.startsWith(">") || s.contains(" ")) return
+        if (s.startsWith("?")) {
+            if (cmd == 'h' || cmd == 'l') s.drop(1).split(";").forEach { decMode(it, cmd == 'h') }
+            return
+        }
+        // Other private forms, and forms with an intermediate byte such as "0*r" (CTerm's line speed), are not ours.
+        if (s.any { it in '<'..'?' || it in ' '..'/' }) return
         val a = s.split(";")
         val n = max(1, value(a, 0, 1))
-        val p = y * W + x
+        val p = y * cols + x
+        val rowEnd = (y + 1) * cols
+        val inRegion = y in top..bottom
         wrap = false
         when (cmd) {
-            'A' -> y = max(0, y - n)
-            'B' -> y = min(H - 1, y + n)
-            'C' -> x = min(W - 1, x + n)
+            'A' -> up(n)
+            'B' -> down(n)
+            'C' -> x = min(cols - 1, x + n)
             'D' -> x = max(0, x - n)
-            'G' -> x = min(W - 1, n - 1)
-            'd' -> y = min(H - 1, n - 1)
+            'E' -> { x = 0; down(n) }
+            'F' -> { x = 0; up(n) }
+            'G' -> x = min(cols - 1, n - 1)
+            'd' -> y = min(rows - 1, n - 1)
             'H', 'f' -> {
-                y = min(H - 1, n - 1)
-                x = min(W - 1, max(1, value(a, 1, 1)) - 1)
+                y = min(rows - 1, n - 1)
+                x = min(cols - 1, max(1, value(a, 1, 1)) - 1)
             }
             's' -> { sx = x; sy = y }
             'u' -> { x = sx; y = sy }
             'J' -> when (value(a, 0, 0)) {
-                0 -> if (p == 0) clearScreen() else clear(p, W * H)
-                1 -> clear(0, p + 1)
+                0 -> if (p == 0) clearScreen() else { clear(p, cols * rows); mend(y) }
+                1 -> { clear(0, p + 1); mend(y) }
                 2, 3 -> clearScreen()
             }
-            'K' -> when (value(a, 0, 0)) {
-                0 -> clear(p, (y + 1) * W)
-                1 -> clear(y * W, p + 1)
-                2 -> clear(y * W, (y + 1) * W)
+            'K' -> {
+                when (value(a, 0, 0)) {
+                    0 -> clear(p, rowEnd)
+                    1 -> clear(y * cols, p + 1)
+                    2 -> clear(y * cols, rowEnd)
+                }
+                mend(y)
             }
+            '@' -> {
+                val k = min(n, cols - x)
+                move(p, p + k, cols - x - k)
+                clear(p, p + k)
+                mend(y)
+            }
+            'P' -> {
+                val k = min(n, cols - x)
+                move(p + k, p, cols - x - k)
+                clear(rowEnd - k, rowEnd)
+                mend(y)
+            }
+            'X' -> { clear(p, p + min(n, cols - x)); mend(y) }
+            'L' -> if (inRegion) scrollDown(y, bottom, n)
+            // ESC[M also opens ANSI music on many boards, as ESC[N and ESC[| do. This is the documented default, for
+            // boards without music. A music filter belongs in front of accept() and keeps what it takes, so any
+            // ESC[M that arrives here is a delete line.
+            'M' -> if (inRegion) scrollUp(y, bottom, n, keep = false)
+            'S' -> scrollUp(top, bottom, n, keep = true)
+            'T' -> if (a.size == 1) scrollDown(top, bottom, n) // more parameters: xterm mouse tracking
+            'r' -> region(value(a, 0, 0), value(a, 1, 0))
             'm' -> sgr(a)
             'n' -> {
                 if (n == 6) reply("\u001b[${y + 1};${x + 1}R")
@@ -194,14 +425,45 @@ class Ansi(private val reply: (String) -> Unit) {
         }
     }
 
+    /** Up or down [n] rows. A cursor inside the scroll region stops at its edge, as on a VT100. */
+    private fun up(n: Int) { y = max(if (y >= top) top else 0, y - n) }
+
+    private fun down(n: Int) { y = min(if (y <= bottom) bottom else rows - 1, y + n) }
+
+    private fun region(first: Int, last: Int) {
+        val t = max(1, first) - 1
+        val b = (if (last == 0) rows else min(rows, last)) - 1
+        if (t >= b) return
+        top = t
+        bottom = b
+        x = 0
+        y = 0
+    }
+
+    private fun decMode(number: String, on: Boolean) {
+        when (number) {
+            "7" -> { autowrap = on; wrap = false }
+            "25" -> cursorVisible = on
+            "33" -> ice = on
+        }
+    }
+
     private fun sgr(a: List<String>) {
         var i = 0
         while (i < a.size) {
+            if (':' in a[i]) { // the ISO form, with its own sub-parameters: only colours are of use here
+                val sub = a[i].split(":")
+                colour(value(sub, 0, 0), sub, 1, if (sub.size > 5) 3 else 2)
+                i++
+                continue
+            }
             val z = value(a, i, 0)
             when {
-                z == 0 -> { fore = 7; back = 0; bright = false; reverse = false }
+                z == 0 -> plain()
                 z == 1 -> bright = true
                 z == 22 -> bright = false
+                z == 5 || z == 6 -> blink = true
+                z == 25 -> blink = false
                 z == 7 -> reverse = true
                 z == 27 -> reverse = false
                 z in 30..37 -> fore = z - 30
@@ -211,12 +473,29 @@ class Ansi(private val reply: (String) -> Unit) {
                 z == 39 -> fore = 7
                 z == 49 -> back = 0
                 z == 38 || z == 48 -> {
-                    val t = value(a, i + 1, -1)
-                    i += if (t == 5) 2 else if (t == 2) 4 else 0
+                    val used = colour(z, a, i + 1, i + 2)
+                    if (used == 0) return // an unknown form: what follows cannot be told from its values
+                    i += used
                 }
             }
             i++
         }
+    }
+
+    /**
+     * SGR 38 and 48: the kind (5 indexed, 2 RGB) at [kind], its values from [first]. Returns how many parameters after
+     * 38 or 48 belong to it, 0 for an unknown kind. Missing or out-of-range values change nothing.
+     */
+    private fun colour(which: Int, a: List<String>, kind: Int, first: Int): Int {
+        val t = value(a, kind, -1)
+        val n = if (t == 5) 1 else if (t == 2) 3 else return 0
+        if (first + n > a.size) return n + 1
+        val v = value(a, first, 0)
+        val c = if (t == 5) indexed(v) else rgb(v, value(a, first + 1, 0), value(a, first + 2, 0))
+        if (c != NO_COLOR) {
+            if (which == 38) fore = c else if (which == 48) back = c
+        }
+        return n + 1
     }
 }
 
@@ -242,3 +521,6 @@ fun encodeCp437(s: String): ByteArray {
     }
     return out.toByteArray()
 }
+
+/** Encodes typed text the way the board reads it. A lone surrogate half becomes '?'. */
+fun encodeText(s: String, utf8: Boolean): ByteArray = if (utf8) s.toByteArray(Charsets.UTF_8) else encodeCp437(s)
