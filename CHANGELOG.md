@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.2 (in development)
+
+- Scrollback: read the last 1,000 lines of the session in larger text, and select text to copy it. Hidden entries are never in it unless the board prints them.
+- Paste text from the clipboard into the terminal, after a preview. At a password prompt the preview is hidden.
+- Log in to SSH boards with an Ed25519 key you create in RIPley or import. ([#11](https://github.com/BarelyBooting/ripley/issues/11))
+- Password managers can fill the SSH username and password. ([#11](https://github.com/BarelyBooting/ripley/issues/11))
+- Review and remove trusted SSH host keys one by one, from About. ([#16](https://github.com/BarelyBooting/ripley/issues/16))
+- Telnet sends each message in one write instead of byte by byte. ([#15](https://github.com/BarelyBooting/ripley/issues/15))
+
 ## 0.9.1 (version code 90199)
 
 A privacy and safety update.

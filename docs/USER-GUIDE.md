@@ -79,11 +79,13 @@ The private key is stored encrypted on this phone. RIPley never shows, copies or
 
 ## Trusting an SSH host key
 
-The first time you connect to an SSH host, RIPley shows the server's key fingerprint. Compare it with the one the sysop publishes, if they publish one. Choose **Trust and continue** to save it and connect, or **Reject**. **Copy fingerprint** copies the fingerprint so you can paste it into a message or a search; it is the only thing RIPley ever puts on the clipboard. Pressing Back, dismissing the dialog, or waiting 60 seconds all count as Reject. No password is sent, and your own SSH key is not offered, before the host key is trusted.
+The first time you connect to an SSH host, RIPley shows the server's key fingerprint. Compare it with the one the sysop publishes, if they publish one. Choose **Trust and continue** to save it and connect, or **Reject**. **Copy fingerprint** copies the fingerprint so you can paste it into a message or a search; RIPley itself puts nothing else on the clipboard. Text you select in Scrollback is copied by Android's own Copy. Pressing Back, dismissing the dialog, or waiting 60 seconds all count as Reject. No password is sent, and your own SSH key is not offered, before the host key is trusted.
 
 If a board you already trust presents a different key, RIPley refuses to connect and shows both fingerprints. That can be a server move or an attack, and the app cannot tell which. If the sysop confirms the new key, choose **Replace trusted key…** and confirm a second time. Otherwise keep refusing, which keeps the saved key and sends nothing.
 
 Host keys are tied to host and port. A saved board entry never overrides them.
+
+**Trusted SSH host keys** under About lists every key you trust, with its host, port, type and fingerprint. **Remove** deletes one after asking you to confirm, and the next connection to that server shows its fingerprint again.
 
 ## The terminal screen
 
@@ -108,6 +110,14 @@ In **Compose** mode you type a line in a text box and press **Send**, which send
 The key bar sends terminal keys that a phone keyboard lacks, in two fixed rows that never scroll. The first row has **Ctrl**, **Esc**, **Bksp** (Backspace), **Enter** and the four arrows. The second has **Tab**, **Space**, **^C** (Ctrl-C), **PgUp**, **PgDn**, **Home**, **End** and **Fn**. **Fn** adds F1 to F12, **Ins** and **Del**.
 
 Tap **Ctrl** and then a letter to send a control code. While it is armed, the button turns red and reads **CTRL ON**, so you can tell without relying on color alone.
+
+### Scrollback
+
+**Scrollback** opens the last 1,000 lines of the session in a list you can read in larger text. Press and hold to select text, then use Android's **Copy**. The lines are kept in memory only and are gone when the session ends.
+
+### Paste
+
+**Paste** reads the clipboard when you tap it and shows what will be sent. Each line break is sent as Enter, so a board may act on every line. RIPley removes control characters first and sends at most 4,000 characters. When the board is asking for a password, the preview shows only how long the text is.
 
 ### Passwords inside the terminal
 

@@ -5,8 +5,9 @@ This is RIPley 0.9.1, a public beta. 0.9.1 adds privacy and safety features (see
 ## Features that are not there yet
 
 - **No file transfers.** ZMODEM and the other transfer protocols are not implemented.
-- **SSH password login only.** Password and keyboard-interactive authentication work. Public-key login and key import do not exist yet.
-- **Fixed 80x25 terminal.** The text grid does not resize, also after a rotation. There is no scrollback or session logging. The only thing you can copy is the host-key fingerprint in the trust dialog.
+- **One SSH key, Ed25519 only.** It cannot be exported or backed up, and using it does not ask for a fingerprint or PIN, so anyone with your unlocked phone can use it.
+- **Password managers can fill the connect form only,** not the password dialog for saved boards.
+- **Fixed 80x25 terminal.** The text grid does not resize, also after a rotation. Scrollback keeps the last 1,000 lines of the current session and is gone when the session ends. There is no session logging.
 - **No sound.** Sound and music commands in RIP content are ignored.
 - **64-bit only.** Builds are made for `arm64-v8a` (phones) and `x86_64` (emulators). There is no 32-bit ARM build. Android 10 (API 29) or newer is required. The release is one universal APK with both.
 - **The APK is not minified** (R8 is off), so it is larger than it needs to be.
@@ -23,7 +24,7 @@ This is RIPley 0.9.1, a public beta. 0.9.1 adds privacy and safety features (see
 
 - **Telnet is unencrypted.** Anything you type on a Telnet session, including passwords, can be read by anyone on the network path. RIPley warns before each Telnet connection. Prefer SSH.
 - **Password prompts are not always detected.** The hidden **Password** entry is there for you to use; RIPley cannot recognize every board's password prompt on its own.
-- **No screen to review host keys one by one.** **Clear connection data** under About can remove all trusted SSH host keys at once, but there is no list for viewing or removing a single key yet (issue #16).
+- **Trusted SSH host keys.** The list cannot show the host name of a hashed entry, and does not list revoked or certificate-authority lines.
 - **Blocking works by host name only.** A blocked board can still be reached under another name or its IP address. RIPley cannot filter what a board sends or block people inside a board.
 - **Saved data is not encrypted at rest.** Saved BBS entries, the most recent connection record and trusted host keys sit in the app's private storage, which Android protects from other apps, but RIPley does not encrypt them further. No passwords are stored.
 - **Dependency signatures are only partly checked.** The build verifies a SHA-256 checksum for every downloaded dependency. Gradle's PGP signature verification is not turned on yet. See [docs/BUILD.md](docs/BUILD.md).
@@ -46,6 +47,6 @@ Fixed in 0.9.0: a tap in the hostile-stream test sometimes landed on the wrong c
 
 ## Distribution
 
-- RIPley is distributed through GitHub Releases only, not Google Play.
+- RIPley is distributed through GitHub Releases, and through Google Play to closed-test members.
 - Private pre-release builds were signed with a different key. Android will not install this release over them, so you must uninstall them first; an in-place update is refused and the old build stays installed. Uninstalling RIPley deletes your saved BBS list and the SSH host keys you trusted. RIPley never stores passwords, so none are lost. After reinstalling, each SSH board asks you to verify its key again. There is no migration. Later releases signed with the same key will update 0.9.0 in place and keep your BBS list and trusted keys.
 - Signed release builds are not claimed to be byte-for-byte reproducible. See [docs/BUILD.md](docs/BUILD.md).
