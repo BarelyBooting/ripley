@@ -13,7 +13,7 @@ import com.barelybooting.rip.protocol.Ansi
 import com.barelybooting.rip.protocol.RipMux
 import com.barelybooting.rip.protocol.ScrollbackCopy
 import com.barelybooting.rip.protocol.TransferFault
-import com.barelybooting.rip.protocol.encodeCp437
+import com.barelybooting.rip.protocol.encodeText
 import com.barelybooting.rip.sshkey.SshKeyVault
 import com.barelybooting.rip.transport.Connection
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +40,7 @@ class TerminalFrame(
     val bg: IntArray,
     val bitmap: Bitmap?,
     val rip: Boolean,
-    /** Text cursor row (0..24), or -1 when unknown. Used by the viewport and the password-prompt hint (UI only). */
+    /** Text cursor row, or -1 when unknown. Used by the viewport and the password-prompt hint (UI only). */
     val cursorRow: Int = -1,
     /**
      * The RIP picture has something drawn on it. False before any RIP line, and after a RIP_RESET_WINDOWS or an erase
@@ -50,6 +50,12 @@ class TerminalFrame(
     val ripScene: Boolean = rip,
     /** RIP text window (640x350 EGA pixels), or null for the full screen. See [RipTextWindow]. */
     val textWindow: RipTextWindow.Window? = null,
+    /** The text grid. [chars], [fg] and [bg] have one entry per cell; [ext] is as in protocol.Cells. */
+    val cols: Int = Ansi.W,
+    val rows: Int = Ansi.H,
+    val ext: Array<String?>? = null,
+    val cursorCol: Int = 0,
+    val cursorVisible: Boolean = true,
 )
 
 /**
@@ -79,6 +85,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     /** Region changes only (RipRegionWatch); a tap is dropped when one arrived since the touch. */
     @Volatile private var regionWatch = com.barelybooting.rip.protocol.RipRegionWatch()
     @Volatile private var destroyed = false
+    /** Text encoding of the current session, for typed text. */
+    @Volatile private var utf8 = false
     private var ansi: Ansi? = null
     private var mux: RipMux? = null
     private var seenRip = false
@@ -135,6 +143,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         _forceText.value = false
         _manualGraphics.value = false
         _status.value = "Connecting…"
+        utf8 = profile.charset == Charset.UTF_8
         val ver = profile.graphics.probe
         var files: FileTransfer? = null // this connection's own; set and read under [engine]
         val c = Connection(
@@ -173,12 +182,13 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             },
             // Runs on the connection's reader thread, so waiting for the store blocks no UI.
             loginKey = if (profile.ssh && profile.appIdentity) ({ runBlocking { sshKeys.loginKey() } }) else null,
+            cols = profile.grid.cols, rows = profile.grid.rows,
         )
         conn = c
         SessionService.start(getApplication())
         actions.execute {
             try {
-                init(gen, ver)
+                init(gen, ver, profile.grid, profile.charset)
                 synchronized(engine) { files = newTransfer(gen, c) }
                 if (gen == generation) c.start() else c.close()
             } catch (e: Exception) {
@@ -239,12 +249,12 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     /** Sends text typed by the user. [enter] appends a carriage return. */
     fun send(text: String, enter: Boolean = false) {
         if (transferBusy()) return
-        conn?.send(encodeCp437(if (enter) text + "\r" else text))
+        conn?.send(encodeText(if (enter) text + "\r" else text, utf8))
     }
 
     fun sendRaw(text: String) {
         if (transferBusy()) return
-        conn?.send(encodeCp437(text))
+        conn?.send(encodeText(text, utf8))
     }
 
     /** A tap in RIP pixel coordinates. Dispatched off the UI thread, as in the alpha. */
@@ -394,7 +404,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         actions.shutdownNow()
     }
 
-    private fun init(gen: Int, ver: String) {
+    private fun init(gen: Int, ver: String, grid: TermSize = TermSize.S80X25, charset: Charset = Charset.CP437) {
         synchronized(engine) {
             if (generation != gen) return
             NativeRip.reset()
@@ -402,7 +412,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             sceneRevision = -1L
             sceneDrawn = false
             // Every Ansi and RIP-feed output here answers a BBS query: an automatic reply (D-037), not user input.
-            val a = Ansi { s -> sendReply(gen, s.toByteArray(StandardCharsets.US_ASCII)) }
+            val a = Ansi(grid.cols, grid.rows, charset == Charset.UTF_8) { s -> sendReply(gen, s.toByteArray(StandardCharsets.US_ASCII)) }
             ansi = a
             // RIP_RESET_WINDOWS and RIP_ERASE_WINDOW clear the text window (RIPscrip 1.54). The plain text lives in
             // the Ansi grid, so clear it there and home the cursor, in stream order (the mux hands the RIP line over
@@ -447,6 +457,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             a.chars.clone(), a.fg.clone(), a.bg.clone(), bitmap, seenRip, a.y,
             ripScene = seenRip && sceneDrawn,
             textWindow = tw?.window,
+            cols = a.cols, rows = a.rows, ext = a.ext?.clone(), cursorCol = a.x, cursorVisible = a.cursorVisible,
         )
     }
 

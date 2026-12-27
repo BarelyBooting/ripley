@@ -15,7 +15,8 @@ internal object SessionControls {
      * for picture plus text), so the picture is aspect-fitted and the space below it goes to the controls instead
      * of a black band. The layout still clamps it to the height that is left.
      */
-    fun slotHeight(width: Float, mode: ScreenMode): Float = width / ScreenLayout.slotAspect(mode)
+    fun slotHeight(width: Float, mode: ScreenMode, cols: Int = 80, rows: Int = 25): Float =
+        width / ScreenLayout.slotAspect(mode, cols, rows)
 
     /**
      * 0.9.0 fix: the portrait slot keeps the tallest height it has had in this session at this width. A RIP stream

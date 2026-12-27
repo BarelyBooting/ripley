@@ -6,10 +6,12 @@ import java.nio.charset.StandardCharsets
 
 /**
  * Incremental Telnet framing. Negotiation and data writes share one lock.
- * Port of the alpha's Wire.java: binary, echo, SGA, TTYPE, NAWS.
+ * Port of the alpha's Wire.java: binary, echo, SGA, TTYPE, NAWS. The window size told to the board is [cols] x [rows].
  */
 class Wire(
     private val out: OutputStream,
+    private val cols: Int = Ansi.W,
+    private val rows: Int = Ansi.H,
     private val data: (Int) -> Unit,
 ) {
     private var state = 0
@@ -97,7 +99,7 @@ class Wire(
                 if (!local[opt]) {
                     local[opt] = true
                     raw(255, 251, opt)
-                    if (opt == 31) raw(255, 250, 31, 0, 80, 0, 25, 255, 240)
+                    if (opt == 31) emit(windowSize())
                 }
             }
             254 -> if (local[opt]) {
@@ -122,6 +124,19 @@ class Wire(
                 raw(255, 254, opt)
             }
         }
+    }
+
+    /** RFC 1073: IAC SB NAWS, width and height as 16-bit values with a 255 byte doubled, IAC SE. */
+    private fun windowSize(): ByteArray {
+        val b = ByteArrayOutputStream()
+        for (v in intArrayOf(255, 250, 31)) b.write(v)
+        for (v in intArrayOf(cols shr 8 and 255, cols and 255, rows shr 8 and 255, rows and 255)) {
+            b.write(v)
+            if (v == 255) b.write(v)
+        }
+        b.write(255)
+        b.write(240)
+        return b.toByteArray()
     }
 
     @Synchronized

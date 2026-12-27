@@ -1,5 +1,7 @@
 package com.barelybooting.rip.ui
 
+import com.barelybooting.rip.protocol.Cells
+
 /** One key on the terminal key bar: the label, what TalkBack says, and the bytes sent. */
 data class KeyDef(val label: String, val description: String, val data: String)
 
@@ -174,13 +176,7 @@ object TerminalKeys {
         return CtrlStep(old, code, false)
     }
 
-    /** The visible text of the 80x25 grid, one line per row with trailing blanks trimmed and empty rows dropped. */
-    fun screenText(chars: CharArray, columns: Int = 80): String {
-        if (columns <= 0) return ""
-        val rows = chars.size / columns
-        return (0 until rows)
-            .map { r -> String(chars, r * columns, columns).trimEnd() }
-            .filter { it.isNotEmpty() }
-            .joinToString("\n")
-    }
+    /** The visible text of the grid, one line per row with trailing blanks trimmed and empty rows dropped. */
+    fun screenText(chars: CharArray, columns: Int = 80, ext: Array<String?>? = null): String =
+        Cells.lines(chars, ext, columns).map { it.trimEnd() }.filter { it.isNotEmpty() }.joinToString("\n")
 }
