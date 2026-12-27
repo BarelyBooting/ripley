@@ -45,6 +45,12 @@ class ClosedSurfaceTest {
     private val clipboardReads = listOf("getPrimaryClip", "primaryClip", "getText(", "hasPrimaryClip", "addPrimaryClipChangedListener")
 
     /**
+     * Paste (0.9.2): the one file that may read the clipboard, text only, never write it and never listen for changes.
+     * Copying out of the scrollback view is Android's own text selection, so no app code writes terminal text.
+     */
+    private val pasteAllowed = "ui/TerminalClipboard.kt"
+
+    /**
      * 0.9.1: app launches are allowed only in these files, and only to these fixed targets. Every toUri() in such a
      * file must be one of its targets, and each target must appear exactly once, so no BBS-supplied or other address
      * can reach a launch. #21: the Privacy policy link in About. #22: the report screen's email draft to the project
@@ -63,7 +69,7 @@ class ClosedSurfaceTest {
         val code = text.lines().joinToString("\n") { it.substringBefore("//") }
         val targets = launchAllowed[rel]
         for (t in forbidden) {
-            val allowed = (rel == clipboardAllowed && t in clipboardTokens) || (targets != null && t in launchTokens)
+            val allowed = (rel == clipboardAllowed && t in clipboardTokens) || (rel == pasteAllowed && t == "ClipboardManager") || (targets != null && t in launchTokens)
             if (code.contains(t) && !allowed) hits += "$t in $rel"
         }
         if (targets != null) {
@@ -71,6 +77,9 @@ class ClosedSurfaceTest {
             val uris = Regex("toUri\\(").findAll(text).count()
             val fixed = targets.map { Regex(Regex.escape(it)).findAll(text).count() }
             if (fixed.any { it != 1 } || uris != fixed.sum()) hits += "launch of an address that is not a fixed target in $rel"
+        }
+        if (rel == pasteAllowed) for (t in listOf("setPrimaryClip", "ClipData", "addPrimaryClipChangedListener", ".uri", ".intent", "coerceToText")) {
+            if (code.contains(t)) hits += "$t in $rel"
         }
         if (rel == clipboardAllowed) for (t in clipboardReads) if (code.contains(t)) hits += "$t in $rel"
         if (rel !in fileWriteAllowed) for (t in fileWriteTokens) if (code.contains(t)) hits += "$t in $rel"
@@ -98,6 +107,13 @@ class ClosedSurfaceTest {
         assertTrue(scan("ui/FingerprintClipboard.kt", "cm.setPrimaryClip(ClipData.newPlainText(a, b)) as ClipboardManager").isEmpty())
         assertTrue(scan("ui/FingerprintClipboard.kt", "val t = cm.primaryClip").isNotEmpty())
         assertTrue(scan("ui/RipleyApp.kt", "cm.setPrimaryClip(ClipData.newPlainText(a, b))").isNotEmpty())
+        // Paste: one file, read-only, text only.
+        val read = "val cm = c.getSystemService(ClipboardManager::class.java); cm.primaryClip?.getItemAt(0)?.text"
+        assertEquals(emptyList<String>(), scan("ui/TerminalClipboard.kt", read))
+        assertTrue(scan("ui/TerminalScreen.kt", read).isNotEmpty())
+        assertTrue(scan("ui/TerminalClipboard.kt", "$read; cm.setPrimaryClip(x)").isNotEmpty())
+        assertTrue(scan("ui/TerminalClipboard.kt", "$read; cm.addPrimaryClipChangedListener(l)").isNotEmpty())
+        assertTrue(scan("ui/TerminalClipboard.kt", "$read; item.coerceToText(c)").isNotEmpty())
         // #21: the Privacy policy launch, one file, one fixed address.
         val policy = "startActivity(Intent(Intent.ACTION_VIEW, AboutText.PRIVACY_POLICY_URL.toUri()))"
         assertTrue(scan("ui/PrivacyPolicyLink.kt", policy).isEmpty())
