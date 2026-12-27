@@ -68,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentDataType
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,6 +98,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDataType
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -183,6 +185,8 @@ const val HISTORY_BUTTON_TAG = "history-button"
 const val HISTORY_ITEM_TAG = "history-item"
 const val CONTROLS_TOGGLE_TAG = "controls-toggle"
 const val FIT_BUTTON_TAG = "fit-button"
+const val PASTE_BUTTON_TAG = "paste-button"
+const val PASTE_PREVIEW_TAG = "paste-preview"
 const val DISCONNECT_TAG = "disconnect-button"
 /** rc7 tags. */
 const val DISCONNECT_CONFIRM_TAG = "disconnect-confirm"
@@ -235,6 +239,9 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
     // rc7: Disconnect (button or Back) asks first while a BBS session is live; the status line opens whole on a tap.
     var askDisconnect by remember { mutableStateOf(false) }
     var statusOpen by remember { mutableStateOf(false) }
+    var scrollbackOpen by remember { mutableStateOf(false) }
+    var paste by remember { mutableStateOf<PasteText.Ready?>(null) }
+    var pasteEmpty by remember { mutableStateOf(false) }
     var zoom by remember { mutableStateOf(Zoom()) }
     // Memory only, and gone when the session screen leaves the composition (disconnect).
     val history = remember { ComposerHistory() }
@@ -499,6 +506,20 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
                     stateDescription = raise.describe()
                 },
             ) { Text(if (imeVisible) "Hide keyboard" else "Keyboard") }
+            TextButton(
+                onClick = { scrollbackOpen = true },
+                contentPadding = small,
+                modifier = Modifier.testTag(SCROLLBACK_BUTTON_TAG),
+            ) { Text(ScrollbackWords.BUTTON, maxLines = 1) }
+            TextButton(
+                onClick = {
+                    // Read only now, on the tap. Nothing is sent before the user has seen it (PasteDialog).
+                    paste = TerminalClipboard.read(view.context)?.let(PasteText::prepare)
+                    pasteEmpty = paste == null
+                },
+                contentPadding = small,
+                modifier = Modifier.testTag(PASTE_BUTTON_TAG),
+            ) { Text(PasteText.BUTTON, maxLines = 1) }
             // #22: "Report this board" during a BBS session (not the offline demo).
             if (onReport != null) {
                 TextButton(
@@ -586,7 +607,8 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
                             autoCorrectEnabled = false,
                         ),
                         keyboardActions = KeyboardActions(onSend = { submit(true) }),
-                        modifier = Modifier.weight(1f).focusRequester(inputFocus).testTag(INPUT_TAG),
+                        modifier = Modifier.weight(1f).focusRequester(inputFocus).testTag(INPUT_TAG)
+                            .semantics { contentDataType = ContentDataType.None },
                     )
                     Button(onClick = { submit(true) }, label = "Send")
                 }
@@ -773,6 +795,17 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
             onStay = { askDisconnect = false },
         )
     }
+    if (scrollbackOpen) ScrollbackDialog(load = vm::scrollback, onClose = { scrollbackOpen = false })
+    paste?.let { r ->
+        PasteDialog(r, hidden = atPasswordPrompt, onSend = { paste = null; vm.sendRaw(r.text) }, onCancel = { paste = null })
+    }
+    if (pasteEmpty) {
+        AlertDialog(
+            onDismissRequest = { pasteEmpty = false },
+            text = { Text(PasteText.EMPTY) },
+            confirmButton = { TextButton(onClick = { pasteEmpty = false }) { Text("Close") } },
+        )
+    }
     if (statusOpen) StatusDialog(statusText, onClose = { statusOpen = false })
 }
 
@@ -805,6 +838,29 @@ private fun StatusDialog(text: String, onClose: () -> Unit) {
         title = { Text("Connection status") },
         text = { Text(text, modifier = Modifier.testTag(STATUS_FULL_TAG).verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+    )
+}
+
+/** Shows what Paste is about to send. At a password prompt the text stays hidden, like everything typed there. */
+@Composable
+private fun PasteDialog(r: PasteText.Ready, hidden: Boolean, onSend: () -> Unit, onCancel: () -> Unit) {
+    if (hidden) SecureWindow()
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(PasteText.TITLE) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (r.lines > 1) Text(PasteText.LINES_NOTE)
+                if (r.cut) Text(PasteText.CUT_NOTE)
+                Text(
+                    if (hidden) PasteText.hidden(r) else PasteText.preview(r),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag(PASTE_PREVIEW_TAG),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = onSend) { Text(PasteText.SEND) } },
+        dismissButton = { TextButton(onClick = onCancel) { Text(PasteText.CANCEL) } },
     )
 }
 

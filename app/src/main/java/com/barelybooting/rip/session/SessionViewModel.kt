@@ -2,6 +2,7 @@ package com.barelybooting.rip.session
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
@@ -10,7 +11,10 @@ import com.barelybooting.rip.data.ProfileStore
 import com.barelybooting.rip.NativeRip
 import com.barelybooting.rip.protocol.Ansi
 import com.barelybooting.rip.protocol.RipMux
+import com.barelybooting.rip.protocol.ScrollbackCopy
+import com.barelybooting.rip.protocol.TransferFault
 import com.barelybooting.rip.protocol.encodeCp437
+import com.barelybooting.rip.sshkey.SshKeyVault
 import com.barelybooting.rip.transport.Connection
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ArrayBlockingQueue
@@ -58,6 +63,7 @@ class TerminalFrame(
 class SessionViewModel(application: Application) : AndroidViewModel(application) {
 
     private val profileStore = ProfileStore(application)
+    private val sshKeys = SshKeyVault(application)
 
     /** Null until the first saved profile is read from DataStore. */
     val savedProfile: StateFlow<Profile?> =
@@ -79,6 +85,11 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private var textWindow: RipTextWindow? = null
     private var sceneRevision = -1L
     private var sceneDrawn = false
+
+    private companion object {
+        /** How long the transfer thread rests when there is nothing to send. */
+        const val PUMP_IDLE_MS = 20L
+    }
 
     private val _screen = MutableStateFlow(Screen.CONNECT)
     val screen: StateFlow<Screen> = _screen.asStateFlow()
@@ -107,6 +118,14 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private val _target = MutableStateFlow<Pair<String, Int>?>(null)
     val target: StateFlow<Pair<String, Int>?> = _target.asStateFlow()
 
+    /** #9: the file transfer on offer or running, or null. Its rules are in [FileTransfer]; guarded by [engine]. */
+    private val _transfer = MutableStateFlow<TransferState?>(null)
+    val transfer: StateFlow<TransferState?> = _transfer.asStateFlow()
+    private val transferFiles = TransferFiles(application)
+    private var fileTransfer: FileTransfer? = null
+    private var terminalFed = false
+    private var pumpFor = -1
+
     fun connect(profile: Profile, password: String) {
         viewModelScope.launch { profileStore.save(profile) }
         stop()
@@ -117,6 +136,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         _manualGraphics.value = false
         _status.value = "Connecting…"
         val ver = profile.graphics.probe
+        var files: FileTransfer? = null // this connection's own; set and read under [engine]
         val c = Connection(
             profile.ssh, profile.host, profile.port.toInt(), profile.user, password,
             File(getApplication<Application>().filesDir, "known_hosts"),
@@ -128,16 +148,18 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 override fun data(b: ByteArray) {
                     synchronized(engine) {
                         if (gen != generation) return
-                        val m = mux ?: return
-                        for (z in b) m.accept(z.toInt() and 255)
-                        m.flush()
-                        publish()
+                        // The terminal gets the bytes unless a file transfer the user agreed to is running.
+                        files?.receive(b)
+                        publishIfFed()
                     }
                 }
 
                 override fun ended() {
                     // Deliver a trailing command or a held ESC that the stream ended on.
+                    viewModelScope.launch { if (gen == generation) SessionService.stop(getApplication()) }
                     synchronized(engine) {
+                        // Even after a disconnect: an incomplete download is removed here.
+                        files?.connectionEnded()
                         if (gen != generation) return
                         mux?.finish()
                         publish()
@@ -149,11 +171,15 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 override fun hostKeyChanged(host: String, newFingerprint: String, savedFingerprint: String): Boolean =
                     awaitChangedKey(gen, HostKeyChange(host, newFingerprint, savedFingerprint))
             },
+            // Runs on the connection's reader thread, so waiting for the store blocks no UI.
+            loginKey = if (profile.ssh && profile.appIdentity) ({ runBlocking { sshKeys.loginKey() } }) else null,
         )
         conn = c
+        SessionService.start(getApplication())
         actions.execute {
             try {
                 init(gen, ver)
+                synchronized(engine) { files = newTransfer(gen, c) }
                 if (gen == generation) c.start() else c.close()
             } catch (e: Exception) {
                 c.close()
@@ -198,6 +224,12 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         _screen.value = Screen.CONNECT
     }
 
+    /**
+     * A copy of the scrollback and the current screen, or null with no session. Waits for the engine lock, which a
+     * busy RIP feed can hold, so call it off the main thread.
+     */
+    fun scrollback(): ScrollbackCopy? = synchronized(engine) { if (_frame.value == null) null else ansi?.history() }
+
     fun toggleForceText() {
         val next = !_forceText.value
         _forceText.value = next
@@ -206,15 +238,18 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
     /** Sends text typed by the user. [enter] appends a carriage return. */
     fun send(text: String, enter: Boolean = false) {
+        if (transferBusy()) return
         conn?.send(encodeCp437(if (enter) text + "\r" else text))
     }
 
     fun sendRaw(text: String) {
+        if (transferBusy()) return
         conn?.send(encodeCp437(text))
     }
 
     /** A tap in RIP pixel coordinates. Dispatched off the UI thread, as in the alpha. */
     fun tap(x: Int, y: Int) {
+        if (transferBusy()) return
         val gen = generation
         val watch = regionWatch
         val touched = watch.revision
@@ -234,6 +269,123 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             }
         } catch (ignored: RejectedExecutionException) {
         }
+    }
+
+    // ---- file transfer (#9) ----
+
+    /** While a transfer owns the stream a typed key would land in the middle of it. */
+    private fun transferBusy(): Boolean = _transfer.value?.busy == true
+
+    private fun newTransfer(gen: Int, c: Connection): FileTransfer? {
+        if (gen != generation) return null
+        val t = FileTransfer(
+            send = c::send,
+            dropBlocks = c::dropBlocks,
+            terminal = { b ->
+                val m = mux
+                if (gen == generation && m != null) {
+                    for (z in b) m.accept(z.toInt() and 255)
+                    m.flush()
+                    terminalFed = true
+                }
+            },
+            clean = { c.receivesBinary },
+            show = { if (gen == generation) _transfer.value = it },
+            clock = android.os.SystemClock::elapsedRealtime,
+        )
+        fileTransfer = t
+        return t
+    }
+
+    /** Call with [engine] held. Bytes that went to a transfer change nothing on the terminal, so no frame is drawn. */
+    private fun publishIfFed() {
+        if (!terminalFed) return
+        terminalFed = false
+        publish()
+    }
+
+    /** Runs a choice from the transfer dialogs off the UI thread: it may open or remove a document. */
+    private fun onTransfer(action: (FileTransfer) -> Unit) {
+        val gen = generation
+        val c = conn ?: return
+        try {
+            actions.execute {
+                try {
+                    synchronized(engine) {
+                        val t = fileTransfer
+                        if (gen != generation || t == null) return@execute
+                        action(t)
+                        publishIfFed()
+                        if (t.active && pumpFor != gen) {
+                            pumpFor = gen
+                            Thread({ pumpTransfer(gen, t, c) }, "bbs-transfer").apply { isDaemon = true }.start()
+                        }
+                    }
+                } catch (e: RuntimeException) {
+                    failTransfer(gen, c)
+                }
+            }
+        } catch (ignored: RejectedExecutionException) {
+        }
+    }
+
+    /** Timers, and the file blocks of an upload, for as long as a transfer runs. Waits for the line outside [engine]. */
+    private fun pumpTransfer(gen: Int, t: FileTransfer, c: Connection) {
+        try {
+            while (true) {
+                var epoch = 0
+                val block = synchronized(engine) {
+                    if (gen != generation || !t.active) {
+                        if (pumpFor == gen) pumpFor = -1
+                        return
+                    }
+                    t.tick()
+                    publishIfFed()
+                    epoch = c.blockEpoch
+                    t.nextBlock()
+                }
+                if (block == null) Thread.sleep(PUMP_IDLE_MS) else c.sendBlock(block, epoch)
+            }
+        } catch (e: RuntimeException) {
+            failTransfer(gen, c)
+        }
+    }
+
+    /** The renderer refused what followed a transfer, as it can for any received bytes: end the session visibly. */
+    private fun failTransfer(gen: Int, c: Connection) {
+        c.close()
+        if (gen == generation) _status.value = "RIP input error; disconnected"
+    }
+
+    fun acceptDownload() = onTransfer { it.acceptDownload() }
+
+    fun refuseTransfer() = onTransfer { it.refuse() }
+
+    fun skipTransferFile() = onTransfer { it.skipFile() }
+
+    fun cancelTransfer() = onTransfer { it.cancel() }
+
+    /** [uri] is the document the user just made in the system picker for the file on offer. */
+    fun saveTransferTo(uri: Uri) {
+        val sink = transferFiles.sink(uri)
+        if (conn == null || _transfer.value !is TransferState.File) {
+            Thread({ sink.discard() }, "bbs-transfer-tidy").start()
+            return
+        }
+        onTransfer { if (!it.saveTo(sink)) sink.discard() }
+    }
+
+    /** [uri] is the document the user just picked to send. */
+    fun uploadFrom(uri: Uri) = onTransfer {
+        if (!it.upload(transferFiles.source(uri))) {
+            // The board stopped waiting while the picker was open.
+            _transfer.value = TransferState.Ended(true, null, 0, TransferFault.NO_ANSWER, TransferState.Partial.NONE)
+        }
+    }
+
+    fun dismissTransfer() {
+        val s = _transfer.value
+        if (s is TransferState.Ended) _transfer.compareAndSet(s, null)
     }
 
     override fun onCleared() {
@@ -391,7 +543,9 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         _changedKey.value = null
         val c = conn
         conn = null
+        if (c != null) SessionService.stop(getApplication())
         _frame.value = null
+        _transfer.value = null
         if (c != null) Thread(c::close, "bbs-close").start()
     }
 }

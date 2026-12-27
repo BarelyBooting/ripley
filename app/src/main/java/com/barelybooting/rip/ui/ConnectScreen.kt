@@ -35,6 +35,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentType
+import androidx.compose.ui.autofill.contentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
@@ -84,6 +86,7 @@ fun ConnectScreen(
     var favourite by rememberSaveable { mutableStateOf(editing?.favourite ?: false) }
     var graphics by rememberSaveable { mutableStateOf(editing?.graphics ?: GraphicsMode.RIP_154) }
     var advanced by rememberSaveable { mutableStateOf(false) }
+    var appIdentity by rememberSaveable { mutableStateOf(editing?.appIdentity ?: false) }
     val id = rememberSaveable { editing?.id ?: newId() }
     var password by remember { mutableStateOf("") }
     var hostError by remember { mutableStateOf<String?>(null) }
@@ -115,7 +118,7 @@ fun ConnectScreen(
         return SavedBbs(
             id = id, name = name.trim(), host = p.host, port = p.port.toInt(), ssh = p.ssh, graphics = p.graphics,
             sshUser = if (p.ssh) p.user else "", bbsHandle = handle.trim(), favourite = favourite,
-            lastConnectedMs = editing?.lastConnectedMs ?: 0L,
+            lastConnectedMs = editing?.lastConnectedMs ?: 0L, appIdentity = p.ssh && appIdentity,
         )
     }
 
@@ -213,7 +216,8 @@ fun ConnectScreen(
                     isError = userError != null,
                     supportingText = { Text(userError ?: "Opens the SSH connection. Your BBS may ask for its own login after that.") },
                     keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
-                    modifier = Modifier.fillMaxWidth().focusRequester(userFocus),
+                    // #11: hints for the user's password manager. It can fill the two SSH fields; Connect stays manual.
+                    modifier = Modifier.fillMaxWidth().focusRequester(userFocus).contentType(ContentType.Username),
                 )
                 OutlinedTextField(
                     value = password,
@@ -223,8 +227,9 @@ fun ConnectScreen(
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().contentType(ContentType.Password),
                 )
+                SshKeyLogin(checked = appIdentity, onChange = { appIdentity = it })
             }
 
             Row(

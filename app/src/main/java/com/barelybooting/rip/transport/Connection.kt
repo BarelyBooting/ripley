@@ -30,6 +30,8 @@ class Connection(
     private val password: String,
     private val known: File,
     private val listener: Listener,
+    /** #11: set when the board logs in with the SSH key; gives null when there is none. Never called for Telnet. */
+    private val loginKey: (() -> LoginKey?)? = null,
 ) {
     interface Listener {
         fun status(s: String)
@@ -90,11 +92,12 @@ class Connection(
                 j.setKnownHosts(known.absolutePath)
                 // Captured as a local: inside the UserInfo object, the name password would resolve to its own getPassword() and recurse.
                 val pw = password
+                val key = loginKey?.let { it() ?: throw IOException(NO_LOGIN_KEY) }
                 val s = j.getSession(user, host, port)
                 session = s
                 s.setPassword(pw)
                 s.setConfig("StrictHostKeyChecking", "ask")
-                s.setConfig("PreferredAuthentications", "password,keyboard-interactive")
+                s.setConfig("PreferredAuthentications", authMethods(key != null, pw))
                 applyHostKeyAlgorithms(s)
                 // Read timeout: a stalled handshake or authentication must not hang the reader forever.
                 s.setTimeout(30_000)
@@ -110,9 +113,18 @@ class Connection(
                 })
                 // Host-key checks happen during key exchange, before any password is sent.
                 val repo = j.hostKeyRepository
+                // #11: JSch is given the login key only once the host key is accepted, so before that there is no
+                // key for it to offer. Every path below that accepts one calls this last.
+                var offered = false
+                fun hostAccepted() {
+                    if (key == null || offered) return
+                    offered = true
+                    j.addIdentity(JschLoginKey(key), null)
+                }
                 j.hostKeyRepository = object : HostKeyRepository {
                     override fun check(host: String, key: ByteArray): Int {
                         val r = KnownHostsStore.check(known, host, key)
+                        if (r == HostKeyRepository.OK) hostAccepted()
                         if (r != HostKeyRepository.CHANGED) return r
                         // Refused unless the user explicitly replaces the saved key (second confirmation in the UI).
                         val type = sshKeyType(key)
@@ -121,10 +133,14 @@ class Connection(
                         if (!confirmed) throw SecurityException("SSH host key changed; saved key kept")
                         // Trust follows persistence: this throws if the new key was not written, and then nothing is trusted.
                         KnownHostsStore.replaceKey(known, host, type, key)
+                        hostAccepted()
                         return HostKeyRepository.OK
                     }
 
-                    override fun add(hostkey: HostKey, ui: UserInfo?) = KnownHostsStore.add(known, hostkey)
+                    override fun add(hostkey: HostKey, ui: UserInfo?) {
+                        KnownHostsStore.add(known, hostkey)
+                        hostAccepted()
+                    }
                     override fun remove(host: String, type: String?) = KnownHostsStore.remove(known, host, type, null)
                     override fun remove(host: String, type: String?, key: ByteArray?) =
                         KnownHostsStore.remove(known, host, type, key?.let { Base64.getEncoder().encodeToString(it) })
@@ -173,7 +189,10 @@ class Connection(
             }
             if (!closed) listener.status("Remote disconnected")
         } catch (e: Exception) {
-            if (!closed) listener.status("Connection ended: " + sanitizeStatus(endReason(e)))
+            // JSch says "Auth fail" whichever method was refused; name the key when one was in use.
+            val refused = ssh && loginKey != null && e.message.orEmpty().contains("Auth fail")
+            val reason = if (refused) "$LOGIN_KEY_REFUSED: ${endReason(e)}" else endReason(e)
+            if (!closed) listener.status("Connection ended: " + sanitizeStatus(reason))
         } finally {
             try {
                 listener.ended()
@@ -204,6 +223,29 @@ class Connection(
             close()
         }
     }
+
+    /**
+     * #9: true when every byte value arrives as the board sent it. SSH always does; Telnet only once the board agreed
+     * to send binary. Before that a CR may have a NUL added or lost, so a download asks for escaped control characters.
+     */
+    val receivesBinary: Boolean get() = ssh || wire?.receivesBinary == true
+
+    /** #9: see [Outbox.blockEpoch]. */
+    val blockEpoch: Int get() = outbox.blockEpoch
+
+    /** #9: queues one block of an upload and waits for room, so the line sets the pace. False when it is out of date. */
+    fun sendBlock(b: ByteArray, epoch: Int): Boolean {
+        while (!closed) {
+            when (outbox.offerBlock(b, epoch, 500)) {
+                Outbox.Block.QUEUED -> return true
+                Outbox.Block.STALE -> return false
+                Outbox.Block.FULL -> {}
+            }
+        }
+        return false
+    }
+
+    fun dropBlocks() = outbox.dropBlocks()
 
     fun close() {
         closed = true

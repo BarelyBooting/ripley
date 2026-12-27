@@ -81,7 +81,7 @@ A key bar gives you Ctrl, Esc, Tab, Backspace, Enter, the four arrow keys and mo
 
 ## Privacy
 
-RIPley has no telemetry, analytics, advertising, crash reporting or accounts, and no server of its own. It asks for one permission, Internet access, and connects only to the hosts you enter. The only other web request it can cause is opening the privacy policy in your browser, and only when you tap **Privacy policy** under About. The full policy is at <https://barelybooting.com/ripley/privacy/>.
+RIPley has no telemetry, analytics, advertising, crash reporting or accounts, and no server of its own. It asks for Internet access, and for Android's permission to keep an open session running while you use another app. It connects only to the hosts you enter. The only other web request it can cause is opening the privacy policy in your browser, and only when you tap **Privacy policy** under About. The full policy is at <https://barelybooting.com/ripley/privacy/>.
 
 Stored on the phone, in the app's private storage:
 

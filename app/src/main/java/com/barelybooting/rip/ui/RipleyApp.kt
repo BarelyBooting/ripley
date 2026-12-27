@@ -112,6 +112,9 @@ fun RipleyApp(vm: SessionViewModel) {
         screen == Screen.TERMINAL -> TerminalScreen(vm, onReport = target?.let { t -> { report = t } })
     }
 
+    // #9: file transfers, and the system picker they use.
+    TransferDialogs(vm)
+
     report?.let { (host, port) ->
         ReportDialog(
             host = host,

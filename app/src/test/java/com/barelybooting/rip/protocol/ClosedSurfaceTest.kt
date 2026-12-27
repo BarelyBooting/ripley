@@ -45,6 +45,12 @@ class ClosedSurfaceTest {
     private val clipboardReads = listOf("getPrimaryClip", "primaryClip", "getText(", "hasPrimaryClip", "addPrimaryClipChangedListener")
 
     /**
+     * Paste (0.9.2): the one file that may read the clipboard, text only, never write it and never listen for changes.
+     * Copying out of the scrollback view is Android's own text selection, so no app code writes terminal text.
+     */
+    private val pasteAllowed = "ui/TerminalClipboard.kt"
+
+    /**
      * 0.9.1: app launches are allowed only in these files, and only to these fixed targets. Every toUri() in such a
      * file must be one of its targets, and each target must appear exactly once, so no BBS-supplied or other address
      * can reach a launch. #21: the Privacy policy link in About. #22: the report screen's email draft to the project
@@ -56,6 +62,85 @@ class ClosedSurfaceTest {
         "ui/ReportLaunch.kt" to listOf("ReportDraft.MAILTO.toUri()", "ReportText.HOTLINES_URL.toUri()"),
     )
 
+    /**
+     * #11: the share sheet, for the SSH public key line, in one file. Exactly one launch, in exactly this form, behind
+     * the check that the text is a public key line and nothing else.
+     */
+    private val shareAllowed = "ui/SshKeyShare.kt"
+    private val shareGuard = "if (!PublicKeyLine.isPublicKeyLine(line)) return false"
+    private val shareCall = "context.startActivity(Intent.createChooser(" +
+        "Intent(Intent.ACTION_SEND).setType(\"text/plain\").putExtra(Intent.EXTRA_TEXT,line),null)"
+
+    /**
+     * #11: the content resolver, for the key file the user picked, in one file. Exactly one use, which opens that file
+     * for reading; writing, querying and keeping access to it stay closed.
+     */
+    private val pickedFileAllowed = "ui/SshKeyImport.kt"
+    private val pickedFileCall = "context.contentResolver.openInputStream(uri)"
+
+    /** The extra rules of the two #11 files. Compared without white space, so formatting does not matter. */
+    private fun scanKeyFiles(rel: String, code: String): List<String> {
+        val c = code.filterNot { it.isWhitespace() }
+        fun count(s: String) = Regex(Regex.escape(s.filterNot { it.isWhitespace() })).findAll(c).count()
+        val hits = ArrayList<String>()
+        if (rel == shareAllowed) {
+            val fixed = count(shareCall) == 1 && count("startActivity") == 1 && count("Intent(") == 1 && count("putExtra") == 1
+            if (!fixed || count(shareGuard) != 1 || c.indexOf(shareGuard.filterNot { it.isWhitespace() }) > c.indexOf("startActivity")) {
+                hits += "a launch that is not the guarded public key share in $rel"
+            }
+        }
+        if (rel == pickedFileAllowed && (count(pickedFileCall) != 1 || count("contentResolver") != 1)) {
+            hits += "a content resolver use that is not the one read in $rel"
+        }
+        return hits
+    }
+
+    /**
+     * #9 (ZMODEM): the content resolver is allowed in this one file, for documents the user chose in the system picker.
+     * It may only open and query them, and delete a partial one; it may not build an address, insert, or keep a lasting
+     * permission. The file-write tokens above stay forbidden there too. The picker itself is opened from one file.
+     */
+    private val sessionServiceAllowed = "session/SessionService.kt"
+    private val documentsAllowed = "session/TransferFiles.kt"
+    private val documentTokens = listOf("DocumentsContract", "openFileDescriptor", "openOutputStream", "openInputStream", "ParcelFileDescriptor", "ContentResolver")
+    private val documentCalls = setOf("openFileDescriptor", "query")
+    private val documentNever = listOf("toUri(", "Uri.", "Uri(", "takePersistable", "FLAG_GRANT")
+    private val pickerAllowed = "ui/TransferDialogs.kt"
+    private val keyPickerAllowed = "ui/SshKeyScreen.kt"
+    private val pickerTokens = listOf("CreateDocument", "OpenDocument", "ActivityResultContracts", "GetContent")
+
+    private fun documentHits(rel: String, code: String): List<String> {
+        val hits = ArrayList<String>()
+        // Which pickers a file may open: the transfer dialogs both, the key import (#11) only the one that opens a file.
+        val pickers = when (rel) {
+            pickerAllowed -> setOf("CreateDocument", "OpenDocument")
+            keyPickerAllowed -> setOf("OpenDocument")
+            else -> null
+        }
+        if (pickers == null) for (t in pickerTokens) if (code.contains(t)) hits += "$t in $rel"
+        if (pickers != null) for (m in Regex("""ActivityResultContracts\.(\w+)""").findAll(code)) {
+            if (m.groupValues[1] !in pickers) hits += "${m.value} in $rel"
+        }
+        // #11: the one openInputStream of the picked key file, counted in scanKeyFiles.
+        val keyImport = if (rel == pickedFileAllowed) setOf("openInputStream") else emptySet()
+        if (rel != documentsAllowed) {
+            for (t in documentTokens) if (code.contains(t) && t !in keyImport) hits += "$t in $rel"
+            return hits
+        }
+        for (t in documentNever) if (code.contains(t)) hits += "$t in $rel"
+        // The resolver is reached through one property and used only as resolver.<allowed call>(uri, ...).
+        if (Regex("contentResolver").findAll(code).count() != 1 || !code.contains("private val resolver get() = context.contentResolver\n")) {
+            hits += "contentResolver outside its one property in $rel"
+        }
+        for (m in Regex("""\bresolver\b(?! get\(\))(.{0,40})""").findAll(code)) {
+            val call = Regex("""^\??\.(\w+)\(uri,""").find(m.groupValues[1])?.groupValues?.get(1)
+            val deletes = code.substring(0, m.range.first).endsWith("DocumentsContract.deleteDocument(") && m.groupValues[1].startsWith(", uri)")
+            if (call !in documentCalls && !deletes) hits += "resolver use '${m.value}' in $rel"
+        }
+        for (m in Regex("""DocumentsContract\.(\w+)""").findAll(code)) if (m.groupValues[1] != "deleteDocument") hits += "${m.value} in $rel"
+        return hits
+    }
+
     /** Returns "token in file" strings for the given source text. */
     private fun scan(rel: String, text: String): List<String> {
         val hits = ArrayList<String>()
@@ -63,7 +148,10 @@ class ClosedSurfaceTest {
         val code = text.lines().joinToString("\n") { it.substringBefore("//") }
         val targets = launchAllowed[rel]
         for (t in forbidden) {
-            val allowed = (rel == clipboardAllowed && t in clipboardTokens) || (targets != null && t in launchTokens)
+            val allowed = (rel == clipboardAllowed && t in clipboardTokens) || (targets != null && t in launchTokens) ||
+                (rel == pasteAllowed && t == "ClipboardManager") || (rel == sessionServiceAllowed && (t == "Intent(" || t == "Intent." || t == "PendingIntent")) ||
+                (rel == shareAllowed && t in launchTokens) || (rel == pickedFileAllowed && t == "contentResolver") ||
+                (rel == documentsAllowed && t == "contentResolver")
             if (code.contains(t) && !allowed) hits += "$t in $rel"
         }
         if (targets != null) {
@@ -72,9 +160,61 @@ class ClosedSurfaceTest {
             val fixed = targets.map { Regex(Regex.escape(it)).findAll(text).count() }
             if (fixed.any { it != 1 } || uris != fixed.sum()) hits += "launch of an address that is not a fixed target in $rel"
         }
+        if (rel == pasteAllowed) for (t in listOf("setPrimaryClip", "ClipData", "addPrimaryClipChangedListener", ".uri", ".intent", "coerceToText")) {
+            if (code.contains(t)) hits += "$t in $rel"
+        }
+        hits += scanKeyFiles(rel, code)
+        if (rel == sessionServiceAllowed) {
+            // Every Intent starts or stops the service itself, and the one PendingIntent opens RIPley.
+            val own = Regex.escape("Intent(context, SessionService::class.java)")
+            if (Regex("""\bIntent[(.]""").findAll(code).count() != Regex(own).findAll(code).count()) hits += "a foreign Intent in $rel"
+            val opens = "PendingIntent.getActivity(this, 0, packageManager.getLaunchIntentForPackage(packageName), PendingIntent.FLAG_IMMUTABLE)"
+            if (Regex("""PendingIntent\.get""").findAll(code).count() != 1 || !code.contains(opens)) hits += "a PendingIntent that does not open RIPley in $rel"
+        }
         if (rel == clipboardAllowed) for (t in clipboardReads) if (code.contains(t)) hits += "$t in $rel"
         if (rel !in fileWriteAllowed) for (t in fileWriteTokens) if (code.contains(t)) hits += "$t in $rel"
-        return hits
+        return hits + documentHits(rel, code)
+    }
+
+    @Test
+    fun theSessionServiceMayOnlyNameItselfAndOpenRipley() {
+        val opens = "PendingIntent.getActivity(this, 0, packageManager.getLaunchIntentForPackage(packageName), PendingIntent.FLAG_IMMUTABLE)\n"
+        val ok = "context.startService(Intent(context, SessionService::class.java))\n$opens"
+        val here = "session/SessionService.kt"
+        assertEquals(emptyList<String>(), scan(here, ok))
+        assertTrue(scan("session/SessionViewModel.kt", ok).isNotEmpty())
+        for (bad in listOf("Intent(Intent.ACTION_VIEW)", "Intent(context, Other::class.java)", "PendingIntent.getBroadcast(a, 0, b, 0)", "startActivity(i)", "ClipboardManager"))
+            assertTrue(scan(here, ok + bad + "\n").isNotEmpty(), bad)
+        assertTrue(scan(here, ok.replace("getLaunchIntentForPackage(packageName)", "getLaunchIntentForPackage(other)")).isNotEmpty())
+    }
+
+    @Test
+    fun theDocumentAllowanceIsOneFileAndItsPickerAnother() {
+        val ok = """
+            private val resolver get() = context.contentResolver
+            fun a(uri: Uri) = resolver.openFileDescriptor(uri, "r")
+            fun b(uri: Uri) = resolver.query(uri, null, null, null, null)
+            fun c(uri: Uri) = DocumentsContract.deleteDocument(resolver, uri)
+        """.trimIndent() + "\n"
+        val here = "session/TransferFiles.kt"
+        assertEquals(emptyList<String>(), scan(here, ok))
+        assertTrue(scan("session/SessionViewModel.kt", ok).isNotEmpty())
+        assertTrue(scan("protocol/ZmodemReceiver.kt", "val f = resolver.openFileDescriptor(uri, m)").isNotEmpty())
+        for (bad in listOf(
+            "val x = resolver.insert(uri, v)", "val x = resolver.delete(uri, null, null)", "resolver.takePersistableUriPermission(uri, 1)",
+            "val x = resolver.openFileDescriptor(other, \"w\")", "val u = Uri.fromFile(f)", "val u = name.toUri()", "val r = resolver",
+            "val x = context.contentResolver.delete(uri, null, null)", "FileOutputStream(f)", "File(p).writeBytes(b)",
+            "DocumentsContract.buildDocumentUri(a, b)", "startActivity(i)", "MediaStore.Downloads", "with(resolver) { insert(uri, v) }",
+        )) assertTrue(scan(here, ok + bad + "\n").isNotEmpty(), bad)
+        val picker = "rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(\"application/octet-stream\"))"
+        assertEquals(emptyList<String>(), scan("ui/TransferDialogs.kt", picker))
+        assertTrue(scan("ui/TerminalScreen.kt", picker).isNotEmpty())
+        val keyPicker = "rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument())"
+        assertEquals(emptyList<String>(), scan("ui/SshKeyScreen.kt", "import androidx.activity.result.contract.ActivityResultContracts\n$keyPicker"))
+        assertTrue(scan("ui/SshKeyScreen.kt", picker).isNotEmpty())
+        assertTrue(scan("ui/SshKeyImport.kt", keyPicker).isNotEmpty())
+        assertTrue(scan("ui/TransferDialogs.kt", "ActivityResultContracts.OpenDocumentTree()").isNotEmpty())
+        assertTrue(scan("ui/TransferDialogs.kt", "context.contentResolver").isNotEmpty())
     }
 
     @Test
@@ -98,6 +238,13 @@ class ClosedSurfaceTest {
         assertTrue(scan("ui/FingerprintClipboard.kt", "cm.setPrimaryClip(ClipData.newPlainText(a, b)) as ClipboardManager").isEmpty())
         assertTrue(scan("ui/FingerprintClipboard.kt", "val t = cm.primaryClip").isNotEmpty())
         assertTrue(scan("ui/RipleyApp.kt", "cm.setPrimaryClip(ClipData.newPlainText(a, b))").isNotEmpty())
+        // Paste: one file, read-only, text only.
+        val read = "val cm = c.getSystemService(ClipboardManager::class.java); cm.primaryClip?.getItemAt(0)?.text"
+        assertEquals(emptyList<String>(), scan("ui/TerminalClipboard.kt", read))
+        assertTrue(scan("ui/TerminalScreen.kt", read).isNotEmpty())
+        assertTrue(scan("ui/TerminalClipboard.kt", "$read; cm.setPrimaryClip(x)").isNotEmpty())
+        assertTrue(scan("ui/TerminalClipboard.kt", "$read; cm.addPrimaryClipChangedListener(l)").isNotEmpty())
+        assertTrue(scan("ui/TerminalClipboard.kt", "$read; item.coerceToText(c)").isNotEmpty())
         // #21: the Privacy policy launch, one file, one fixed address.
         val policy = "startActivity(Intent(Intent.ACTION_VIEW, AboutText.PRIVACY_POLICY_URL.toUri()))"
         assertTrue(scan("ui/PrivacyPolicyLink.kt", policy).isEmpty())
@@ -118,17 +265,43 @@ class ClosedSurfaceTest {
         assertTrue(scan("ui/ReportLaunch.kt", email + "\nstartActivity(Intent(Intent.ACTION_SENDTO, \"mailto:x@example.com\".toUri()))").isNotEmpty())
     }
 
+    /** #11: both allowances, both ways: the real shape passes in its own file, anything else fails. */
     @Test
-    fun manifestRequestsOnlyInternetAndExportsOnlyTheLauncherActivity() {
+    fun theSshKeyAllowancesAreOneFileAndOneCallEach() {
+        val launch = "context.startActivity(\n  Intent.createChooser(Intent(Intent.ACTION_SEND).setType(\"text/plain\").putExtra(Intent.EXTRA_TEXT, line), null),\n)"
+        val share = "$shareGuard\n$launch"
+        assertEquals(emptyList<String>(), scan("ui/SshKeyShare.kt", share))
+        assertTrue(scan("ui/SshKeyScreen.kt", share).isNotEmpty(), "another file")
+        assertTrue(scan("ui/SshKeyShare.kt", launch).isNotEmpty(), "no guard")
+        assertTrue(scan("ui/SshKeyShare.kt", "$launch\n$shareGuard").isNotEmpty(), "guard after the launch")
+        assertTrue(scan("ui/SshKeyShare.kt", "$share\n$launch").isNotEmpty(), "a second launch")
+        assertTrue(scan("ui/SshKeyShare.kt", share.replace("EXTRA_TEXT, line", "EXTRA_TEXT, seed")).isNotEmpty(), "other text")
+        assertTrue(scan("ui/SshKeyShare.kt", "$share\nIntent(Intent.ACTION_VIEW)").isNotEmpty(), "another intent")
+        assertTrue(scan("ui/SshKeyShare.kt", "$share\nUri.parse(s)").isNotEmpty(), "an address")
+        assertTrue(scan("ui/SshKeyShare.kt", "").isNotEmpty(), "the allowance is not used")
+
+        val read = "context.contentResolver.openInputStream(uri)?.use { readCapped(it, n) }"
+        assertEquals(emptyList<String>(), scan("ui/SshKeyImport.kt", read))
+        assertTrue(scan("ui/SshKeyScreen.kt", read).isNotEmpty(), "another file")
+        assertTrue(scan("ui/SshKeyImport.kt", "$read\n$read").isNotEmpty(), "a second read")
+        for (other in listOf("openOutputStream(uri)", "query(uri, null, null, null)", "takePersistableUriPermission(uri, 1)")) {
+            assertTrue(scan("ui/SshKeyImport.kt", "context.contentResolver.$other").isNotEmpty(), other)
+            assertTrue(scan("ui/SshKeyImport.kt", "$read\ncontext.contentResolver.$other").isNotEmpty(), other)
+        }
+        assertTrue(scan("ui/SshKeyImport.kt", "$read\nFile(p).writeBytes(x)").isNotEmpty(), "keeping a copy")
+    }
+
+    @Test
+    fun manifestRequestsInternetAndOneSessionServiceAndExportsOnlyTheLauncherActivity() {
         val m = File(repoRoot(), "app/src/main/AndroidManifest.xml").readText()
         val perms = Regex("""<uses-permission\s+android:name="([^"]+)"""").findAll(m).map { it.groupValues[1] }.toList()
-        assertEquals(listOf("android.permission.INTERNET"), perms)
+        assertEquals(listOf("INTERNET", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE").map { "android.permission.$it" }, perms)
         val actions = Regex("""<action\s+android:name="([^"]+)"""").findAll(m).map { it.groupValues[1] }.toList()
         assertEquals(listOf("android.intent.action.MAIN"), actions, "no deep-link or VIEW/SEND intent filter may be added")
         assertEquals(1, Regex("""android:exported="true"""").findAll(m).count())
         // 0.9.1 (#20): a provider block that only removes library entries from the merged manifest declares nothing.
         val declared = removalOnlyProvider.replace(m, "")
-        assertTrue(!declared.contains("<provider") && !declared.contains("<receiver") && !declared.contains("<service"))
+        assertTrue(!declared.contains("<provider") && !declared.contains("<receiver") && declared.split("<service").size == 2)
         // Guard check, both ways: a removal-only block is dropped, a block that adds or declares anything is not.
         val removal = """<provider android:name="androidx.startup.InitializationProvider" tools:node="merge">
             <meta-data android:name="androidx.emoji2.text.EmojiCompatInitializer" tools:node="remove" /></provider>"""

@@ -26,10 +26,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.autofill.ContentDataType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDataType
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -117,7 +120,9 @@ fun MaskedEntryDialog(
                         autoCorrectEnabled = false,
                     ),
                     keyboardActions = KeyboardActions(onSend = { send(true) }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(MASKED_FIELD_TAG),
+                    // #11: password managers fill the connect form only. This value goes to a BBS or opens a key.
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(MASKED_FIELD_TAG)
+                        .semantics { contentDataType = ContentDataType.None },
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     TextButton(onClick = { value = ""; onCancel() }, modifier = Modifier.heightIn(min = 48.dp)) {

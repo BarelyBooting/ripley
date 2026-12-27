@@ -8,8 +8,8 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * Product policy on the shipped manifest and backup rules: INTERNET is the only permission, there are no services,
- * receivers or providers (no background work), nothing is backed up or transferred. The checkers take text, so the
+ * Product policy on the shipped manifest and backup rules: INTERNET and what one foreground service needs are the
+ * only permissions; that service (SessionService, 0.9.2) runs only while a session is open; no receivers or providers, nothing is backed up or transferred. The checkers take text, so the
  * last tests drive them on fixtures that must fail (a checker that cannot fail proves nothing).
  */
 class ManifestPolicyTest {
@@ -63,6 +63,15 @@ class ManifestPolicyTest {
         return app.getAttributeNS(ANDROID, "allowBackup")
     }
 
+    private val PERMISSIONS = listOf("INTERNET", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_SPECIAL_USE").map { "android.permission.$it" }
+
+    /** "name|exported|type" for each service. */
+    fun services(manifestXml: String): List<String> {
+        val nodes = parse(manifestXml).getElementsByTagName("service")
+        return (0 until nodes.length).map { nodes.item(it) as org.w3c.dom.Element }
+            .map { e -> listOf("name", "exported", "foregroundServiceType").joinToString("|") { e.getAttributeNS(ANDROID, it) } }
+    }
+
     private val REQUIRED_DOMAINS = setOf("root", "file", "database", "sharedpref", "external", "device_root", "device_file")
 
     /** Domains excluded with path "." in the given section ("cloud-backup" or "device-transfer"). */
@@ -74,10 +83,11 @@ class ManifestPolicyTest {
     }
 
     @Test
-    fun shippedManifest_requestsOnlyInternet_andDeclaresNoBackgroundComponents() {
+    fun shippedManifest_requestsOnlyInternetAndTheSessionService() {
         val xml = mainFile("AndroidManifest.xml").readText()
-        assertEquals(listOf("android.permission.INTERNET"), permissions(xml))
-        assertEquals(emptyList<String>(), componentTags(xml))
+        assertEquals(PERMISSIONS, permissions(xml))
+        assertEquals(listOf("service"), componentTags(xml))
+        assertEquals(listOf(".session.SessionService|false|specialUse"), services(xml))
         assertEquals("false", allowBackup(xml))
         assertTrue(xml.contains("@xml/data_extraction_rules"))
     }
@@ -110,6 +120,7 @@ class ManifestPolicyTest {
             <application android:allowBackup="true"><service android:name=".S"/></application></manifest>"""
         assertEquals(2, permissions(bad).size)
         assertEquals(listOf("service"), componentTags(bad))
+        assertEquals(listOf(".S||"), services(bad))
         assertFalse(allowBackup(bad) == "false")
         val partial = """<data-extraction-rules><cloud-backup><exclude domain="root" path="."/></cloud-backup>
             <device-transfer/></data-extraction-rules>"""

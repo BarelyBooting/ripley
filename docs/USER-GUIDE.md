@@ -46,6 +46,7 @@ The form has these fields:
 - **Connection protocol**: SSH (encrypted) or Telnet (unencrypted).
 - **BBS host or IP** and **Port**. The port switches between 22 and 23 when you change protocol, unless you typed a different port yourself.
 - **SSH username** (SSH only). This is the name for the SSH server, which is often different from your BBS handle. The board's sysop usually says what to use.
+- **Log in with my SSH key** (SSH only) and **Manage SSH key**. See "Logging in with an SSH key" below.
 - **BBS handle** (optional). A reminder of your login name on the board. RIPley shows it to you; it never types it for you.
 - **Graphics compatibility**: RIP 1.54 (the default), RIP 2.0 (experimental) or ANSI only. See below.
 - **Pin to Favorites**.
@@ -59,15 +60,32 @@ SSH boards usually have two logins:
 1. The SSH login. RIPley asks for the SSH password when you connect. It is used for that connection only and is never saved.
 2. The BBS's own login, which the board asks for in the terminal once you are connected.
 
+A password manager can fill the SSH username and password in this form. You still press **Connect** yourself. RIPley does not offer the terminal or the hidden-entry dialogs to password managers.
+
 Telnet has no separate SSH step. You log in at the board's prompt, and everything you type, password included, is sent unencrypted. RIPley asks you to confirm before every Telnet connection.
+
+### Logging in with an SSH key
+
+RIPley can keep one Ed25519 key and use it instead of the SSH password. Open **Manage SSH key** in the form of any SSH board, then either:
+
+- **Create a key**; or
+- **Import a key file**: an Ed25519 private key file made by ssh-keygen, with or without a passphrase. RIPley asks for the passphrase once and does not save it. The file you picked is not changed or deleted.
+
+Then use **Share public key** to send the public key line to the sysop, or add it to your account on the server, and tick **Log in with my SSH key** for that board. From then on one tap on the board connects without asking for a password. If the server wants the key and a password, edit the board, type the password there and press **Connect**.
+
+The key is offered only after you trust the server's host key, only to boards where you ticked the box, and never over Telnet. Boards that get the same key can tell that it is the same person.
+
+The private key is stored encrypted on this phone. RIPley never shows, copies or exports it, so it is lost if you uninstall the app, clear its storage or change phones; create a new one then. Anyone who can use your unlocked phone can log in to those boards. If you lose the phone, ask the sysops to remove the key. **Delete key** removes it from RIPley after asking you to confirm.
 
 ## Trusting an SSH host key
 
-The first time you connect to an SSH host, RIPley shows the server's key fingerprint. Compare it with the one the sysop publishes, if they publish one. Choose **Trust and continue** to save it and connect, or **Reject**. **Copy fingerprint** copies the fingerprint so you can paste it into a message or a search; it is the only thing RIPley ever puts on the clipboard. Pressing Back, dismissing the dialog, or waiting 60 seconds all count as Reject. No password is sent before the key is trusted.
+The first time you connect to an SSH host, RIPley shows the server's key fingerprint. Compare it with the one the sysop publishes, if they publish one. Choose **Trust and continue** to save it and connect, or **Reject**. **Copy fingerprint** copies the fingerprint so you can paste it into a message or a search; RIPley itself puts nothing else on the clipboard. Text you select in Scrollback is copied by Android's own Copy. Pressing Back, dismissing the dialog, or waiting 60 seconds all count as Reject. No password is sent, and your own SSH key is not offered, before the host key is trusted.
 
 If a board you already trust presents a different key, RIPley refuses to connect and shows both fingerprints. That can be a server move or an attack, and the app cannot tell which. If the sysop confirms the new key, choose **Replace trusted key…** and confirm a second time. Otherwise keep refusing, which keeps the saved key and sends nothing.
 
 Host keys are tied to host and port. A saved board entry never overrides them.
+
+**Trusted SSH host keys** under About lists every key you trust, with its host, port, type and fingerprint. **Remove** deletes one after asking you to confirm, and the next connection to that server shows its fingerprint again.
 
 ## The terminal screen
 
@@ -81,6 +99,10 @@ Under the picture:
 - **Typing: Instant** (or **Typing: Compose**) switches the typing mode (below).
 - **Keyboard** (or **Hide keyboard**) shows or hides the on-screen keyboard. RIPley also raises and lowers it on its own (down for a RIP menu, up for a text screen), and one tap overrides that.
 
+### Leaving the app during a session
+
+The session stays connected while you use another app, for example to look up a password. RIPley shows Android's notice that a session is open, without the board's name. It stops when the session ends. Swiping RIPley away from the recent apps list ends the session.
+
 ### Typing modes
 
 In **Instant** mode each key is sent to the board as you press it. Use it for menus, door games and full-screen editors.
@@ -92,6 +114,14 @@ In **Compose** mode you type a line in a text box and press **Send**, which send
 The key bar sends terminal keys that a phone keyboard lacks, in two fixed rows that never scroll. The first row has **Ctrl**, **Esc**, **Bksp** (Backspace), **Enter** and the four arrows. The second has **Tab**, **Space**, **^C** (Ctrl-C), **PgUp**, **PgDn**, **Home**, **End** and **Fn**. **Fn** adds F1 to F12, **Ins** and **Del**.
 
 Tap **Ctrl** and then a letter to send a control code. While it is armed, the button turns red and reads **CTRL ON**, so you can tell without relying on color alone.
+
+### Scrollback
+
+**Scrollback** opens the last 1,000 lines of the session in a list you can read in larger text. Press and hold to select text, then use Android's **Copy**. The lines are kept in memory only and are gone when the session ends.
+
+### Paste
+
+**Paste** reads the clipboard when you tap it and shows what will be sent. Each line break is sent as Enter, so a board may act on every line. RIPley removes control characters first and sends at most 4,000 characters. When the board is asking for a password, the preview shows only how long the text is.
 
 ### Passwords inside the terminal
 
@@ -107,6 +137,15 @@ USB and Bluetooth keyboards work in the terminal area: letters, Enter, Backspace
 - With the keyboard hidden during a live session, Back asks before disconnecting.
 - When not connected, Back works as usual.
 
+## File transfers
+
+RIPley receives and sends files with ZMODEM. Start the download or upload on the board as usual.
+
+- **Download:** RIPley asks before it answers the board. For each file it shows the name and size, and you choose where to save it or skip it.
+- **Upload:** when the board is ready, RIPley asks you to pick one file.
+
+**Cancel** stops a transfer and deletes the incomplete download. Keep RIPley open until it finishes. RIPley sees only the files you pick and never opens a finished download. Scan files from boards before you open them.
+
 ## RIP graphics
 
 Tap a RIP button or clickable area to use it. RIPley sends the board the reply that the picture defines. There is no mouse hover. If a tap does nothing, the picture may not define a clickable area there.
@@ -115,8 +154,8 @@ Sound and music commands in RIP content are ignored. Text in RIP pictures uses f
 
 ## What is not there yet
 
-No file transfers (ZMODEM and friends), no scrollback, no copy and paste (except the host-key fingerprint in the trust dialog), no SSH key login, and no session logging. The terminal is a fixed 80x25 grid. [KNOWN-LIMITATIONS.md](../KNOWN-LIMITATIONS.md) has the full list.
+No XMODEM or YMODEM, no resuming of a broken transfer, and no session logging. The terminal is a fixed 80x25 grid. [KNOWN-LIMITATIONS.md](../KNOWN-LIMITATIONS.md) has the full list.
 
 ## Your data
 
-Saved on the phone: your BBS entries and the SSH host keys you chose to trust. Not saved: passwords and session contents. Nothing is sent anywhere except to the board you connect to. Cloud backup and device transfer are turned off. To erase everything, clear the app's storage in Android settings, or uninstall.
+Saved on the phone: your BBS entries, the SSH host keys you chose to trust and, if you made or imported one, your SSH key (encrypted). Files you download go where you choose to save them. Not saved: passwords and session contents. Nothing is sent anywhere except to the board you connect to. Cloud backup and device transfer are turned off. To erase everything, clear the app's storage in Android settings, or uninstall.
