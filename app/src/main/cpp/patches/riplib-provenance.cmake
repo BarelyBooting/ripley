@@ -1186,6 +1186,37 @@ static bool clip_line(int16_t *x0, int16_t *y0, int16_t *x1, int16_t *y1) {
 }
 " "clip_line overflow")
 
+# 16 to 18. Lines, fill patterns and flood fill as RIPterm 1.54 draws them (issues #4 and #5, 2026-12-27). The code is
+#    RIPley's own and lives in standin/ripley_raster.h, which drawing.c includes; what replaces what:
+#    16. draw_line(): from the upper end to the lower end, ties step the minor axis. Bottom-up lines were a pixel off here
+#        and there, and fills leaked through the hole.
+#    17. The built-in fill patterns, measured from a RIPterm screen, and their phase: rows count in source rows.
+#    18. draw_flood_fill(): runs from border to border, and a run one pixel wide at the screen edge is not entered.
+#    Checks: tests/native-host/check_rowmap.py 12 to 17.
+rp_cut("${_dr}" "static const uint8_t fill_patterns[11][8] = {" "" "};\n" "" "fill pattern table 17")
+rp_cut("${_dr}" "void draw_line(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {" "    if (!ripley_work_charge(" "mark_dirty(lo, hi);\n    }\n}\n"
+    "#include \"ripley_raster.h\"   /* RIPley patch 16 to 18 */
+
+void draw_line(int16_t x0, int16_t y0, int16_t x1, int16_t y1) {
+    if (!draw_ready()) return;
+    if (g_height != 400u) { draw_line_frame(x0, y0, x1, y1); return; }
+    if (!ripley_work_charge((abs(x1 - x0) > abs(y1 - y0) ? abs(x1 - x0) : abs(y1 - y0)) / 2 + 1)) return; /* RIPley patch 14 */
+    ripley_line(x0, y0, x1, y1);   /* RIPley patch 16 */
+}
+" "line 16")
+rp_cut("${_dr}" "static int outcode(int16_t x, int16_t y) {" "" "    return code;\n}\n\n" "" "unused outcode 16")
+rp_replace_once("${_dr}" "static inline void put_pixel(int16_t x, int16_t y) {\n"
+    "static const uint8_t fill_patterns[11][8];   /* RIPley patch 17: ripley_raster.h */
+static inline int ripley_src_row(int y);
+static inline void put_pixel(int16_t x, int16_t y) {\n" "fill pattern declaration 17")
+rp_replace_once("${_dr}" "    uint8_t pat_row = pat[y & 7];\n" "    uint8_t pat_row = pat[ripley_src_row(y) & 7];   /* RIPley patch 17 */\n" "fill pattern phase 17")
+rp_cut("${_dr}" "void draw_flood_fill(int16_t x, int16_t y, uint8_t border_color) {" "    mark_dirty(dirty_y0, dirty_y1);" "        free(stack);\n}\n"
+    "/* draw_flood_fill(): ripley_raster.h (RIPley patch 18). */\n" "flood fill 18")
+rp_cut("${_rs}" "        case 2:  return 4;   /* LINE" "" "        case 12: return 11;"
+    "        case 2: case 3: case 4: case 5: case 6: case 7: case 8: case 9: case 10: case 11:
+            return (int8_t)(bgi_style - 1);   /* RIPley patch 17: ripley_raster.h keeps the RIP order */
+        case 12: return 11;" "fill style map 17")
+
 # ---- src/rip_icons.c --------------------------------------------------------------------------
 rp_replace_once("${_rp_root}/src/rip_icons.c"
     "#include \"rip_icons_data.h\"\n#include \"rip_icns_data.h\"\n"

@@ -101,6 +101,15 @@ def shapes_stream():
     return data, pts
 
 
+# Issue #4: flood fills that got out of their outline. In both, RIPterm's rules keep the red fill inside.
+FILL_FIXTURES = {
+    # A Bezier side, then a black Bezier one pixel to the right of it, given from the other end.
+    "fill-bezier.rip": b"!|*|c0F|Z8C1O9I2X8Q517Z640K|L7Z642S64|L2S648C1O|c00|Z80648R519J2X8D1O0K|S010C|F5K5A0F|\r\n",
+    # An outline that stops one pixel short of the right screen edge.
+    "fill-edge.rip": b"!|*|c0F|L0046HQ46|S010C|F8C5K0F|\r\n",
+}
+
+
 def write_all(out_dir):
     os.makedirs(out_dir, exist_ok=True)
     written = []
@@ -122,6 +131,10 @@ def write_all(out_dir):
     with open(os.path.join(out_dir, "shapes.rip"), "wb") as f:
         f.write(shapes)
     written.append(("shapes.rip", len(shapes), None))
+    for name, data in FILL_FIXTURES.items():
+        with open(os.path.join(out_dir, name), "wb") as f:
+            f.write(data)
+        written.append((name, len(data), None))
     for name, nbytes, count in written:
         print(name, nbytes, "units=" + str(count) if count is not None else "")
     return written
