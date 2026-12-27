@@ -30,6 +30,12 @@ object StatusText {
                 "the server's host key changed and the saved key was kept. No password was sent."
             lower.contains("reject") && lower.contains("hostkey") ->
                 "you did not trust the server's host key. No password was sent."
+            lower.startsWith("ssh key not accepted") ->
+                "the server did not accept your SSH key, or the password if you typed one. Add the public key to your " +
+                    "account on that server, or turn off key login for this board."
+            lower.contains("no usable ssh key") ->
+                "this board logs in with your SSH key, but RIPley has no key it can use. Edit the board to create or " +
+                    "import one, or turn off key login."
             lower.contains("auth fail") || lower.contains("auth cancel") ->
                 "the server rejected the username or password."
             lower.contains("unknownhost") || lower.contains("unknown host") || lower.contains("name or service not known") ||

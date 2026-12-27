@@ -105,9 +105,16 @@ class MaskedInputTest {
     /**
      * 0.9.1 (#22): the report screen opens an email draft (ACTION_SENDTO) to the project address in ReportLaunch.kt.
      * That one call is allowed there; any other ACTION_SEND, in that file or elsewhere, still fires the tripwire.
+     * #11: SshKeyShare.kt has the same kind of allowance for its one share of the SSH public key line, which it checks
+     * first (ClosedSurfaceTest pins the check).
      */
-    private fun allowed(name: String, code: String): String =
-        if (name == "ReportLaunch.kt") code.replace("Intent(Intent.ACTION_SENDTO, ReportDraft.MAILTO.toUri())", "") else code
+    private fun allowed(name: String, code: String): String = when (name) {
+        "ReportLaunch.kt" -> code.replace("Intent(Intent.ACTION_SENDTO, ReportDraft.MAILTO.toUri())", "")
+        "SshKeyShare.kt" -> code.replaceFirst(PUBLIC_KEY_SHARE, "")
+        else -> code
+    }
+
+    private val PUBLIC_KEY_SHARE = "Intent(Intent.ACTION_SEND).setType(\"text/plain\").putExtra(Intent.EXTRA_TEXT, line)"
 
     @Test
     fun recordingAndScrollbackCapture_doNotExist() {
@@ -136,6 +143,11 @@ class MaskedInputTest {
         assertEquals(emptyList<String>(), hits(listOf("ReportLaunch.kt" to email), logTokens))
         assertEquals(listOf("ACTION_SEND in RipleyApp.kt"), hits(listOf("RipleyApp.kt" to email), logTokens))
         assertEquals(listOf("ACTION_SEND in ReportLaunch.kt"), hits(listOf("ReportLaunch.kt" to "$email\nIntent(Intent.ACTION_SEND)"), logTokens))
+        // #11: so is the public key share.
+        assertEquals(emptyList<String>(), hits(listOf("SshKeyShare.kt" to PUBLIC_KEY_SHARE), logTokens))
+        assertEquals(listOf("ACTION_SEND in RipleyApp.kt"), hits(listOf("RipleyApp.kt" to PUBLIC_KEY_SHARE), logTokens))
+        assertEquals(listOf("ACTION_SEND in SshKeyShare.kt"), hits(listOf("SshKeyShare.kt" to "$PUBLIC_KEY_SHARE\n$PUBLIC_KEY_SHARE"), logTokens))
+        assertEquals(listOf("ACTION_SEND in SshKeyShare.kt"), hits(listOf("SshKeyShare.kt" to PUBLIC_KEY_SHARE.replace("line", "text")), logTokens))
     }
 
     /**

@@ -53,7 +53,8 @@ private fun GraphicsMode.short() = when (this) {
 }
 
 /**
- * Home: the saved BBS list. One tap connects (SSH asks for the password in a masked, secure dialog; Telnet shows
+ * Home: the saved BBS list. One tap connects (SSH asks for the password in a masked, secure dialog, unless the board
+ * is set to log in with the SSH key; Telnet shows
  * the cleartext warning every time, as rc3 did). Favorites are pinned on top, then recent, then the rest.
  */
 @Composable
@@ -76,7 +77,11 @@ fun HomeScreen(
 
     fun tap(b: SavedBbs) {
         if (!canConnect(b)) return
-        if (b.ssh) askPassword = b else askTelnet = b
+        when {
+            !b.ssh -> askTelnet = b
+            b.appIdentity -> onConnect(b, "")
+            else -> askPassword = b
+        }
     }
 
     Box(Modifier.fillMaxSize().safeDrawingPadding().testTag(HOME_TAG), contentAlignment = Alignment.TopCenter) {
@@ -191,6 +196,7 @@ private fun BbsCard(
                 val proto = if (b.ssh) "SSH" else "Telnet (unencrypted)"
                 val who = buildList {
                     if (b.ssh && b.sshUser.isNotEmpty()) add("user ${b.sshUser}")
+                    if (b.ssh && b.appIdentity) add(SshKeyText.CARD)
                     if (b.bbsHandle.isNotEmpty()) add("handle ${b.bbsHandle}")
                 }.joinToString(" · ")
                 Text(
