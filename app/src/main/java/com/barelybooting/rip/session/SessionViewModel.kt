@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.barelybooting.rip.data.ProfileStore
 import com.barelybooting.rip.NativeRip
 import com.barelybooting.rip.protocol.Ansi
+import com.barelybooting.rip.protocol.ManualProtocol
 import com.barelybooting.rip.protocol.RipMux
 import com.barelybooting.rip.protocol.ScrollbackCopy
 import com.barelybooting.rip.protocol.TransferFault
@@ -88,7 +89,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
     private companion object {
         /** How long the transfer thread rests when there is nothing to send. */
-        const val PUMP_IDLE_MS = 20L
+        const val PUMP_IDLE_MS = 5L // XMODEM and YMODEM wait for an answer to every block, so this is paid per block
     }
 
     private val _screen = MutableStateFlow(Screen.CONNECT)
@@ -125,6 +126,12 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private var fileTransfer: FileTransfer? = null
     private var terminalFed = false
     private var pumpFor = -1
+    private val partialFiles = PartialFiles(File(application.filesDir, PartialFiles.DIR))
+
+    init {
+        // Nothing is running yet: broken downloads that are too old, or that nobody decided about, go now.
+        actions.execute { partialFiles.tidy() }
+    }
 
     fun connect(profile: Profile, password: String) {
         viewModelScope.launch { profileStore.save(profile) }
@@ -160,7 +167,10 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                     synchronized(engine) {
                         // Even after a disconnect: an incomplete download is removed here.
                         files?.connectionEnded()
-                        if (gen != generation) return
+                        if (gen != generation) {
+                            files?.abandonPartial()
+                            return
+                        }
                         mux?.finish()
                         publish()
                     }
@@ -179,7 +189,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         actions.execute {
             try {
                 init(gen, ver)
-                synchronized(engine) { files = newTransfer(gen, c) }
+                synchronized(engine) { files = newTransfer(gen, c, profile.host) }
                 if (gen == generation) c.start() else c.close()
             } catch (e: Exception) {
                 c.close()
@@ -276,7 +286,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     /** While a transfer owns the stream a typed key would land in the middle of it. */
     private fun transferBusy(): Boolean = _transfer.value?.busy == true
 
-    private fun newTransfer(gen: Int, c: Connection): FileTransfer? {
+    private fun newTransfer(gen: Int, c: Connection, host: String): FileTransfer? {
         if (gen != generation) return null
         val t = FileTransfer(
             send = c::send,
@@ -292,6 +302,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             clean = { c.receivesBinary },
             show = { if (gen == generation) _transfer.value = it },
             clock = android.os.SystemClock::elapsedRealtime,
+            partials = partialFiles.forBoard(host),
+            frame = c::frame,
         )
         fileTransfer = t
         return t
@@ -365,27 +377,73 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
     fun cancelTransfer() = onTransfer { it.cancel() }
 
-    /** [uri] is the document the user just made in the system picker for the file on offer. */
-    fun saveTransferTo(uri: Uri) {
+    /** [uri] is the document the user just made in the system picker for the file on offer; [resume]: go on from the kept part. */
+    fun saveTransferTo(uri: Uri, resume: Boolean) {
         val sink = transferFiles.sink(uri)
         if (conn == null || _transfer.value !is TransferState.File) {
             Thread({ sink.discard() }, "bbs-transfer-tidy").start()
             return
         }
-        onTransfer { if (!it.saveTo(sink)) sink.discard() }
+        onTransfer { if (!it.saveTo(sink, resume)) sink.discard() }
     }
 
-    /** [uri] is the document the user just picked to send. */
-    fun uploadFrom(uri: Uri) = onTransfer {
-        if (!it.upload(transferFiles.source(uri))) {
+    /** [tree] is the folder the user just chose for the file on offer and those after it. */
+    fun saveTransfersIn(tree: Uri) = onTransfer { it.saveAllIn(PickedFolder(getApplication(), transferFiles, tree)) }
+
+    /** [uris] are the documents the user just picked to send. */
+    fun uploadFrom(uris: List<Uri>) = onTransfer {
+        if (!it.upload(uris.map(transferFiles::source))) {
             // The board stopped waiting while the picker was open.
             _transfer.value = TransferState.Ended(true, null, 0, TransferFault.NO_ANSWER, TransferState.Partial.NONE)
         }
     }
 
+    /** The Transfer button: for XMODEM and YMODEM, which do not announce themselves. A board's own offer goes first. */
+    fun openTransferMenu() {
+        if (conn != null) _transfer.compareAndSet(null, TransferState.Menu)
+    }
+
+    fun closeTransferMenu() {
+        _transfer.compareAndSet(TransferState.Menu, null)
+    }
+
+    fun receiveYmodem() = onTransfer { if (!it.receiveYmodem()) notStarted(false) }
+
+    /** [uri] is the document the user just made for the file. */
+    fun receiveXmodem(uri: Uri) {
+        val sink = transferFiles.sink(uri)
+        if (conn == null) {
+            Thread({ sink.discard() }, "bbs-transfer-tidy").start()
+            return
+        }
+        onTransfer {
+            if (!it.receiveXmodem(sink)) {
+                sink.discard()
+                notStarted(false)
+            }
+        }
+    }
+
+    fun uploadWith(protocol: ManualProtocol, uris: List<Uri>) = onTransfer {
+        if (!it.uploadWith(protocol, uris.map(transferFiles::source))) notStarted(true)
+    }
+
+    /** The session ended while the menu or a picker was open. A board's own offer that came in between stays. */
+    private fun notStarted(upload: Boolean) {
+        _transfer.compareAndSet(
+            TransferState.Menu,
+            TransferState.Ended(upload, null, 0, TransferFault.CONNECTION_LOST, TransferState.Partial.NONE),
+        )
+    }
+
+    fun keepPartialDownload() = onTransfer { it.keepPartial() }
+
+    fun deletePartialDownload() = onTransfer { it.deletePartial() }
+
     fun dismissTransfer() {
         val s = _transfer.value
-        if (s is TransferState.Ended) _transfer.compareAndSet(s, null)
+        // One that asks about a partial download goes only by its two buttons.
+        if (s is TransferState.Ended && s.keep == null) _transfer.compareAndSet(s, null)
     }
 
     override fun onCleared() {

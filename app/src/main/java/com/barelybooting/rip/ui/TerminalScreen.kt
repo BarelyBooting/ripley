@@ -520,6 +520,14 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
                 contentPadding = small,
                 modifier = Modifier.testTag(PASTE_BUTTON_TAG),
             ) { Text(PasteText.BUTTON, maxLines = 1) }
+            // XMODEM and YMODEM have to be started by hand; ZMODEM starts by itself. Only while a BBS session is live.
+            if (SessionControls.confirmsDisconnect(status)) {
+                TextButton(
+                    onClick = vm::openTransferMenu,
+                    contentPadding = small,
+                    modifier = Modifier.testTag(TRANSFER_BUTTON_TAG).semantics { contentDescription = TransferText.MENU_TITLE },
+                ) { Text(TransferText.BUTTON, maxLines = 1) }
+            }
             // #22: "Report this board" during a BBS session (not the offline demo).
             if (onReport != null) {
                 TextButton(
