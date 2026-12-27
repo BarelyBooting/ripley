@@ -15,9 +15,24 @@ From the home screen you can also:
 - tap **Add BBS** to create a new entry;
 - open a board's menu (⋮) to edit or delete it, and tap the star to pin or unpin it;
 - open the **Offline graphics demo**, which draws a built-in RIP picture with no network use;
+- open **Settings** (below);
 - open **About and licenses**, which shows the RIPscrip attribution, a **Privacy policy** link, **Clear connection data** and every bundled license text.
 
 Deleting a saved board also deletes RIPley's record of your most recent connection if it was to that board. It does not delete the board's trusted SSH host key. If you add the same board again later, RIPley still checks that it presents the same key.
+
+## Settings
+
+- **Sound** turns sound and music from boards on or off.
+- **App theme**: Standard, Green phosphor or Amber phosphor. It colors RIPley's own screens. ANSI and RIP content keeps the board's colors, and warnings stay red.
+- **Terminal font**: the phone's monospace font, or a classic 8x16 PC font that has every CP437 character. Characters it does not have, and Scrollback, use the phone's font.
+- **Edit quick texts**: see "Quick texts" below.
+- **Back up and restore**: see the next section.
+
+### Backing up your board list
+
+**Back up to a file** saves your boards, favorites, quick texts and settings to a text file where you choose. The file does not contain passwords (RIPley never stores them), your SSH private key or the SSH host keys you trust. It also leaves out when you last connected and which boards use your SSH key. The file is not encrypted, and it shows which boards you use and your user names there.
+
+**Restore from a file** first shows what the file would add and update. Nothing changes until you tap **Restore**. Restoring never deletes a board. A board is updated only when host, port, protocol and username all match; anything else is added as a new entry, so an SSH board cannot turn into a Telnet one. If the file has a Telnet entry for a host you saved with SSH, the preview points it out. RIPley refuses a file that is damaged or was edited incorrectly.
 
 ## Reporting and blocking a board
 
@@ -118,6 +133,16 @@ Tap **Ctrl** and then a letter to send a control code. While it is armed, the bu
 ### Scrollback
 
 **Scrollback** opens the last 1,000 lines of the session in a list you can read in larger text. Press and hold to select text, then use Android's **Copy**. The lines are kept in memory only and are gone when the session ends.
+
+### Saving a session to a file
+
+**Save session** writes what the board sends from then on to a file you choose, as plain text (easy to read, no colors or RIP pictures) or raw ANSI (the board's own bytes, for an ANSI viewer). While it runs, the button shows a dot and the size; tap it to stop. If the storage fills up or the file goes away, RIPley tells you and the session carries on. A file holds at most 20 MB.
+
+What you type is not written, but most boards send it back to the screen, and that is. To keep passwords out, RIPley writes nothing while the board asks for a password or the **Password** button is in use. After you send a password it stays paused until the board has answered and you press the next key, so the greeting after a login is usually missing. RIPley cannot recognize every password question; use the **Password** button when it shows no hint. File transfers are not included, and the file is not encrypted.
+
+### Quick texts
+
+**Quick texts** are short texts you send with a tap, for example your handle. Each can press Enter for you and can belong to one board or to every board: up to 20 for each, 200 characters long. RIPley never sends one by itself, and not at all while the board asks for a password. Do not store passwords in them.
 
 ### Paste
 
