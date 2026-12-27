@@ -24,9 +24,12 @@ import zipfile
 # The permission list that is acceptable in the release APK, derived from `aapt2 dump permissions` of the
 # first release build of 0.9.0-rc1 (2026-12-06). INTERNET is declared in app/src/main/AndroidManifest.xml.
 # <applicationId>.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION is merged in by androidx.core (library manifest),
-# it is signature-level and app-private. Any other entry fails the check.
+# it is signature-level and app-private. 0.9.2 adds the two foreground service permissions for SessionService, which
+# keeps an open session connected while another app is on screen. Any other entry fails the check.
 EXPECTED_PERMISSIONS = {
     "android.permission.INTERNET",
+    "android.permission.FOREGROUND_SERVICE",
+    "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
     "{appid}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
 }
 
