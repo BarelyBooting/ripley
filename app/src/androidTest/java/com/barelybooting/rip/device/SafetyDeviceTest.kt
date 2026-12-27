@@ -180,6 +180,7 @@ class SafetyDeviceTest {
         compose.onNodeWithText("Trust and continue").performClick()
         compose.awaitText("Connected ·", substring = true)
 
+        compose.openTools()
         compose.onNodeWithTag(REPORT_BUTTON_TAG).performClick()
         compose.awaitText(ReportText.TITLE)
         assertTrue(compose.textVisible("127.0.0.1:$port"))

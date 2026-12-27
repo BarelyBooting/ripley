@@ -167,6 +167,7 @@ class UxPhase1DeviceTest {
     @Test
     fun immediateMode_isTheDefault_andSendsEachKeyAtOnce() {
         connectAndTrust()
+        compose.openTools()
         assertEquals(MODE_IMMEDIATE_STATE, state(INPUT_MODE_TAG))
         val view = compose.activity.window.decorView.findViewWithTag<TerminalInputView>(IMMEDIATE_INPUT_VIEW_TAG)
         compose.runOnUiThread {
@@ -183,6 +184,7 @@ class UxPhase1DeviceTest {
     fun maskedEntry_neverReachesHistoryTheComposerTheProfileFilesOrTheLog() {
         val secret = "masked-" + System.nanoTime().toString(36)
         connectAndTrust()
+        compose.openTools()
         compose.onNodeWithTag(INPUT_MODE_TAG).performClick()
         assertEquals(MODE_COMPOSE_STATE, state(INPUT_MODE_TAG))
         compose.onNodeWithTag(INPUT_TAG).performTextInput("hello")

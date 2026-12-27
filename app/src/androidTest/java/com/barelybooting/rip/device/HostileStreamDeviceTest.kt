@@ -60,6 +60,7 @@ class HostileStreamDeviceTest {
 
         Thread.sleep(12_000)   // the stream runs flat out meanwhile
 
+        compose.openTools()
         val t1 = System.nanoTime()
         log("HOSTILE-STREAM Instant at ${compose.onNodeWithText("Instant").fetchSemanticsNode().boundsInRoot}")
         compose.onNodeWithText("Instant").performClick()

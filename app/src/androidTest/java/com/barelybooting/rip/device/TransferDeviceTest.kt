@@ -129,11 +129,13 @@ class TransferDeviceTest {
     /** XMODEM and YMODEM have no start of their own: the button, a protocol, a direction, and only then an answer. */
     @Test
     fun theTransferMenuStartsYmodemByHand_andCancelEndsIt() {
+        compose.openTools()
         compose.onNodeWithTag(TRANSFER_BUTTON_TAG).performClick()
         compose.waitUntil(10_000) { shows(TRANSFER_MENU_RECEIVE_TAG) }
         compose.onNodeWithTag(TRANSFER_MENU_CLOSE_TAG).performScrollTo().performClick()
         compose.waitUntil(10_000) { !shows(TRANSFER_MENU_RECEIVE_TAG) }
         assertFalse("the menu alone sends nothing", 'C' in heard())
+        compose.openTools()
         compose.onNodeWithTag(TRANSFER_BUTTON_TAG).performClick()
         compose.waitUntil(10_000) { shows(TRANSFER_MENU_RECEIVE_TAG) }
         compose.onNodeWithTag(TRANSFER_PROTOCOL_TAG + ManualProtocol.XMODEM.name).performScrollTo().performClick()

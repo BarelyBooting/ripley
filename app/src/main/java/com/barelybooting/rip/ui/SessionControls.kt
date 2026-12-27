@@ -41,6 +41,16 @@ internal object SessionControls {
      */
     fun keyLabelMinSp(fontScale: Float): Float = if (fontScale <= 1.3f) 9f else 9f * 1.3f / fontScale
 
+    /**
+     * 1.0: what the narrow session bar shows for a live session, the board's [name] (its address when it has none) and
+     * whether the line is encrypted. Every other status is shown as it is. TalkBack and the dialog keep the full text.
+     */
+    fun shortStatus(status: String, name: String?): String {
+        val parts = status.split(" · ")
+        if (!confirmsDisconnect(status) || parts.size < 3) return status
+        return (name?.takeIf { it.isNotBlank() } ?: parts[1]) + " · " + parts.last()
+    }
+
     /** Label of the Ctrl key: says plainly when the one-shot latch is on. */
     fun ctrlLabel(armed: Boolean): String = if (armed) CTRL_ON_LABEL else "Ctrl"
 

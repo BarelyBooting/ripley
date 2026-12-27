@@ -105,17 +105,17 @@ class Rc7ControlsDeviceTest {
         val c0 = ctrl.fetchSemanticsNode().boundsInRoot
         val left = compose.onNodeWithContentDescription("Left arrow").fetchSemanticsNode().boundsInRoot
         log("RC7 ctrl before tap=$c0 leftArrow=$left")
-        assertTrue("Ctrl is not whole on screen: $c0 (arrows start at ${left.left})", c0.width >= 48f * dp && c0.right <= left.left + 1f)
+        assertTrue("Ctrl is not whole on screen: $c0 (arrows start at ${left.left})", c0.width >= 44f * dp - 1f && c0.right <= left.left + 1f)
         ctrl.performClick()
         compose.waitForIdle()
         compose.onNodeWithText(SessionControls.CTRL_ON_LABEL).assertIsDisplayed()
         val state = ctrl.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
         assertTrue("Ctrl did not arm: $state", state?.startsWith("Armed") == true)
-        // Disconnect is above the key bar with at least a button's height between it and Ctrl.
+        // Disconnect is on the bar above the keys, at the far side from Ctrl, and asks first.
         val c = ctrl.fetchSemanticsNode().boundsInRoot
         val d = compose.onNodeWithTag(DISCONNECT_TAG).fetchSemanticsNode().boundsInRoot
         log("RC7 ctrl=$c disconnect=$d")
-        assertTrue("Disconnect $d is within a button of Ctrl $c", d.bottom <= c.top - 40f * dp)
+        assertTrue("Disconnect $d is within a button of Ctrl $c", d.bottom <= c.top + 1f && d.left >= c.right + 40f * dp)
         ctrl.performClick()
         compose.waitForIdle()
         assertFalse("Ctrl still says it is on after a second tap", compose.textVisible(SessionControls.CTRL_ON_LABEL))
@@ -124,6 +124,7 @@ class Rc7ControlsDeviceTest {
     @Test
     fun viewChoice_saysWhichViewIsOn() {
         openDemo()
+        compose.openTools()
         fun state() = compose.onNodeWithTag(VIEW_MODE_TAG).fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription)
         assertEquals(VIEW_RIP_STATE, state())
         compose.onNodeWithContentDescription("Show ANSI text only").performClick()

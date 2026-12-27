@@ -41,14 +41,17 @@ object TerminalKeys {
     /** Everything else from [PRIMARY], in its order, for the scrolling part of the bar. */
     val PRIMARY_NO_ARROWS: List<KeyDef> = PRIMARY.filter { it !in ARROWS }
 
-    /**
-     * 0.9.0 key bar, first row: Ctrl (drawn separately, it is a latch), then these, then the four [ARROWS]. Every key
-     * has a fixed share of the row, so nothing scrolls and nothing is cut at an edge.
-     */
-    val ROW_ONE: List<KeyDef> = listOf("Esc", "Bksp", "Enter").map { l -> PRIMARY.first { it.label == l } }
+    /** Shown first on the key strip, with Ctrl and then the [ARROWS]: they are on screen without scrolling. */
+    val ROW_ONE: List<KeyDef> = listOf("Esc", "Tab").map { l -> PRIMARY.first { it.label == l } }
 
-    /** Second row: the rest of [PRIMARY], then [NAVIGATION], then the Fn toggle (drawn separately). */
-    val ROW_TWO: List<KeyDef> by lazy { PRIMARY.filter { it !in ARROWS && it !in ROW_ONE } + NAVIGATION }
+    /**
+     * After the arrows on the strip, before [FUNCTION]. Enter comes first: it is what a screen asks for while the
+     * keyboard is down. Backspace and Space come last, because the on-screen keyboard has them.
+     */
+    val ROW_TWO: List<KeyDef> by lazy {
+        fun key(label: String) = PRIMARY.first { it.label == label }
+        listOf(key("Enter"), key("^C")) + NAVIGATION + listOf(key("Bksp"), key("Space"))
+    }
 
     /** Navigation keys, always on the bar (UX phase 1): door games and full-screen editors use them. */
     val NAVIGATION: List<KeyDef> = listOf(
@@ -58,7 +61,7 @@ object TerminalKeys {
         KeyDef("End", "End", "$ESC[F"),
     )
 
-    /** Behind the F-keys toggle. */
+    /** At the end of the key strip. */
     val FUNCTION: List<KeyDef> = listOf(
         KeyDef("F1", "F1", "${ESC}OP"),
         KeyDef("F2", "F2", "${ESC}OQ"),

@@ -58,6 +58,7 @@ class PartialFiles(
     private val maxTotal: Long = FileTransfer.MAX_FILE,
     private val usable: (File) -> Long = File::getUsableSpace,
 ) {
+    /** [host]: the board. The session adds the protocol and port, so two boards on one host never share a copy. */
     fun forBoard(host: String): Partials = object : Partials {
         private fun kept(key: PartialKey) = File(dir, nameOf(host, key) + KEPT)
 

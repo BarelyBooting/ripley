@@ -232,7 +232,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         actions.execute {
             try {
                 init(gen, ver, profile.grid, profile.charset)
-                synchronized(engine) { files = newTransfer(gen, c, profile.host) }
+                synchronized(engine) { files = newTransfer(gen, c, "${if (profile.ssh) "ssh" else "telnet"}:${profile.host.trim()}:${profile.port}") }
                 if (gen == generation) c.start() else c.close()
             } catch (e: Exception) {
                 c.close()
@@ -377,7 +377,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     /** While a transfer owns the stream a typed key would land in the middle of it. */
     private fun transferBusy(): Boolean = _transfer.value?.busy == true
 
-    private fun newTransfer(gen: Int, c: Connection, host: String): FileTransfer? {
+    private fun newTransfer(gen: Int, c: Connection, board: String): FileTransfer? {
         if (gen != generation) return null
         val s = stream
         val t = FileTransfer(
@@ -398,7 +398,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             clean = { c.receivesBinary },
             show = { if (gen == generation) _transfer.value = it },
             clock = android.os.SystemClock::elapsedRealtime,
-            partials = partialFiles.forBoard(host),
+            partials = partialFiles.forBoard(board),
             frame = c::frame,
         )
         fileTransfer = t

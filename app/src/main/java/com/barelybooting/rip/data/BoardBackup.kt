@@ -22,6 +22,8 @@ object BoardBackup {
     const val HEADER = "ripley-backup 1"
     const val MAX_BYTES = 1024 * 1024
     const val MAX_BOARDS = 500
+    /** All boards together. The preview shows every one of them. */
+    const val MAX_QUICK = 500
     const val MAX_NAME = 60
     const val MAX_HOST = 253
     const val MAX_USER = 100
@@ -54,7 +56,7 @@ object BoardBackup {
         var texts = 0
         for (q in quick) {
             val f = listOf("quick", if (q.boardId == null) "" else number[q.boardId] ?: continue, q.label, q.text, flag(q.enter))
-            if (quickText(f, "") == null) continue
+            if (texts == MAX_QUICK || quickText(f, "") == null) continue
             lines += f
             texts++
         }
@@ -95,7 +97,11 @@ object BoardBackup {
                 }
                 "quick" -> {
                     val q = quickText(f, "q${quick.size}") ?: return null
-                    if (q.boardId != null && boards.none { it.id == q.boardId } || !QuickTexts.room(quick, q.boardId)) return null
+                    if (q.boardId != null && boards.none { it.id == q.boardId } || !QuickTexts.room(quick, q.boardId) ||
+                        quick.size == MAX_QUICK
+                    ) {
+                        return null
+                    }
                     quick += q
                 }
                 // Last, once, and right: a file that was cut short is not used.
@@ -188,7 +194,10 @@ object BoardBackup {
             }
         }
         if (added.isNotEmpty() && result.size > MAX_BOARDS) return null
-        val telnet = added.filter { t -> !t.ssh && result.any { it.ssh && it.host.equals(t.host, ignoreCase = true) } }
+        // "bbs.example.com." with its closing dot is the same host.
+        fun name(b: SavedBbs) = b.host.trimEnd('.').lowercase()
+        val ssh = result.filter { it.ssh }.map(::name).toSet()
+        val telnet = added.filter { !it.ssh && name(it) in ssh }
         return Plan(result, added, updated, file.boards.size - added.size - updated.size, telnet, ids)
     }
 

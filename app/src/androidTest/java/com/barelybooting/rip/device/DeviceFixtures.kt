@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.printToLog
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
@@ -471,4 +472,13 @@ internal fun ComposeTestRule.awaitStableBounds(text: String, timeoutMs: Long = 5
         last = now
     }
     log("awaitStableBounds('$text') still moving after $timeoutMs ms: $last")
+}
+
+/** 1.0: opens the panel behind the grid button (portrait; the landscape rail shows everything). No-op when it is open. */
+internal fun ComposeTestRule.openTools() {
+    fun shown(tag: String) = onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+    waitForIdle()
+    if (shown(com.barelybooting.rip.ui.TOOLS_PANEL_TAG) || !shown(com.barelybooting.rip.ui.TOOLS_BUTTON_TAG)) return
+    onNodeWithTag(com.barelybooting.rip.ui.TOOLS_BUTTON_TAG).performClick()
+    waitUntil(5_000) { shown(com.barelybooting.rip.ui.TOOLS_PANEL_TAG) }
 }

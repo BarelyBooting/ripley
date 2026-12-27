@@ -112,6 +112,7 @@ class BoardBackupTest {
         assertTrue(p.updated.isEmpty())
         // The default Telnet port of the same host counts as well; another host does not.
         assertEquals(1, BoardBackup.plan(mine, read(file(listOf(evil.copy(port = 23, host = "BBS.EXAMPLE.ORG"))))!!, newId)!!.telnetBesideSsh.size)
+        assertEquals(1, BoardBackup.plan(mine, read(file(listOf(evil.copy(port = 23, host = "bbs.example.org."))))!!, newId)!!.telnetBesideSsh.size)
         assertEquals(0, BoardBackup.plan(mine, read(file(listOf(telnet)))!!, newId)!!.telnetBesideSsh.size)
         // Another user on the same server is another login, so another board.
         assertEquals(1, BoardBackup.plan(mine, read(file(listOf(ssh.copy(sshUser = "root"))))!!, newId)!!.added.size)
@@ -179,6 +180,15 @@ class BoardBackupTest {
     }
 
     /** Random damage never throws, and what still reads is within every limit. */
+    @Test
+    fun quickTextsOfAllBoardsTogether_areLimited() {
+        fun many(boards: Int) = file(
+            (1..boards).map { ssh.copy(id = "$it", host = "h$it.example.org") }, emptyList(),
+        ).replace("end\t$boards\t0", (1..boards).joinToString("") { b -> (1..20).joinToString("") { "quick\t$b\t\tt$it\t1\n" } } + "end\t$boards\t${boards * 20}")
+        assertEquals(500, read(many(25))!!.quickTexts.size)
+        assertNull(read(many(26)))
+    }
+
     @Test
     fun randomDamage_isRefusedOrHarmless() {
         val r = Random(7)

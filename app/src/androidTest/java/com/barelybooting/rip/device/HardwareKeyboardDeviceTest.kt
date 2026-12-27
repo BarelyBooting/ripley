@@ -335,6 +335,7 @@ class HardwareKeyboardDeviceTest {
     fun afterSwitchingToComposeAndBack() {
         connect()
         stream = ::ansi
+        RawUi.tap(RawUi.steadyCentre(RawUi.tag(com.barelybooting.rip.ui.TOOLS_BUTTON_TAG)))
         repeat(rounds) { i ->
             RawUi.tap(RawUi.steadyCentre(RawUi.tag(INPUT_MODE_TAG)))
             RawUi.await(5_000, "Compose") { RawUi.centre(RawUi.tagWithState(INPUT_MODE_TAG, MODE_COMPOSE_STATE)) != null }
@@ -351,6 +352,7 @@ class HardwareKeyboardDeviceTest {
     fun afterAMouseClickOnAControl() {
         connect()
         type("mouse-before", word(0), shell = false)
+        RawUi.tap(RawUi.steadyCentre(RawUi.tag(com.barelybooting.rip.ui.TOOLS_BUTTON_TAG)))
         repeat(rounds) { i ->
             val p = RawUi.steadyCentre { n ->
                 n.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("Show ANSI text only") == true

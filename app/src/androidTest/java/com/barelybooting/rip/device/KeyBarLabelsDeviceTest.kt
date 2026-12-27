@@ -29,7 +29,7 @@ import org.junit.Test
  * 0.9.0 (owner test of rc7 on a physical phone: the Backspace label was clipped to "Bac" next to the fixed arrows).
  * Every label in the key bar must be drawn whole: no text layout that overflows its box, at whatever font scale the
  * device is set to (the qualification runs this class at font scale 1.0, 1.3 and 2.0), in portrait and landscape,
- * with the Fn row open. Every key keeps its TalkBack description.
+ * with the function keys shown. Every key keeps its TalkBack description.
  */
 class KeyBarLabelsDeviceTest {
 
@@ -69,9 +69,12 @@ class KeyBarLabelsDeviceTest {
             val layouts = mutableListOf<TextLayoutResult>()
             n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts)
             val l = layouts.single()
+            // The width the text needs. hasVisualOverflow is no use here: it is set for every text in a row that
+            // scrolls sideways, whole or not.
+            val drawn = l.multiParagraph.intrinsics.maxIntrinsicWidth
             val text = n.config.getOrNull(SemanticsProperties.Text)?.joinToString("").orEmpty()
-            if (l.hasVisualOverflow || l.lineCount != 1 || l.size.width > n.size.width + 1) {
-                bad += "'$text' overflow=${l.hasVisualOverflow} lines=${l.lineCount} text=${l.size} box=${n.size}"
+            if (drawn > n.size.width + 1 || l.lineCount != 1 || l.size.width > n.size.width + 1) {
+                bad += "'$text' drawn=$drawn lines=${l.lineCount} text=${l.size} box=${n.size}"
             }
         }
         log("KEYBAR $where fontScale=$scale labels=${nodes.size} clipped=${bad.size} ${bad.joinToString()}")
@@ -80,18 +83,17 @@ class KeyBarLabelsDeviceTest {
         val keys = TerminalKeys.ROW_ONE + TerminalKeys.ARROWS + TerminalKeys.ROW_TWO
         for (k in keys) compose.onNodeWithContentDescription(k.description).fetchSemanticsNode()
         compose.onNodeWithContentDescription("Control modifier").fetchSemanticsNode()
-        compose.onNodeWithContentDescription("Function and navigation keys").fetchSemanticsNode()
     }
 
     @Test
-    fun keyLabels_areWhole_portraitAndLandscape_withFnOpen() {
+    fun keyLabels_areWhole_portraitAndLandscape_withFunctionKeys() {
         openDemo()
-        checkLabels("portrait")
-        compose.onNodeWithContentDescription("Function and navigation keys").performClick()
         compose.awaitText("F10")
-        checkLabels("portrait, Fn open")
+        checkLabels("portrait")
         assertTrue("could not rotate", ui.setRotation(UiAutomation.ROTATION_FREEZE_90))
         compose.waitUntil(10_000) { compose.onRoot().fetchSemanticsNode().size.let { it.width > it.height } }
+        compose.onNodeWithContentDescription("Function and navigation keys").performScrollTo().performClick()
+        compose.awaitText("F10")
         checkLabels("landscape, Fn open")
         assertTrue(compose.onNodeWithTag(KEY_BAR_TAG).fetchSemanticsNode().size.width > 0)
     }

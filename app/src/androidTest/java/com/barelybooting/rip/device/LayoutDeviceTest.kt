@@ -243,6 +243,7 @@ class LayoutDeviceTest {
         while (System.currentTimeMillis() < end && !imeShown()) Thread.sleep(100)
         if (!imeShown()) {
             log("LAYOUT $label: Keyboard button raised no IME; using Compose mode's text field")
+            compose.openTools()
             compose.onNodeWithTag(com.barelybooting.rip.ui.INPUT_MODE_TAG).performClick()
             compose.waitForIdle()
             compose.onNodeWithTag(com.barelybooting.rip.ui.INPUT_TAG).performClick()
@@ -287,10 +288,13 @@ class LayoutDeviceTest {
         }
         com.barelybooting.rip.device.lab.hideIme()
         waitForImeHidden()
+        compose.openTools()
         if (compose.onNodeWithTag(com.barelybooting.rip.ui.INPUT_MODE_TAG).fetchSemanticsNode().config
                 .getOrNull(SemanticsProperties.StateDescription) == com.barelybooting.rip.ui.MODE_COMPOSE_STATE) {
+            compose.openTools()
             compose.onNodeWithTag(com.barelybooting.rip.ui.INPUT_MODE_TAG).performClick()
         }
+        compose.onNodeWithTag(com.barelybooting.rip.ui.TOOLS_BUTTON_TAG).performClick()   // closes the panel again
         Thread.sleep(800)
 
         // Zoomed, then Fit.
@@ -332,22 +336,21 @@ class LayoutDeviceTest {
             val masked = bounds(MASKED_BUTTON_TAG)
             val t = terminal()
             log("LAYOUT follow menu terminal=$t keys=$masked screen=${bmp.height}")
-            // 0.9.0 (owner test of rc7: a large empty gap between the session controls and the key bar with the
-            // keyboard hidden): the key bar now follows the controls directly, so no band of more than 16 dp between.
-            // Measured from the bottom of the whole session panel: the controls wrap onto two lines on a narrow screen,
-            // so the Password button is not always the lowest control (first run measured that row by mistake).
+            // 1.0 (owner, 2026-12-27): the session bar and the key strip sit together at the bottom of the screen, with
+            // no gap between them or under them; the space above them is the black of the terminal.
             val keys = bounds(KEY_BAR_TAG)
             val panel = bounds(SESSION_PANEL_TAG)
-            val dpx = appContext.resources.displayMetrics.density
-            log("LAYOUT follow gap: session panel bottom ${panel.bottom} key bar top ${keys.top}")
-            check("follow: gap ${keys.top - panel.bottom}px between controls and key bar with the keyboard hidden", keys.top - panel.bottom <= 16f * dpx && keys.top >= panel.bottom - 1f)
-            // rc7 (supersedes rc6's "terminal down to the key bar"): the picture is aspect-fitted and the status line
-            // and Disconnect sit right below it, in the space rc6 left black.
             val disc = bounds(DISCONNECT_TAG)
             val dp = appContext.resources.displayMetrics.density
+            log("LAYOUT follow panel=$panel keys=$keys disconnect=$disc")
+            check("follow: controls ${panel.height / dp} dp tall", panel.height <= 100f * dp)
+            check("follow: ${keys.top - disc.bottom}px between the session bar and the keys", keys.top - disc.bottom in -1f..8f * dp)
+            check("follow: key strip ends at ${keys.bottom}, the controls at ${panel.bottom}", kotlin.math.abs(keys.bottom - panel.bottom) <= 1f)
+            check("follow: controls end at ${panel.bottom}, not at the bottom", panel.bottom >= bmp.height - 64f * dp)
             val slot = com.barelybooting.rip.ui.SessionControls.slotHeight(t.width, com.barelybooting.rip.ui.ScreenMode.PICTURE)
             check("follow: terminal ${t.height} not aspect-fitted to $slot", kotlin.math.abs(t.height - slot) <= 2f)
-            check("follow: Disconnect top ${disc.top} not right below the picture (${t.bottom})", disc.top >= t.bottom - 1f && disc.top <= t.bottom + 48f * dp)
+            val between = bmp.getPixel(bmp.width / 2, ((t.bottom + panel.top) / 2).toInt()) and 0xFFFFFF
+            check("follow: the space above the controls is not black", panel.top - t.bottom < 4f || between == 0)
             check("follow: no red button where a tap lands", near(bmp.getPixel(ripPoint(200, 100).x.toInt(), ripPoint(200, 100).y.toInt()), red))
             tapButton("follow-menu")
             var end = System.currentTimeMillis() + 8000

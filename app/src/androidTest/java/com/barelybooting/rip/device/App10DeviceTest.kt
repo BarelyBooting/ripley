@@ -172,6 +172,7 @@ class App10DeviceTest {
         val file = File(dir, "session.txt")
         compose.runOnUiThread { vm.startSaving(Uri.fromFile(file), LogForm.TEXT) }
         await("saving") { vm.saving.value is LogState.Saving }
+        compose.openTools()
         compose.onNodeWithTag(SAVE_SESSION_TAG).assertIsDisplayed()
         board("\r\nBefore\r\nPassword: ")
         onScreen("Password:")
@@ -197,12 +198,14 @@ class App10DeviceTest {
         runBlocking { QuickTextStore(appContext).update { listOf(QuickText("q", "", "guest42", true, null)) } }
         connect()
         val vm = sessionVm()
+        compose.openTools()
         compose.onNodeWithTag(QUICK_BUTTON_TAG).performClick()
         awaitTag(QUICK_ITEM_TAG)
         compose.onNodeWithTag(QUICK_ITEM_TAG).performClick()
         await("sent") { "guest42\r" in got() }
         board("\r\nPassword: ")
         onScreen("Password:")
+        compose.openTools()
         compose.onNodeWithTag(QUICK_BUTTON_TAG).performClick()
         awaitTag(QUICK_REFUSED_TAG)
         assertTrue(compose.onAllNodesWithTag(QUICK_ITEM_TAG).fetchSemanticsNodes().isEmpty())

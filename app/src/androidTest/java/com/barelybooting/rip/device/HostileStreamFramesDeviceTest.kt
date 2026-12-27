@@ -104,6 +104,7 @@ class HostileStreamFramesDeviceTest {
             return RawUi.presentedAfter(RawUi.tap(p), GIVE_UP_MS, result)
                 .also { log("HOSTILE-FRAME $name $tapTag shown after $it ms; worst stall $before ms before the tap, ${watch.worst.get()} ms after") }
         }
+        check(step(com.barelybooting.rip.ui.TOOLS_BUTTON_TAG, RawUi.tag(INPUT_MODE_TAG)) != null) { "the controls panel did not open" }
         val input = step(INPUT_MODE_TAG, RawUi.tagWithState(INPUT_MODE_TAG, MODE_COMPOSE_STATE))
         // rc7: a live session asks first. Two numbers (owner requirement 2026-12-13), no decision time in either: the
         // Disconnect tap to the question's own window, and the confirming tap to the BBS list.
