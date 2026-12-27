@@ -107,16 +107,25 @@ class ClosedSurfaceTest {
     private val documentNever = listOf("toUri(", "Uri.", "Uri(", "takePersistable", "FLAG_GRANT")
     private val pickerAllowed = "ui/TransferDialogs.kt"
     private val keyPickerAllowed = "ui/SshKeyScreen.kt"
+
+    /** 1.0: the session file is only ever created; the board-list backup is created and read back. */
+    private val sessionFilePickerAllowed = "ui/SessionLogControls.kt"
+    private val backupPickerAllowed = "ui/BackupScreen.kt"
+
+    /** 1.0: the classes that may hold the one way to documents, [documentsAllowed]. */
+    private val documentUsers = setOf("session/SessionViewModel.kt", "session/BackupViewModel.kt", documentsAllowed)
     private val pickerTokens = listOf("CreateDocument", "OpenDocument", "ActivityResultContracts", "GetContent")
 
     private fun documentHits(rel: String, code: String): List<String> {
         val hits = ArrayList<String>()
         // Which pickers a file may open: the transfer dialogs both, the key import (#11) only the one that opens a file.
         val pickers = when (rel) {
-            pickerAllowed -> setOf("CreateDocument", "OpenDocument")
+            pickerAllowed, backupPickerAllowed -> setOf("CreateDocument", "OpenDocument")
             keyPickerAllowed -> setOf("OpenDocument")
+            sessionFilePickerAllowed -> setOf("CreateDocument")
             else -> null
         }
+        if (rel !in documentUsers && Regex("""\bTransferFiles\(""").containsMatchIn(code)) hits += "TransferFiles in $rel"
         if (pickers == null) for (t in pickerTokens) if (code.contains(t)) hits += "$t in $rel"
         if (pickers != null) for (m in Regex("""ActivityResultContracts\.(\w+)""").findAll(code)) {
             if (m.groupValues[1] !in pickers) hits += "${m.value} in $rel"
@@ -215,6 +224,31 @@ class ClosedSurfaceTest {
         assertTrue(scan("ui/SshKeyImport.kt", keyPicker).isNotEmpty())
         assertTrue(scan("ui/TransferDialogs.kt", "ActivityResultContracts.OpenDocumentTree()").isNotEmpty())
         assertTrue(scan("ui/TransferDialogs.kt", "context.contentResolver").isNotEmpty())
+    }
+
+    /** 1.0: the session file and the board-list backup, both ways. */
+    @Test
+    fun theSessionFileAndBackupPickersAreOneFileEach() {
+        val create = "rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(\"text/plain\"))"
+        val open = "rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument())"
+        assertEquals(emptyList<String>(), scan("ui/SessionLogControls.kt", create))
+        assertTrue(scan("ui/SessionLogControls.kt", open).isNotEmpty(), "a session file is never read back")
+        assertEquals(emptyList<String>(), scan("ui/BackupScreen.kt", "$create\n$open"))
+        for (f in listOf("ui/SettingsScreen.kt", "ui/QuickTextUi.kt", "session/SessionLog.kt", "session/BackupViewModel.kt", "data/BoardBackup.kt")) {
+            assertTrue(scan(f, create).isNotEmpty(), f)
+            assertTrue(scan(f, open).isNotEmpty(), f)
+        }
+        val others = listOf(
+            "ActivityResultContracts.OpenDocumentTree()", "ActivityResultContracts.OpenMultipleDocuments()", "context.contentResolver",
+            "startActivity(i)", "File(p).writeText(x)", "TransferFiles(app)",
+        )
+        for (f in listOf("ui/SessionLogControls.kt", "ui/BackupScreen.kt")) for (bad in others) {
+            assertTrue(scan(f, "$create\n$bad").isNotEmpty(), "$f $bad")
+        }
+        val use = "private val files = TransferFiles(application)"
+        assertEquals(emptyList<String>(), scan("session/BackupViewModel.kt", use))
+        assertTrue(scan("session/SessionLog.kt", use).isNotEmpty())
+        assertTrue(scan("session/BackupViewModel.kt", "context.contentResolver.openInputStream(uri)").isNotEmpty())
     }
 
     @Test

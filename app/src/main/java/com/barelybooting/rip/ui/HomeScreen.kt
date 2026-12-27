@@ -44,6 +44,7 @@ import com.barelybooting.rip.session.GraphicsMode
 
 const val HOME_TAG = "home-screen"
 const val BBS_CARD_TAG = "bbs-card"
+const val SETTINGS_BUTTON_TAG = "home-settings"
 const val ADD_BBS_TEXT = "Add BBS"
 
 private fun GraphicsMode.short() = when (this) {
@@ -67,6 +68,7 @@ fun HomeScreen(
     onToggleFavourite: (SavedBbs) -> Unit,
     onDemo: () -> Unit,
     onAbout: () -> Unit,
+    onSettings: () -> Unit = {},
     onReport: (SavedBbs) -> Unit = {},
     /** #22: false for a blocked host; the caller then says so instead of connecting. */
     canConnect: (SavedBbs) -> Boolean = { true },
@@ -122,6 +124,9 @@ fun HomeScreen(
                 }
             }
 
+            TextButton(onClick = onSettings, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(SETTINGS_BUTTON_TAG)) {
+                Text(SettingsText.TITLE)
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // Kept low-key (0.9.0): text buttons, so Add BBS and the saved list stay the main things on screen.
                 TextButton(onClick = onDemo, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {

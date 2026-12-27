@@ -3,7 +3,6 @@ package com.barelybooting.rip.ui
 import android.app.Activity
 import android.content.ContextWrapper
 import android.graphics.Paint
-import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -224,7 +223,7 @@ private fun screenMode(frame: TerminalFrame?, forceText: Boolean, manualGraphics
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
+fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: com.barelybooting.rip.data.SavedBbs? = null) {
     val status by vm.status.collectAsStateWithLifecycle()
     val frame by vm.frame.collectAsStateWithLifecycle()
     val forceText by vm.forceText.collectAsStateWithLifecycle()
@@ -236,6 +235,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
     var controlsHidden by rememberSaveable { mutableStateOf(false) }
     var maskedOpen by remember { mutableStateOf(false) }
     var historyOpen by remember { mutableStateOf(false) }
+    val extras = remember { SessionExtras() } // 1.0: session file and quick texts (SessionLogControls.kt)
     // rc7: Disconnect (button or Back) asks first while a BBS session is live; the status line opens whole on a tap.
     var askDisconnect by remember { mutableStateOf(false) }
     var statusOpen by remember { mutableStateOf(false) }
@@ -344,7 +344,8 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
         if (history.record(text, masked = composerMasked, atPasswordPrompt = atPasswordPrompt)) {
             historyEntries = history.entries
         }
-        vm.send(text, enter)
+        // The line was hidden because the frame asked for a password: it stays hidden even if the board has moved on.
+        if (composerMasked) vm.sendMasked(MaskedSend.payload(text, enter)) else vm.send(text, enter)
     }
 
     val kind = StatusText.kind(status)
@@ -522,6 +523,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
             ) { Text(PasteText.BUTTON, maxLines = 1) }
             // #22: "Report this board" during a BBS session (not the offline demo).
             if (onReport != null) {
+                SessionExtraButtons(vm, extras, small)
                 TextButton(
                     onClick = onReport,
                     contentPadding = small,
@@ -690,13 +692,14 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
                         if (!controlsHidden && inputMode == InputMode.COMPOSE) inputRow()
                     }
                     if (controlsHidden) {
+                        val saving = savingNow(vm)
                         TextButton(
                             onClick = { controlsHidden = false },
                             modifier = Modifier.align(Alignment.TopEnd).heightIn(min = 48.dp)
                                 .testTag(CONTROLS_TOGGLE_TAG)
                                 .background(Color(0x99000000))
-                                .semantics { contentDescription = "Show controls" },
-                        ) { Text("☰", color = Color.White) }
+                                .semantics { contentDescription = if (saving) SessionLogText.HIDDEN_MARK else "Show controls" },
+                        ) { Text(if (saving) "● ☰" else "☰", color = Color.White) }
                     }
                 }
                 if (!controlsHidden) {
@@ -774,6 +777,8 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
         }
     }
 
+    ReportMaskedEntry(vm, maskedOpen)
+    SessionExtraDialogs(vm, extras, board, atPasswordPrompt)
     if (maskedOpen) {
         MaskedEntryDialog(
             title = "Hidden entry",
@@ -781,7 +786,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
             explanation = "Sent to the BBS as typed, then forgotten: not shown, not kept in history, not saved.",
             onSend = { text, enter ->
                 maskedOpen = false
-                vm.sendRaw(MaskedSend.payload(text, enter))
+                vm.sendMasked(MaskedSend.payload(text, enter))
             },
             onCancel = { maskedOpen = false },
         )
@@ -797,7 +802,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
     }
     if (scrollbackOpen) ScrollbackDialog(load = vm::scrollback, onClose = { scrollbackOpen = false })
     paste?.let { r ->
-        PasteDialog(r, hidden = atPasswordPrompt, onSend = { paste = null; vm.sendRaw(r.text) }, onCancel = { paste = null })
+        PasteDialog(r, hidden = atPasswordPrompt, onSend = { paste = null; if (atPasswordPrompt) vm.sendMasked(r.text) else vm.sendRaw(r.text) }, onCancel = { paste = null })
     }
     if (pasteEmpty) {
         AlertDialog(
@@ -966,12 +971,7 @@ private fun TerminalArea(
     onKey: (String) -> Unit,
     modifier: Modifier,
 ) {
-    val paint = remember {
-        Paint().apply {
-            typeface = Typeface.MONOSPACE
-            isAntiAlias = false
-        }
-    }
+    val paint = rememberTerminalPaint()
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     val gapPx = with(LocalDensity.current) { 4.dp.toPx() }
     val latestZoom by androidx.compose.runtime.rememberUpdatedState(zoom)
@@ -1128,7 +1128,7 @@ private fun DrawScope.drawGrid(
             )
             if (f.chars[i] != ' ') {
                 paint.color = Ansi.COLORS[f.fg[i] and 15]
-                drawContext.canvas.nativeCanvas.drawText(f.chars, i, 1, xx, yy + ch * 0.78f, paint)
+                drawTerminalChar(drawContext.canvas.nativeCanvas, f.chars, i, xx, yy, cw, ch, paint)
             }
         }
     }
