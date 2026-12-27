@@ -3,7 +3,6 @@ package com.barelybooting.rip.ui
 import android.app.Activity
 import android.content.ContextWrapper
 import android.graphics.Paint
-import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -966,12 +965,7 @@ private fun TerminalArea(
     onKey: (String) -> Unit,
     modifier: Modifier,
 ) {
-    val paint = remember {
-        Paint().apply {
-            typeface = Typeface.MONOSPACE
-            isAntiAlias = false
-        }
-    }
+    val paint = rememberTerminalPaint()
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     val gapPx = with(LocalDensity.current) { 4.dp.toPx() }
     val latestZoom by androidx.compose.runtime.rememberUpdatedState(zoom)
@@ -1128,7 +1122,7 @@ private fun DrawScope.drawGrid(
             )
             if (f.chars[i] != ' ') {
                 paint.color = Ansi.COLORS[f.fg[i] and 15]
-                drawContext.canvas.nativeCanvas.drawText(f.chars, i, 1, xx, yy + ch * 0.78f, paint)
+                drawTerminalChar(drawContext.canvas.nativeCanvas, f.chars, i, xx, yy, cw, ch, paint)
             }
         }
     }
