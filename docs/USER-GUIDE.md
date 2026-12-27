@@ -1,6 +1,6 @@
 # RIPley user guide
 
-This guide covers RIPley 0.9.1. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
+This guide covers RIPley 1.0.0. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
 
 ## Terms of use
 
@@ -156,7 +156,7 @@ When the board asks for a password, use the **Password** button to type it hidde
 
 ### Hardware keyboards
 
-USB and Bluetooth keyboards work in the terminal area: letters, Enter, Backspace, Esc, arrows, function keys and Ctrl combinations. See KNOWN-LIMITATIONS.md for an intermittent issue seen in testing.
+USB and Bluetooth keyboards work in the terminal area: letters, Enter, Backspace, Esc, arrows, function keys and Ctrl combinations. Keys typed while the screen is rotating can be lost.
 
 ### Back
 
@@ -182,12 +182,14 @@ RIPley adds new files and never writes over one by itself.
 
 Tap a RIP button or clickable area to use it. RIPley sends the board the reply that the picture defines. There is no mouse hover. If a tap does nothing, the picture may not define a clickable area there.
 
-Sound and music commands in RIP content are ignored. Text in RIP pictures uses freely licensed stand-in fonts, so it looks different from the original RIPterm. Built-in RIP icons are not included.
+The terminal bell and ANSI music play unless you turn sound off in Settings. Sound commands inside RIP content are ignored.
+
+Text in RIP pictures uses freely licensed stand-in fonts, so it looks different from the original RIPterm, and built-in RIP icons are not included. If you have original font (.CHR) or icon (.ICN) files, open **Your RIP fonts and icons** in About to add copies. They stay in the app until you remove them.
 
 ## What is not there yet
 
-No YMODEM-g, and no session logging. The terminal is a fixed 80x25 grid. [KNOWN-LIMITATIONS.md](../KNOWN-LIMITATIONS.md) has the full list.
+There is no YMODEM-g. [KNOWN-LIMITATIONS.md](../KNOWN-LIMITATIONS.md) has the full list.
 
 ## Your data
 
-Saved on the phone: your BBS entries, the SSH host keys you chose to trust and, if you made or imported one, your SSH key (encrypted). Files you download go where you choose to save them; a part of a broken download is kept only if you say so. Not saved: passwords and session contents. Nothing is sent anywhere except to the board you connect to. Cloud backup and device transfer are turned off. To erase everything, clear the app's storage in Android settings, or uninstall.
+Saved on the phone: your BBS entries, the SSH host keys you chose to trust and, if you made or imported one, your SSH key (encrypted). Files you download go where you choose to save them; a part of a broken download is kept only if you say so. Settings, quick texts and any RIP fonts and icons you add are saved too. Not saved: passwords, and session contents unless you use **Save session**. Nothing is sent anywhere except to the board you connect to. Cloud backup and device transfer are turned off. To erase everything, clear the app's storage in Android settings, or uninstall.

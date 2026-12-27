@@ -1,21 +1,23 @@
 # Known limitations
 
-This is RIPley 0.9.1, a public beta. 0.9.1 adds privacy and safety features (see [CHANGELOG.md](CHANGELOG.md)); the test results below are from 0.9.0 unless they say otherwise. These are the things we know about. If you hit something that is not here, please [open an issue](https://github.com/BarelyBooting/ripley/issues).
+These are the things we know about in RIPley 1.0.0. If you hit something that is not here, please [open an issue](https://github.com/BarelyBooting/ripley/issues).
 
 ## Features that are not there yet
 
-- **File transfers are ZMODEM only.** No XMODEM or YMODEM, no resume, one file per upload, and a 1 GB limit. Keep RIPley open during a transfer; if Android closes it, an incomplete file can remain.
+- **File transfers.** Only ZMODEM downloads can be continued, and only if the board can confirm the kept part. There is no YMODEM-g. XMODEM may leave filler at the end of a file. The limit is 1 GB per file. Keep RIPley open during a transfer; if Android closes it, an incomplete file can remain.
 - **One SSH key, Ed25519 only.** It cannot be exported or backed up, and using it does not ask for a fingerprint or PIN, so anyone with your unlocked phone can use it.
 - **Password managers can fill the connect form only,** not the password dialog for saved boards.
-- **Fixed 80x25 terminal.** The text grid does not resize, also after a rotation. Scrollback keeps the last 1,000 lines of the current session and is gone when the session ends. There is no session logging.
-- **No sound.** Sound and music commands in RIP content are ignored.
+- **The screen size is fixed while connected,** and RIP sessions are always 80x25. Blinking text does not blink. Right-to-left scripts are not shaped.
+- **Scrollback** keeps the last 1,000 lines of the current session, is gone when the session ends, and uses the phone's font.
+- **Session files leave out text around password entry,** usually including the login greeting. RIPley cannot recognize every password question; use the **Password** button. Session and backup files are not encrypted.
+- **Sound commands inside RIP content are ignored.** ANSI music always plays in the background, so the screen does not wait for it.
 - **64-bit only.** Builds are made for `arm64-v8a` (phones) and `x86_64` (emulators). There is no 32-bit ARM build. Android 10 (API 29) or newer is required. The release is one universal APK with both.
 - **The APK is not minified** (R8 is off), so it is larger than it needs to be.
 
 ## Graphics
 
-- **Fonts and icons are stand-ins.** The historical Borland BGI fonts and TeleGrafix icons cannot be redistributed, so RIPley uses freely licensed replacement fonts. Their sizes were tuned against measurements of RIPterm 1.54, but text in RIP pictures will not look exactly like RIPterm. Pictures that rely on RIPterm's built-in icons draw no icon.
-- **No full reference comparison.** Rendering is checked against stored hashes from our own test renders, plus spot comparisons with RIPterm 1.54 for fonts, line patterns and a few other features. Some sample pictures still show visible differences from RIPterm, mostly in text drawn with stroke fonts.
+- **Fonts and icons are stand-ins.** The historical Borland BGI fonts and TeleGrafix icons cannot be redistributed, so RIPley uses freely licensed replacement fonts. Their widths follow measurements of RIPterm 1.54, but the letter shapes differ. If you have the original files, you can add them in About, under your RIP fonts and icons.
+- **No full reference comparison.** Rendering is checked against stored hashes from our own test renders, plus spot comparisons with RIPterm 1.54 for fonts, line patterns and a few other features. A few fills still leak, button bevels differ, and Script capitals have other shapes than in RIPterm. RIPley does not show the pressed picture of an icon button.
 - **RIP 2.0 is experimental.** Support is based on a draft 2.0 text ("ALPHA 4") and has not been checked against a shipping 2.0 terminal.
 - **Coordinate sizes.** Streams that change the RIP coordinate size are converted to the default size. Commands that cannot be represented are dropped, not clamped: values above 1295, poly-bezier layouts, commands outside the RIP 2.0 table and base-64 numbers that are not coordinates. Such a picture draws without those commands, so it may be missing parts.
 - **No mouse hover.** RIP buttons and clickable areas respond to taps only.
@@ -31,19 +33,14 @@ This is RIPley 0.9.1, a public beta. 0.9.1 adds privacy and safety features (see
 
 ## Issues seen in testing
 
-- **One responsiveness test failure is still unexplained.** This test connects to a board that draws expensive RIP graphics without a pause, and checks that a tap shows its result, and that the Disconnect question appears, within 3 seconds each. In the final qualification rounds of 0.9.0 (release build, API 36 emulators) it passed on the wide emulator (tap 415 ms, question 1086 ms). On the narrow emulator it failed once: the Disconnect question took 6.2 seconds, while the app's main thread was never blocked for more than 122 ms. That run was not traced, so its cause is open.
-  - Two more runs on the same build and emulator were traced. One passed. The other failed on the tap step (4.2 seconds), and its trace shows why: the app handled the tap at once and kept drawing frames every 20 to 60 ms. The time went into the test framework waiting for the screen to go idle, which never happens while a board keeps drawing. That is a delay in the test, not in the app. The owner accepted this trace as qualifying evidence for 0.9.0.
-  - What you see on the phone is the frame timing, which was on time in every traced run. A better test, timed from the raw tap to the first frame that shows the result, is planned (see the issue tracker).
-
-- **Hardware keyboard typing on the wide emulator: open, not reproduced since RC7.** In RC7 testing the hardware-keyboard test failed 2 of 10 times inside longer runs on the wide (448 dp) emulator, and the build before failed it 2 of 8 times. Keyboard focus was on the terminal in every logged run, so the cause is unknown. On the 0.9.0 code it passed 15 of 15 runs on its own on each emulator and in every full test run, including both final rounds. It has not been seen on a phone. If it happens to you, a report with your keyboard and Android version would help.
-- **One masked-password check failure: open, not reproduced since RC7.** The test that checks a masked entry never reaches the history, the composer, the saved profiles or the log failed once in 7 RC7 runs and passed every time after, including every full test run on the 0.9.0 code and both final rounds. No cause was found.
-
-Fixed in 0.9.0: a tap in the hostile-stream test sometimes landed on the wrong control (1 of 4 RC7 runs), because the session controls moved when a RIP scene reset. The controls now stay in place.
+- **Hardware keyboard and rotation.** A key typed on a hardware keyboard while the screen is rotating can be lost or arrive out of order. This was seen on Android 12 emulators.
+- **Hardware keyboard and input methods.** In Instant mode the terminal takes keys from a hardware keyboard itself, so an input method cannot compose text from them. Use Compose mode for that.
+- **Very long board lists.** With about 90 saved boards the home screen is slow to open.
+- **One masked-password check failure from the 0.9.0 tests is still unexplained.** It has not come back in any later run, and no run has shown a password where it should not be. ([#2](https://github.com/BarelyBooting/ripley/issues/2))
 
 ## Physical device testing
 
-- **Android 10 to 15 are untested.** RIPley installs on Android 10 (API 29) and later, but this build was qualified only on Android emulators running API 36. It may work on older versions; we have not checked.
-- **No phone test of this exact build.** The owner tested the previous release candidate on a physical Android phone (RC7 build): SSH connection and login, RIPscrip graphics, menu navigation and an ANSI door game. 0.9.0 itself has been tested on emulators only. TalkBack, physical keyboards and other devices have not been tested by hand.
+- **Tested on emulators.** 1.0.0 was tested on emulators with Android 10 and Android 16. Its new features have not been tested by hand on a phone. TalkBack and physical keyboards have not been tested by hand either.
 
 ## Distribution
 

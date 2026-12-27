@@ -1,6 +1,21 @@
 # Changelog
 
-## 0.9.2 (in development)
+## 1.0.0 (version code 1000099)
+
+Everything listed under 0.9.2-rc1 below, and:
+
+- Sound: the terminal bell and ANSI music. Sound can be turned off in Settings and is silent while RIPley is off screen.
+- Choose the screen size (80x25, 80x50, 132x25, 132x50) and text encoding (classic CP437 or UTF-8) for each board.
+- 256 colors, true color, scroll regions and line editing sequences now work. A full-width line followed by a color change no longer loses its last character.
+- Continue a broken ZMODEM download, send or receive several files at once, and use XMODEM, XMODEM-1K and YMODEM from the new **Transfer** button.
+- RIP screens are drawn much closer to RIPterm 1.54: fills, colors, circles, buttons and text widths. You can add your own RIP fonts and icons in About. A [table](docs/RIP-COMPATIBILITY.md) lists how each RIPscrip command is handled. ([#3](https://github.com/BarelyBooting/ripley/issues/3), [#4](https://github.com/BarelyBooting/ripley/issues/4), [#5](https://github.com/BarelyBooting/ripley/issues/5), [#6](https://github.com/BarelyBooting/ripley/issues/6), [#7](https://github.com/BarelyBooting/ripley/issues/7))
+- Settings screen with sound, green and amber themes and a classic PC font. ([#10](https://github.com/BarelyBooting/ripley/issues/10))
+- Save a session to a file as text or ANSI, without password entry.
+- Quick texts: short texts you send with a tap.
+- Back up your board list to a file and restore it.
+- Keys from a hardware keyboard no longer arrive late or go missing while the on-screen keyboard is starting. ([#1](https://github.com/BarelyBooting/ripley/issues/1))
+
+## 0.9.2-rc1 (version code 90201, closed test only)
 
 - ZMODEM file transfers. When a board starts a download or upload, RIPley asks first, and you choose the file or where to save it. No storage permission is needed. ([#9](https://github.com/BarelyBooting/ripley/issues/9))
 - Sessions stay connected while you use another app. Android 15 and later used to cut the connection a few seconds after you left RIPley. A small notification service runs while a session is open and stops when it ends.

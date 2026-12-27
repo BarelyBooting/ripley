@@ -2,11 +2,11 @@
 
 A modern Android terminal for classic bulletin board systems.
 
-RIPley: Retro BBS Terminal connects to BBSes over SSH or Telnet. It shows ANSI text in an 80x25 grid and draws RIPscrip graphics, the 640x400 vector pictures with clickable buttons that some boards sent in the 1990s. Plenty of boards still run today, many of them reachable over the internet. RIPley is meant to be a decent native Android client for them, RIP graphics included.
+RIPley: Retro BBS Terminal connects to BBSes over SSH or Telnet. It shows ANSI text, plays ANSI music and draws RIPscrip graphics, the 640x400 vector pictures with clickable buttons that some boards sent in the 1990s. Plenty of boards still run today, many of them reachable over the internet. RIPley is meant to be a decent native Android client for them, RIP graphics included.
 
 It is free software. RIPley's own code is under the MIT License.
 
-**Status: public beta, v0.9.1.** Version 0.9.1 is a privacy and safety update to 0.9.0 (see [CHANGELOG.md](CHANGELOG.md)). 0.9.0 was tested on emulators and, as the RC7 build, on a physical Android phone, and it still has rough edges. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
+**Status: 1.0.0 is in closed testing on Google Play.** The latest download on GitHub is the public beta 0.9.1. [CHANGELOG.md](CHANGELOG.md) lists what 1.0.0 adds, and the user guide and known limitations describe 1.0.0. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
 
 | | |
 |---|---|
