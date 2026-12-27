@@ -166,12 +166,17 @@ USB and Bluetooth keyboards work in the terminal area: letters, Enter, Backspace
 
 ## File transfers
 
-RIPley receives and sends files with ZMODEM. Start the download or upload on the board as usual.
+RIPley receives and sends files with ZMODEM, YMODEM, XMODEM-1K and XMODEM. Use ZMODEM when the board offers it: it starts by itself, is the fastest, and is the only one that can go on with a broken download. Start the download or upload on the board as usual.
 
-- **Download:** RIPley asks before it answers the board. For each file it shows the name and size, and you choose where to save it or skip it.
-- **Upload:** when the board is ready, RIPley asks you to pick one file.
+- **ZMODEM download:** RIPley asks before it answers the board. For each file it shows the name and size, and you choose where to save it or skip it. When more files follow, **Save all in one folder** answers for all the files the board announced (up to 1 GB together). Android does not let apps use some places as a whole, such as Downloads itself; make a folder there and choose that.
+- **ZMODEM upload:** when the board is ready, RIPley asks you to pick one or more files.
+- **YMODEM and XMODEM:** start the transfer on the board first, then tap **Transfer**, choose the same protocol, and choose the direction. XMODEM sends one file without a name or size, and fills up its last block. RIPley tells you when a file may end in such filler and leaves it in place.
 
-**Cancel** stops a transfer and deletes the incomplete download. Keep RIPley open until it finishes. RIPley sees only the files you pick and never opens a finished download. Scan files from boards before you open them.
+RIPley adds new files and never writes over one by itself.
+
+**When a download breaks off**, RIPley removes the incomplete file. If it was a ZMODEM download, RIPley offers to keep the part that arrived, in its own private storage. Start the same download on the same board again and choose **Continue**. RIPley first asks the board to confirm the part, and starts from the beginning if the board cannot. Kept parts are deleted after 14 days, when they pass 1 GB together (the oldest first), and by **Clear connection data** under About.
+
+**Cancel** stops a transfer at any time. Keep RIPley open until it finishes. RIPley sees only the files and folders you pick and never opens a finished download. Scan files from boards before you open them.
 
 ## RIP graphics
 
@@ -181,8 +186,8 @@ Sound and music commands in RIP content are ignored. Text in RIP pictures uses f
 
 ## What is not there yet
 
-No XMODEM or YMODEM, no resuming of a broken transfer, and no session logging. The terminal is a fixed 80x25 grid. [KNOWN-LIMITATIONS.md](../KNOWN-LIMITATIONS.md) has the full list.
+No YMODEM-g, and no session logging. The terminal is a fixed 80x25 grid. [KNOWN-LIMITATIONS.md](../KNOWN-LIMITATIONS.md) has the full list.
 
 ## Your data
 
-Saved on the phone: your BBS entries, the SSH host keys you chose to trust and, if you made or imported one, your SSH key (encrypted). Files you download go where you choose to save them. Not saved: passwords and session contents. Nothing is sent anywhere except to the board you connect to. Cloud backup and device transfer are turned off. To erase everything, clear the app's storage in Android settings, or uninstall.
+Saved on the phone: your BBS entries, the SSH host keys you chose to trust and, if you made or imported one, your SSH key (encrypted). Files you download go where you choose to save them; a part of a broken download is kept only if you say so. Not saved: passwords and session contents. Nothing is sent anywhere except to the board you connect to. Cloud backup and device transfer are turned off. To erase everything, clear the app's storage in Android settings, or uninstall.

@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.barelybooting.rip.data.ConnectionData
 import com.barelybooting.rip.data.ProfileStore
+import com.barelybooting.rip.session.PartialFiles
 import java.io.File
 
 /**
@@ -196,13 +197,14 @@ object ClearDataText {
     const val HEADING = "Connection data"
     const val EXPLAIN =
         "RIPley remembers the last board you connected to (host, port, protocol and SSH username) and the SSH host " +
-            "keys you chose to trust. Deleting a board also removes its last-connection record. Your saved BBS list " +
+            "keys you chose to trust, and it holds unfinished downloads you kept, for up to " +
+            "${PartialFiles.MAX_AGE_DAYS} days. Deleting a board also removes its last-connection record. Your saved BBS list " +
             "is not changed here."
     const val BUTTON = "Clear connection data"
     const val TITLE = "Clear connection data?"
     const val BODY =
-        "This removes the record of your last connection: host, port, protocol and SSH username. " +
-            "Your saved BBS list is not changed."
+        "This removes the record of your last connection: host, port, protocol and SSH username, " +
+            "and any unfinished downloads you kept. Your saved BBS list is not changed."
     const val HOST_KEYS = "Also remove all trusted SSH host keys"
     const val HOST_KEYS_NOTE =
         "If you remove them, each SSH board shows its key fingerprint again the next time you connect, and you " +
@@ -272,7 +274,10 @@ private fun ClearConnectionData(onCleared: () -> Unit) {
                         asking = false
                         scope.launch {
                             result = try {
-                                ConnectionData.clear(ProfileStore(context), File(context.filesDir, "known_hosts"), alsoKeys)
+                                ConnectionData.clear(
+                                    ProfileStore(context), File(context.filesDir, "known_hosts"), alsoKeys,
+                                    PartialFiles(File(context.filesDir, PartialFiles.DIR)),
+                                )
                                 if (alsoKeys) ClearDataText.DONE_WITH_KEYS else ClearDataText.DONE
                             } catch (e: Exception) {
                                 if (e is kotlinx.coroutines.CancellationException) throw e
