@@ -84,6 +84,15 @@ jobs:
       - name: Unit tests
         run: ./gradlew --no-daemon --console=plain :app:testDebugUnitTest
 
+      # A skipped test does not fail Gradle. This lists every skip in the job summary and fails on one that
+      # tools/ci/expected-skips.txt does not name, or when there are no results to read.
+      - name: Skipped unit tests are the expected ones
+        run: |
+          set -euo pipefail
+          python3 -I tools/ci/check_skips.py --selftest
+          python3 -I tools/ci/check_skips.py --results app/build/test-results/testDebugUnitTest \
+            --expected tools/ci/expected-skips.txt
+
       - name: Lint
         run: ./gradlew --no-daemon --console=plain :app:lintDebug
 

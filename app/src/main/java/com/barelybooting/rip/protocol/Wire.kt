@@ -20,10 +20,13 @@ class Wire(
     private val remote = BooleanArray(256)
     private val sub = ByteArrayOutputStream()
 
-    private fun raw(vararg b: Int) {
-        for (x in b) out.write(x)
+    /** One message, one write: the socket stream is unbuffered, so each write can be its own segment (#15). */
+    private fun emit(bytes: ByteArray) {
+        out.write(bytes)
         out.flush()
     }
+
+    private fun raw(vararg b: Int) = emit(ByteArray(b.size) { b[it].toByte() })
 
     @Synchronized
     fun accept(input: Int) {
@@ -46,9 +49,11 @@ class Wire(
             5 -> when {
                 b == 240 -> {
                     if (option == 24 && local[24] && sub.size() == 1 && sub.toByteArray()[0].toInt() == 1) {
-                        out.write(byteArrayOf(255.toByte(), 250.toByte(), 24, 0))
-                        out.write("ANSI".toByteArray(StandardCharsets.US_ASCII))
-                        raw(255, 240)
+                        emit(
+                            byteArrayOf(255.toByte(), 250.toByte(), 24, 0) +
+                                "ANSI".toByteArray(StandardCharsets.US_ASCII) +
+                                byteArrayOf(255.toByte(), 240.toByte()),
+                        )
                     }
                     state = 0
                 }
@@ -115,16 +120,17 @@ class Wire(
 
     @Synchronized
     fun send(bytes: ByteArray) {
+        val escaped = ByteArrayOutputStream(bytes.size + 8)
         for (i in bytes.indices) {
             val b = bytes[i].toInt() and 255
-            out.write(b)
-            if (b == 255) out.write(255)
+            escaped.write(b)
+            if (b == 255) escaped.write(255)
             if (b == 13 && !local[0] &&
                 (i + 1 == bytes.size || (bytes[i + 1].toInt() != 10 && bytes[i + 1].toInt() != 0))
             ) {
-                out.write(0)
+                escaped.write(0)
             }
         }
-        out.flush()
+        emit(escaped.toByteArray())
     }
 }

@@ -1,0 +1,8 @@
+# Unit tests that may skip in CI, one per line as fully.qualified.Class#method. tools/ci/check_skips.py fails the
+# job when any other test skips, and when a line here names a test that no longer exists.
+# Why each one skips is in docs/BUILD.md, "What CI does not test".
+
+# Needs a private collection of historical RIP files (RIPLEY_CORPUS_DIR).
+com.barelybooting.rip.protocol.RipMuxSplitTest#corpusStreamsInvariantUnderSplits
+# Needs a private capture of a live board (-Dripley.prodCapture).
+com.barelybooting.rip.session.RipTextWindowTest#productionCaptureMainMenuShowsNoStaleText

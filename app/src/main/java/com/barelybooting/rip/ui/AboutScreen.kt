@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
@@ -51,6 +52,12 @@ import java.io.File
  */
 @Composable
 fun AboutScreen(onBack: () -> Unit, blocked: Set<String> = emptySet(), onUnblock: (String) -> Unit = {}) {
+    // #16: the trusted-keys screen replaces About until Back.
+    var showKeys by rememberSaveable { mutableStateOf(false) }
+    if (showKeys) {
+        TrustedKeysScreen(onBack = { showKeys = false })
+        return
+    }
     BackHandler(enabled = true) { onBack() }
     var showTerms by remember { mutableStateOf(false) }
     val context = LocalContext.current
@@ -155,6 +162,12 @@ fun AboutScreen(onBack: () -> Unit, blocked: Set<String> = emptySet(), onUnblock
 
         Text("Storage check", style = MaterialTheme.typography.titleMedium)
         storage.forEach { Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth()) }
+        Spacer(Modifier.height(12.dp))
+
+        OutlinedButton(
+            onClick = { showKeys = true },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(TRUSTED_KEYS_BUTTON_TAG),
+        ) { Text(TrustedKeysText.TITLE) }
         Spacer(Modifier.height(12.dp))
 
         ClearConnectionData(onCleared = { cleared++ })
