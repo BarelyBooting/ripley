@@ -15,6 +15,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.barelybooting.rip.MainActivity
 import com.barelybooting.rip.device.appContext
+import com.barelybooting.rip.device.awaitHome
 import com.barelybooting.rip.device.awaitStableBounds
 import com.barelybooting.rip.device.log
 import com.barelybooting.rip.device.openAddBbs
@@ -48,6 +49,9 @@ import java.security.MessageDigest
  *
  *   adb reverse tcp:2424 tcp:2424
  *   -e boardPort 2424 -e boardUser NAME -e boardPassword THROWAWAY
+ *
+ * The resume test needs a second program that sends one file by ZMODEM (lsz) and cuts every other call halfway:
+ *   -e resumePort 2425 -e resumeSha SHA-256
  */
 @RunWith(AndroidJUnit4::class)
 class BoardLabDeviceTest {
@@ -60,7 +64,6 @@ class BoardLabDeviceTest {
 
     @Before
     fun prereq() {
-        assumeTrue("no board given: could-not-run", args.getString("boardPort") != null && args.getString("boardUser") != null)
         InstrumentationRegistry.getInstrumentation().uiAutomation.setRotation(UiAutomation.ROTATION_FREEZE_0)
     }
 
@@ -89,10 +92,16 @@ class BoardLabDeviceTest {
     private fun type(s: String) = compose.runOnUiThread { vm.sendRaw(s) }
 
     private fun connect(graphics: GraphicsMode, size: TermSize, charset: Charset) {
+        assumeTrue("no board given: could-not-run", args.getString("boardPort") != null && args.getString("boardUser") != null)
+        dial(args.getString("boardPort")!!, graphics, size, charset)
+        signIn()
+    }
+
+    private fun dial(port: String, graphics: GraphicsMode, size: TermSize, charset: Charset) {
         compose.openAddBbs()
         compose.onNodeWithText("Telnet (unencrypted)").performClick()
         compose.typeInto("BBS host or IP", args.getString("boardHost") ?: "127.0.0.1")
-        compose.typeInto("Port", args.getString("boardPort")!!)
+        compose.typeInto("Port", port)
         hideIme()
         compose.onNodeWithTag(ADVANCED_TAG).performScrollTo().performClick()
         compose.waitForIdle()
@@ -104,6 +113,9 @@ class BoardLabDeviceTest {
         compose.onNodeWithText("Connect").performClick()
         compose.waitForIdle()
         compose.onNode(hasText("Connect") and hasAnyAncestor(isDialog())).performClick()
+    }
+
+    private fun signIn() {
         await("the handle question", 40_000) { "Enter your handle" in screen() }
         type(args.getString("boardUser") + "\r")
         await("the password question") { rows().any { it.trimStart().startsWith("Password") } }
@@ -243,6 +255,47 @@ class BoardLabDeviceTest {
             await("the board's verdict") { "That is the board's LABBYTES.BIN, byte for byte." in screen() }
             await("protocols") { atPrompt("Protocols") }
         }
+    }
+
+    @Test
+    fun aDownloadCutByADroppedCall_goesOnFromTheKeptPart() {
+        val port = args.getString("resumePort")
+        val sha = args.getString("resumeSha")
+        assumeTrue("no resume board given: could-not-run", port != null && sha != null)
+        val first = File(dir, "cut.bin")
+        dial(port!!, GraphicsMode.ANSI_ONLY, TermSize.S80X25, Charset.CP437)
+        await("the offer") { vm.transfer.value is TransferState.Offer }
+        compose.runOnUiThread { vm.acceptDownload() }
+        await("the file") { vm.transfer.value is TransferState.File }
+        assertEquals(null, (vm.transfer.value as TransferState.File).keptBytes)
+        compose.runOnUiThread { vm.saveTransferTo(Uri.fromFile(first), false) }
+        await("the call drops", 60_000) { vm.transfer.value is TransferState.Ended }
+        val cut = vm.transfer.value as TransferState.Ended
+        assertTrue("$cut", cut.fault != null && (cut.keep ?: 0) > 500_000)
+        compose.runOnUiThread { vm.keepPartialDownload() }
+        await("kept") { (vm.transfer.value as? TransferState.Ended)?.keep == null }
+        compose.runOnUiThread { vm.dismissTransfer() }
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.awaitHome()
+
+        val whole = File(dir, "whole.bin")
+        dial(port, GraphicsMode.ANSI_ONLY, TermSize.S80X25, Charset.CP437)
+        await("the second offer") { vm.transfer.value is TransferState.Offer }
+        compose.runOnUiThread { vm.acceptDownload() }
+        await("the file again") { vm.transfer.value is TransferState.File }
+        val kept = (vm.transfer.value as TransferState.File).keptBytes
+        assertEquals(cut.keep, kept)
+        compose.runOnUiThread { vm.saveTransferTo(Uri.fromFile(whole), true) }
+        await("the rest arrives", 90_000) { vm.transfer.value is TransferState.Ended }
+        assertEquals(null, (vm.transfer.value as TransferState.Ended).fault)
+        compose.runOnUiThread { vm.dismissTransfer() }
+        assertEquals(sha, sha(whole.readBytes()))
+        await("the board goes on") { "DONE" in screen() }
+        // The board counts the bytes on the line the second time. ZMODEM's escapes make them about a quarter more than
+        // the file's own (1.26 here): the rest of the file stays under 1.35 times itself, the whole file does not.
+        val sent = Regex("DONE (\\d+) bytes").find(screen())!!.groupValues[1].toLong()
+        assertTrue("sent $sent after keeping $kept of ${whole.length()}", sent < (whole.length() - kept!!) * 1.35)
+        log("BOARDLAB resume ok, kept $kept, second call sent $sent of ${whole.length()}")
     }
 
     private fun ended(what: String) {
