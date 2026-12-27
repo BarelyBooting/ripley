@@ -1,6 +1,7 @@
 package com.barelybooting.rip.protocol
 
 import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -287,6 +288,31 @@ class ZmodemTest {
         assertEquals(0, p.got.size())
     }
 
+    /** rz asks again for every few KB of stale data. One burst of requests gets one answer, once it is over. */
+    @Test
+    fun aBurstOfGoBackRequestsIsAnsweredOnce() {
+        val s = ZmodemSender("a", 100_000, { ByteArrayInputStream(ByteArray(100_000)) }, {}, object : ZmodemSender.Host {
+            override fun dropBlocks() {}
+            override fun fileDone() {}
+            override fun sessionDone() {}
+            override fun failed(fault: TransferFault) = throw AssertionError("$fault")
+        }, 1L shl 30)
+        fun goBack(to: Long, now: Long) = Zmodem.hexHeader(Zmodem.ZRPOS, to).let { s.accept(it, 0, now) }
+        s.start((Zmodem.CANFDX or Zmodem.CANOVIO or Zmodem.CANFC32).toLong() shl 24, 0)
+        goBack(0, 1)
+        assertTrue(s.nextBlock(1) != null && s.nextBlock(1) != null, "the first start does not wait")
+        for (t in 100L..1000L step 100) {
+            goBack(1024, t)
+            assertNull(s.nextBlock(t + 50), "sent into the burst at $t")
+        }
+        assertNull(s.nextBlock(1000 + ZmodemSender.QUIET_MS - 1))
+        assertTrue(s.nextBlock(1000 + ZmodemSender.QUIET_MS) != null)
+        // Data went out since: the same position again is a new error.
+        goBack(1024, 2000)
+        assertNull(s.nextBlock(2000))
+        assertTrue(s.nextBlock(2000 + ZmodemSender.QUIET_MS) != null)
+    }
+
     @Test
     fun damageBothWaysIsRepairedOrReportedNeverStored() {
         val file = Random(5).nextBytes(200_000)
@@ -529,8 +555,9 @@ class ZmodemTest {
         assertEquals(null, p.senderEnd)
         // With data in between each one is a real failure, and those are counted.
         repeat(ZmodemSender.MAX_ERRORS + 1) {
-            p.sender.nextBlock(0)
-            p.sender.accept(Zmodem.hexHeader(Zmodem.ZRPOS, 0), 0, 0)
+            val t = it * ZmodemSender.QUIET_MS
+            assertTrue(p.sender.nextBlock(t) != null || p.senderEnd != null)
+            p.sender.accept(Zmodem.hexHeader(Zmodem.ZRPOS, 0), 0, t)
         }
         assertEquals(TransferFault.TOO_MANY_ERRORS, p.senderEnd)
     }

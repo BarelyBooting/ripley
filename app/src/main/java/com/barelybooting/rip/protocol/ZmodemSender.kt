@@ -39,6 +39,7 @@ internal class ZmodemSender(
     private var farthest = 0L
     private var newFrame = true
     private var waiting = false
+    private var quietUntil = 0L
     private var crcWanted = -1L
     private var errors = 0
     private var retries = 0
@@ -73,6 +74,7 @@ internal class ZmodemSender(
         startedAt = 0
         newFrame = true
         waiting = false
+        quietUntil = 0
         crcWanted = -1
         state = State.OFFERED
         host.fileStarted(current)
@@ -118,7 +120,7 @@ internal class ZmodemSender(
             if (crcWanted >= 0) {
                 answerCrc()
                 null
-            } else if (state != State.SENDING || waiting || at - confirmed >= WINDOW) {
+            } else if (state != State.SENDING || waiting || now < quietUntil || at - confirmed >= WINDOW) {
                 null
             } else {
                 block()
@@ -296,13 +298,16 @@ internal class ZmodemSender(
     private fun position(arg: Long) {
         if (state != State.OFFERED && state != State.SENDING && state != State.SENT) return
         // rz repeats itself for every few KB of stale data. Nothing went out since the last time, so nothing changes.
-        if (state == State.SENDING && newFrame && !waiting && arg == at) return
+        if (state == State.SENDING && newFrame && !waiting && arg == at) {
+            if (quietUntil > 0) quietUntil = now + QUIET_MS
+            return
+        }
         // Past anything ever sent is not a position the board can be at. It may well be past [at]: a repeated ZRPOS
         // that arrives late moves us back behind a board that has gone on since. The first one may skip ahead (resume).
         val end = if (state == State.OFFERED) (files[current].size ?: maxSize) else farthest
         if (arg > end) return fail(TransferFault.PROTOCOL)
         refusedOnce {
-            if (state != State.OFFERED) host.dropBlocks() else startedAt = arg
+            if (state != State.OFFERED) { host.dropBlocks(); quietUntil = now + QUIET_MS } else startedAt = arg
             state = State.SENDING
             at = arg
             farthest = maxOf(farthest, at)
@@ -334,6 +339,12 @@ internal class ZmodemSender(
          */
         const val WINDOW = 32 * 1024L
         const val RETRY_MS = 10_000L
+
+        /**
+         * After going back, nothing is sent until the board has asked for nothing this long. Starting again at the first
+         * request made the fresh data stale at the next one, and so on until rz gave up: 8 of 604 damaged uploads, 1 of 604 since.
+         */
+        const val QUIET_MS = 200L
         const val MAX_RETRIES = 6
         const val MAX_ERRORS = 20
         private const val MIN_SEGMENT = 32
