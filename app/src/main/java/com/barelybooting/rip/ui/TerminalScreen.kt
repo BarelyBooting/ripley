@@ -3,7 +3,6 @@ package com.barelybooting.rip.ui
 import android.app.Activity
 import android.content.ContextWrapper
 import android.graphics.Paint
-import android.graphics.Typeface
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -19,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -33,6 +33,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
@@ -116,6 +123,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.barelybooting.rip.protocol.Ansi
+import com.barelybooting.rip.protocol.Cells
 import com.barelybooting.rip.session.ComposerHistory
 import com.barelybooting.rip.session.InputMode
 import com.barelybooting.rip.session.MaskedSend
@@ -199,6 +207,8 @@ const val ARROWS_TAG = "arrow-keys"
 const val SESSION_PANEL_TAG = "session-panel"
 /** 0.9.0 tag: the whole key bar (all its rows). */
 const val KEY_BAR_TAG = "key-bar"
+const val TOOLS_BUTTON_TAG = "tools-button"
+const val TOOLS_PANEL_TAG = "tools-panel"
 
 /** State descriptions of the RIP/ANSI view choice (rc7). */
 const val VIEW_RIP_STATE = "RIP graphics view"
@@ -224,7 +234,7 @@ private fun screenMode(frame: TerminalFrame?, forceText: Boolean, manualGraphics
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
+fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: com.barelybooting.rip.data.SavedBbs? = null) {
     val status by vm.status.collectAsStateWithLifecycle()
     val frame by vm.frame.collectAsStateWithLifecycle()
     val forceText by vm.forceText.collectAsStateWithLifecycle()
@@ -232,10 +242,12 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
     var input by remember { mutableStateOf("") }
     var ctrlArmed by remember { mutableStateOf(false) }
     var moreKeys by rememberSaveable { mutableStateOf(false) }
+    var toolsOpen by rememberSaveable { mutableStateOf(false) }
     var inputMode by rememberSaveable { mutableStateOf(InputMode.IMMEDIATE) }
     var controlsHidden by rememberSaveable { mutableStateOf(false) }
     var maskedOpen by remember { mutableStateOf(false) }
     var historyOpen by remember { mutableStateOf(false) }
+    val extras = remember { SessionExtras() } // 1.0: session file and quick texts (SessionLogControls.kt)
     // rc7: Disconnect (button or Back) asks first while a BBS session is live; the status line opens whole on a tap.
     var askDisconnect by remember { mutableStateOf(false) }
     var statusOpen by remember { mutableStateOf(false) }
@@ -253,7 +265,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
     var immediateView by remember { mutableStateOf<TerminalInputView?>(null) }
 
     val atPasswordPrompt = remember(frame) {
-        frame?.let { PasswordPrompt.detect(PasswordPrompt.rows(it.chars), it.cursorRow) } ?: false
+        frame?.let { PasswordPrompt.detect(PasswordPrompt.rows(it.chars, it.cols), it.cursorRow) } ?: false
     }
     // The composer hides its text while the screen asks for a password, and keeps that line out of history.
     val composerMasked = atPasswordPrompt
@@ -344,7 +356,8 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
         if (history.record(text, masked = composerMasked, atPasswordPrompt = atPasswordPrompt)) {
             historyEntries = history.entries
         }
-        vm.send(text, enter)
+        // The line was hidden because the frame asked for a password: it stays hidden even if the board has moved on.
+        if (composerMasked) vm.sendMasked(MaskedSend.payload(text, enter)) else vm.send(text, enter)
     }
 
     val kind = StatusText.kind(status)
@@ -454,7 +467,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
             // A failed or ended connection is always shown whole (rc6); any other status shows up to two lines and
             // opens whole on a tap (rc7: "Connected · <long hostname>:..." was cut, screenshot 09).
             val whole = wide || kind == StatusKind.FAILED || kind == StatusKind.ENDED
-            StatusLine(statusText, kind, full = whole, onOpen = { statusOpen = true })
+            StatusLine(statusText, kind, full = whole, short = if (wide) null else SessionControls.shortStatus(statusText, board?.displayName), onOpen = { statusOpen = true })
             if (raise.phase == KeyboardPhase.UNAVAILABLE) {
                 Text(
                     "No on-screen keyboard appeared. Use a hardware keyboard, or turn the on-screen one on in settings.",
@@ -494,6 +507,21 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
                 modifier = Modifier.testTag(DISCONNECT_TAG),
             ) { Text(SessionControls.endButtonLabel(status), maxLines = 1) }
         }
+        val fitButton: @Composable () -> Unit = {
+            TextButton(
+                onClick = { zoom = Zoom() },
+                contentPadding = small,
+                modifier = Modifier.testTag(FIT_BUTTON_TAG).semantics {
+                    contentDescription = "Fit the screen (undo zoom)"
+                },
+            ) { Text("Fit") }
+        }
+        val live = SessionControls.confirmsDisconnect(status)
+        val onPaste: () -> Unit = {
+            // Read only now, on the tap. Nothing is sent before the user has seen it (PasteDialog).
+            paste = TerminalClipboard.read(view.context)?.let(PasteText::prepare)
+            pasteEmpty = paste == null
+        }
         val controls: @Composable () -> Unit = {
             viewChoice()
             modeButton()
@@ -512,31 +540,28 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
                 modifier = Modifier.testTag(SCROLLBACK_BUTTON_TAG),
             ) { Text(ScrollbackWords.BUTTON, maxLines = 1) }
             TextButton(
-                onClick = {
-                    // Read only now, on the tap. Nothing is sent before the user has seen it (PasteDialog).
-                    paste = TerminalClipboard.read(view.context)?.let(PasteText::prepare)
-                    pasteEmpty = paste == null
-                },
+                onClick = onPaste,
                 contentPadding = small,
                 modifier = Modifier.testTag(PASTE_BUTTON_TAG),
             ) { Text(PasteText.BUTTON, maxLines = 1) }
+            // XMODEM and YMODEM have to be started by hand; ZMODEM starts by itself. Only while a BBS session is live.
+            if (SessionControls.confirmsDisconnect(status)) {
+                TextButton(
+                    onClick = vm::openTransferMenu,
+                    contentPadding = small,
+                    modifier = Modifier.testTag(TRANSFER_BUTTON_TAG).semantics { contentDescription = TransferText.MENU_TITLE },
+                ) { Text(TransferText.BUTTON, maxLines = 1) }
+            }
             // #22: "Report this board" during a BBS session (not the offline demo).
             if (onReport != null) {
+                SessionExtraButtons(vm, extras, small)
                 TextButton(
                     onClick = onReport,
                     contentPadding = small,
                     modifier = Modifier.testTag(REPORT_BUTTON_TAG).semantics { contentDescription = ReportText.TITLE },
                 ) { Text("Report", maxLines = 1) }
             }
-            if (zoom.zoomed) {
-                TextButton(
-                    onClick = { zoom = Zoom() },
-                    contentPadding = small,
-                    modifier = Modifier.testTag(FIT_BUTTON_TAG).semantics {
-                        contentDescription = "Fit the screen (undo zoom)"
-                    },
-                ) { Text("Fit") }
-            }
+            if (zoom.zoomed) fitButton()
         }
         val keyButtons: @Composable (List<KeyDef>) -> Unit = { keys ->
             keys.forEach { k ->
@@ -545,18 +570,6 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
                     onClick = { onKey(k.data) },
                     modifier = Modifier.defaultMinSize(minWidth = 48.dp).semantics { contentDescription = k.description },
                 )
-            }
-        }
-        // One row of keys sharing the width equally (weights), so none scrolls away or is cut at an edge.
-        val keyRow: @Composable (List<KeyDef>) -> Unit = { keys ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                keys.forEach { k ->
-                    KeyCell(
-                        label = k.label,
-                        onClick = { onKey(k.data) },
-                        modifier = Modifier.weight(1f).semantics { contentDescription = k.description },
-                    )
-                }
             }
         }
         val promptHint: @Composable () -> Unit = {
@@ -569,8 +582,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
                 )
             }
         }
-        val inputRow: @Composable () -> Unit = {
-            promptHint()
+        val composer: @Composable () -> Unit = {
             if (inputMode == InputMode.COMPOSE) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -614,46 +626,135 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
                 }
             }
         }
-        // rc7: the four arrows are a fixed group at the right end of the bar, never scrolled away; the rest scrolls.
-        val arrowKeys: @Composable (Modifier, Boolean) -> Unit = { m, share ->
-            Row(m.testTag(ARROWS_TAG), verticalAlignment = Alignment.CenterVertically) {
+        val arrowKeys: @Composable () -> Unit = {
+            Row(Modifier.testTag(ARROWS_TAG), verticalAlignment = Alignment.CenterVertically) {
                 TerminalKeys.ARROWS.forEach { k ->
-                    KeyCell(
-                        label = k.label,
-                        onClick = { onKey(k.data) },
-                        modifier = (if (share) Modifier.weight(1f) else Modifier.width(44.dp))
-                            .semantics { contentDescription = k.description },
-                    )
+                    KeyCell(k.label, { onKey(k.data) }, Modifier.width(44.dp).semantics { contentDescription = k.description })
                 }
             }
         }
-        // 0.9.0 key bar: fixed rows, every key a share of the width, nothing scrolls. Row one is Ctrl, Esc, Backspace,
-        // Enter and the four arrows; row two is Tab, Space, Ctrl-C, the navigation keys and Fn; Fn adds the function
-        // keys in two more rows. rc7's single scrolling row cut "Backspace" to "Bac" beside the fixed arrows.
-        val keyBar: @Composable () -> Unit = {
-            Column(Modifier.fillMaxWidth().testTag(KEY_BAR_TAG)) {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ctrlChip(Modifier.weight(1.4f))
-                    TerminalKeys.ROW_ONE.forEach { k ->
-                        KeyCell(
-                            label = k.label,
-                            onClick = { onKey(k.data) },
-                            modifier = Modifier.weight(1f).semantics { contentDescription = k.description },
+        // 1.0 portrait controls, the layout the owner asked for (2026-12-27): a session bar, and under it one strip of
+        // keys that scrolls sideways, both right above the keyboard. Everything else is behind the grid button.
+        val sessionBar: @Composable () -> Unit = {
+            val c = MaterialTheme.colorScheme
+            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                BarButton(
+                    ToolIcons.Keyboard, onKeyboard,
+                    Modifier.testTag(KEYBOARD_BUTTON_TAG).semantics {
+                        contentDescription = "Keyboard"
+                        stateDescription = raise.describe()
+                    },
+                )
+                Row(
+                    Modifier.weight(1f).padding(vertical = 4.dp).clip(CAP).background(c.surfaceContainerHighest),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) { if (atPasswordPrompt) promptHint() else statusLine() }
+                    if (savingNow(vm)) {
+                        val saving by vm.saving.collectAsStateWithLifecycle()
+                        TextButton(onClick = { extras.file = true }, contentPadding = small) {
+                            Text(SessionLogText.button(saving), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                        }
+                    }
+                    if (zoom.zoomed) fitButton()
+                    // Reads "Close" once the session has ended; a cross while it runs, and it asks first.
+                    val end = SessionControls.endButtonLabel(status)
+                    Box(
+                        Modifier.heightIn(min = 40.dp).widthIn(min = BAR_HEIGHT).testTag(DISCONNECT_TAG)
+                            .clickable(role = Role.Button, onClick = onDisconnect).semantics { contentDescription = end },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (live) {
+                            Icon(ToolIcons.Close, contentDescription = null, tint = c.error, modifier = Modifier.size(22.dp))
+                        } else {
+                            Text(end, color = c.primary, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp))
+                        }
+                    }
+                }
+                BarButton(
+                    ToolIcons.More, { toolsOpen = !toolsOpen },
+                    Modifier.testTag(TOOLS_BUTTON_TAG).semantics {
+                        contentDescription = "More controls"
+                        stateDescription = if (toolsOpen) "Shown" else "Hidden"
+                    },
+                    selected = toolsOpen,
+                )
+            }
+        }
+        // Part of the layout, not a popup: a popup would take the focus and lower the keyboard.
+        val toolsPanel: @Composable () -> Unit = {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp).testTag(TOOLS_PANEL_TAG)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    viewChoice()
+                    modeButton()
+                }
+                Row(Modifier.fillMaxWidth()) {
+                    val cell = Modifier.weight(1f)
+                    ToolCell(
+                        ScrollbackWords.BUTTON, ToolIcons.LinesUp, { toolsOpen = false; scrollbackOpen = true },
+                        cell.testTag(SCROLLBACK_BUTTON_TAG),
+                    )
+                    // XMODEM and YMODEM have to be started by hand; ZMODEM starts by itself.
+                    ToolCell(
+                        TransferText.BUTTON, ToolIcons.Transfer, { toolsOpen = false; vm.openTransferMenu() },
+                        cell.testTag(TRANSFER_BUTTON_TAG).semantics { contentDescription = TransferText.MENU_TITLE },
+                        enabled = live,
+                    )
+                    if (onReport != null) {
+                        val saving = savingNow(vm)
+                        ToolCell(
+                            if (saving) "Saving" else "Save session", ToolIcons.Save, { toolsOpen = false; extras.file = true },
+                            cell.testTag(SAVE_SESSION_TAG), selected = saving, enabled = saving || live,
+                        )
+                        ToolCell(
+                            QuickTextWords.BUTTON, ToolIcons.Quick, { toolsOpen = false; extras.quick = true },
+                            cell.testTag(QUICK_BUTTON_TAG),
+                        )
+                        ToolCell(
+                            "Report", ToolIcons.Report, { toolsOpen = false; onReport() },
+                            cell.testTag(REPORT_BUTTON_TAG).semantics { contentDescription = ReportText.TITLE },
                         )
                     }
-                    arrowKeys(Modifier.weight(4f), true)
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TerminalKeys.ROW_TWO.forEach { k ->
-                        KeyCell(
-                            label = k.label,
-                            onClick = { onKey(k.data) },
-                            modifier = Modifier.weight(1f).semantics { contentDescription = k.description },
-                        )
+            }
+        }
+        val keyStrip: @Composable () -> Unit = {
+            val scroll = rememberScrollState()
+            // The board asks for a password: its button is the first on the strip, so bring it back into view.
+            LaunchedEffect(atPasswordPrompt) { if (atPasswordPrompt) scroll.animateScrollTo(0) }
+            Row(
+                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).horizontalScroll(scroll)
+                    .padding(horizontal = 4.dp).testTag(KEY_BAR_TAG),
+            ) {
+                StripKey(
+                    if (atPasswordPrompt) "Password" else null, { maskedOpen = true },
+                    Modifier.testTag(MASKED_BUTTON_TAG).semantics { contentDescription = "Enter a password, hidden" },
+                    icon = ToolIcons.Password, selected = atPasswordPrompt,
+                )
+                val keys: @Composable (List<KeyDef>) -> Unit = { list ->
+                    list.forEach { k ->
+                        val arrow = ToolIcons.arrow(k.label)
+                        StripKey(if (arrow == null) k.label else null, { onKey(k.data) }, Modifier.semantics { contentDescription = k.description }, icon = arrow)
                     }
-                    moreChip(Modifier.weight(1f))
                 }
-                if (moreKeys) TerminalKeys.FUNCTION.chunked(7).forEach { keyRow(it) }
+                // The order fits a phone 360 dp wide: Ctrl stays clear of the cross above it, and all four arrows show unscrolled.
+                keys(TerminalKeys.ROW_ONE.take(1))
+                StripKey(
+                    SessionControls.ctrlLabel(ctrlArmed), { ctrlArmed = !ctrlArmed },
+                    Modifier.testTag(CTRL_TAG).semantics {
+                        contentDescription = "Control modifier"
+                        stateDescription = if (ctrlArmed) "Armed: the next typed letter is sent as a control code" else "Off"
+                    },
+                    selected = ctrlArmed,
+                )
+                keys(TerminalKeys.ROW_ONE.drop(1))
+                Row(Modifier.testTag(ARROWS_TAG)) { keys(TerminalKeys.ARROWS) }
+                StripKey(
+                    null, onPaste, Modifier.testTag(PASTE_BUTTON_TAG).semantics { contentDescription = PasteText.BUTTON },
+                    icon = ToolIcons.Paste,
+                )
+                keys(TerminalKeys.ROW_TWO)
+                keys(TerminalKeys.FUNCTION)
             }
         }
         val terminal: @Composable (Modifier) -> Unit = { m ->
@@ -687,16 +788,17 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
                     Column(Modifier.fillMaxSize()) {
                         terminal(Modifier.weight(1f).fillMaxWidth())
-                        if (!controlsHidden && inputMode == InputMode.COMPOSE) inputRow()
+                        if (!controlsHidden) { promptHint(); composer() }
                     }
                     if (controlsHidden) {
+                        val saving = savingNow(vm)
                         TextButton(
                             onClick = { controlsHidden = false },
                             modifier = Modifier.align(Alignment.TopEnd).heightIn(min = 48.dp)
                                 .testTag(CONTROLS_TOGGLE_TAG)
                                 .background(Color(0x99000000))
-                                .semantics { contentDescription = "Show controls" },
-                        ) { Text("☰", color = Color.White) }
+                                .semantics { contentDescription = if (saving) SessionLogText.HIDDEN_MARK else "Show controls" },
+                        ) { Text(if (saving) "● ☰" else "☰", color = Color.White) }
                     }
                 }
                 if (!controlsHidden) {
@@ -725,7 +827,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
                                 moreChip(Modifier.defaultMinSize(minWidth = 48.dp))
                                 if (moreKeys) keyButtons(TerminalKeys.FUNCTION)
                             }
-                            arrowKeys(Modifier, false)
+                            arrowKeys()
                         }
                     }
                 }
@@ -741,39 +843,26 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
                 // up the picture shrinks (letterboxed by RipGeometry.box, touch mapped through the same box) and the
                 // controls are never covered. rc4's aspectRatio() measured past its constraints (owner screenshots
                 // 06-08); rc6's weight(1f) gave the terminal all the height and left a black band (screenshots 08-12).
-                // 0.9.0 (owner's RC7 phone test): with the keyboard hidden the key bar follows the session controls
-                // directly, and any spare height is left below it; with the keyboard shown the key bar and composer
-                // sit at the bottom, right above the keyboard (SessionControls.stack, covered by SessionControlsTest).
-                // The three children are always the same composables in the same order, so moving between the two
-                // placements never recreates the composer or loses its focus.
                 val slotHold = remember(boxWidth) { SessionControls.SlotHold() }
-                val slot = slotHold.hold(SessionControls.slotHeight(boxWidth.value, screen)).dp
-                val arrangement = remember(imeVisible) { StackArrangement(anchored = 1, keyboardShown = imeVisible) }
-                Column(Modifier.fillMaxSize(), verticalArrangement = arrangement) {
+                val slot = slotHold.hold(SessionControls.slotHeight(boxWidth.value, screen, frame?.cols ?: Ansi.W, frame?.rows ?: Ansi.H)).dp
+                // 1.0: all the controls sit together at the bottom, right above the keyboard when it is up, and spare
+                // height is the black of the terminal.
+                val arrangement = remember { StackArrangement(anchored = 1, keyboardShown = true) }
+                Column(Modifier.fillMaxSize().background(Color.Black), verticalArrangement = arrangement) {
                     terminal(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = slot))
-                    Column(Modifier.fillMaxWidth().testTag(SESSION_PANEL_TAG)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(Modifier.weight(1f)) { statusLine() }
-                            disconnectButton()
-                        }
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.Center,
-                        ) { controls() }
-                    }
-                    Column(Modifier.fillMaxWidth()) {
-                        keyBar()
-                        inputRow()
+                    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).testTag(SESSION_PANEL_TAG)) {
+                        if (toolsOpen) toolsPanel()
+                        sessionBar()
+                        keyStrip()
+                        composer()
                     }
                 }
             }
         }
     }
 
+    ReportMaskedEntry(vm, maskedOpen)
+    SessionExtraDialogs(vm, extras, board, atPasswordPrompt)
     if (maskedOpen) {
         MaskedEntryDialog(
             title = "Hidden entry",
@@ -781,7 +870,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
             explanation = "Sent to the BBS as typed, then forgotten: not shown, not kept in history, not saved.",
             onSend = { text, enter ->
                 maskedOpen = false
-                vm.sendRaw(MaskedSend.payload(text, enter))
+                vm.sendMasked(MaskedSend.payload(text, enter))
             },
             onCancel = { maskedOpen = false },
         )
@@ -795,9 +884,9 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
             onStay = { askDisconnect = false },
         )
     }
-    if (scrollbackOpen) ScrollbackDialog(load = vm::scrollback, onClose = { scrollbackOpen = false })
+    if (scrollbackOpen) ScrollbackDialog(load = vm::scrollback, onClose = { scrollbackOpen = false }, cols = frame?.cols ?: Ansi.W)
     paste?.let { r ->
-        PasteDialog(r, hidden = atPasswordPrompt, onSend = { paste = null; vm.sendRaw(r.text) }, onCancel = { paste = null })
+        PasteDialog(r, hidden = atPasswordPrompt, onSend = { paste = null; if (atPasswordPrompt) vm.sendMasked(r.text) else vm.sendRaw(r.text) }, onCancel = { paste = null })
     }
     if (pasteEmpty) {
         AlertDialog(
@@ -814,20 +903,32 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null) {
  * in a dialog (rc7), so nothing is ever only "...".
  */
 @Composable
-private fun StatusLine(text: String, kind: StatusKind, full: Boolean = false, onOpen: () -> Unit = {}) {
+private fun StatusLine(text: String, kind: StatusKind, full: Boolean = false, short: String? = null, onOpen: () -> Unit = {}) {
+    // [short]: what the narrow session bar shows. The full text stays what TalkBack reads.
+    val compact = short != null
     Text(
-        text,
+        short ?: text,
         style = MaterialTheme.typography.bodySmall,
         color = if (kind == StatusKind.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onBackground,
         // rc6: a failure is shown whole (owner screenshot 04 cut "the host name could not be ..." short).
-        maxLines = if (full) Int.MAX_VALUE else 2,
+        maxLines = if (full) Int.MAX_VALUE else if (compact) 1 else 2,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .testTag(STATUS_TAG)
             .clickable(onClickLabel = "Show the whole status", onClick = onOpen)
-            .heightIn(min = 48.dp)
+            .heightIn(min = if (compact) 40.dp else 48.dp)
+            .then(if (compact) Modifier.wrapContentHeight(Alignment.CenterVertically) else Modifier)
             .padding(horizontal = 8.dp, vertical = 4.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
+            .then(
+                if (short != null && short != text) {
+                    Modifier.clearAndSetSemantics {
+                        this.text = AnnotatedString(text)
+                        liveRegion = LiveRegionMode.Polite
+                    }
+                } else {
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                },
+            ),
     )
 }
 
@@ -932,25 +1033,25 @@ private fun Button(onClick: () -> Unit, label: String) {
     androidx.compose.material3.Button(onClick = onClick, modifier = Modifier.heightIn(min = 48.dp)) { Text(label) }
 }
 
-/** Top and bottom of the text cursor row in unzoomed view pixels, or null when no text shows it. */
-private fun cursorBand(f: TerminalFrame?, w: Float, h: Float, screen: ScreenMode, gapPx: Float): Pair<Float, Float>? {
-    if (f == null || f.cursorRow !in 0 until 25) return null
+/** Where the text cursor is in unzoomed view pixels, or null when no text shows it. No width: only its row counts. */
+private fun cursorBand(f: TerminalFrame?, w: Float, h: Float, screen: ScreenMode, gapPx: Float): Rect? {
+    if (f == null || f.cursorRow !in 0 until f.rows) return null
+    fun inGrid(top: Float): Rect {
+        val (cw, ch) = Viewport.cell(w, h - top, f.cols, f.rows)
+        val x = (w - cw * f.cols) / 2 + f.cursorCol * cw
+        return Rect(x, top + f.cursorRow * ch, x + cw, top + (f.cursorRow + 1) * ch)
+    }
     return when (screen) {
-        ScreenMode.TEXT -> {
-            val (_, ch) = Viewport.cell(w, h)
-            f.cursorRow * ch to (f.cursorRow + 1) * ch
-        }
+        ScreenMode.TEXT -> inGrid(0f)
         ScreenMode.SPLIT -> {
             if (!ScreenLayout.pictureSplit(screen, w, h)) return null
-            val top = ripRect(w, h, true).bottom + gapPx
-            val (_, ch) = Viewport.cell(w, h - top)
-            top + f.cursorRow * ch to top + (f.cursorRow + 1) * ch
+            inGrid(ripRect(w, h, true).bottom + gapPx)
         }
         ScreenMode.PICTURE -> {
             val win = f.textWindow ?: return null
             val d = ripRect(w, h, false)
             val sy = d.height / 350f
-            d.top + win.y0 * sy to d.top + (win.y1 + 1) * sy
+            Rect(0f, d.top + win.y0 * sy, 0f, d.top + (win.y1 + 1) * sy)
         }
     }
 }
@@ -966,12 +1067,7 @@ private fun TerminalArea(
     onKey: (String) -> Unit,
     modifier: Modifier,
 ) {
-    val paint = remember {
-        Paint().apply {
-            typeface = Typeface.MONOSPACE
-            isAntiAlias = false
-        }
-    }
+    val paint = rememberTerminalPaint()
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
     val gapPx = with(LocalDensity.current) { 4.dp.toPx() }
     val latestZoom by androidx.compose.runtime.rememberUpdatedState(zoom)
@@ -981,14 +1077,16 @@ private fun TerminalArea(
     val latestScreen by androidx.compose.runtime.rememberUpdatedState(screen)
     val latestOnTap by androidx.compose.runtime.rememberUpdatedState(onTap)
     // Keep the zoom inside the view after a size change, and the cursor line in view while zoomed and typing.
-    LaunchedEffect(viewSize, frame?.cursorRow, followCursor, zoom.zoomed, screen) {
+    LaunchedEffect(viewSize, frame?.cursorRow, frame?.cursorCol, followCursor, zoom.zoomed, screen) {
         val w = viewSize.width.toFloat()
         val h = viewSize.height.toFloat()
         var z = Viewport.resized(latestZoom, w, h)
-        if (followCursor) cursorBand(frame, w, h, screen, gapPx)?.let { (t, b) -> z = Viewport.follow(z, t, b, w, h) }
+        if (followCursor) cursorBand(frame, w, h, screen, gapPx)?.let { c ->
+            z = Viewport.follow(z, c.top, c.bottom, w, h, c.left, c.right)
+        }
         if (z != latestZoom) onZoom(z)
     }
-    val description = remember(frame) { "BBS terminal. " + (frame?.let { TerminalKeys.screenText(it.chars) } ?: "") }
+    val description = remember(frame) { "BBS terminal. " + (frame?.let { TerminalKeys.screenText(it.chars, it.cols, it.ext) } ?: "") }
     Box(
         modifier = modifier
             .background(Color.Black)
@@ -1079,21 +1177,33 @@ private fun DrawScope.drawTextWindow(f: TerminalFrame, win: RipTextWindow.Window
     val sy = d.height / 350f
     val left = d.left + win.x0 * sx
     val top = d.top + win.y0 * sy
-    val cols = win.cols.coerceIn(1, 80)
-    val rows = win.rows.coerceIn(1, 25)
+    val cols = win.cols.coerceIn(1, f.cols)
+    val rows = win.rows.coerceIn(1, f.rows)
     val cw = (win.x1 - win.x0 + 1) * sx / cols
     val ch = (win.y1 - win.y0 + 1) * sy / rows
-    val last = if (f.cursorRow in 0 until 25) f.cursorRow else 24
+    val last = if (f.cursorRow in 0 until f.rows) f.cursorRow else f.rows - 1
     val first = (last - rows + 1).coerceAtLeast(0)
     drawGrid(f, left, top, cw, ch, first, last - first + 1, cols, paint)
 }
 
-/** The 80x25 text grid, fitted to the area: full width, cells up to the EGA 8x14-on-4:3 shape (Viewport.cell). */
+/**
+ * The text grid, fitted to the area: full width, cells up to the EGA 8x14-on-4:3 shape (Viewport.cell). The cursor is
+ * a line under its cell, unless the board hid it.
+ */
 private fun DrawScope.drawAnsi(f: TerminalFrame, left: Float, top: Float, w: Float, h: Float, paint: Paint) {
     if (h <= 0f) return
-    val (cw, ch) = Viewport.cell(w, h)
+    val (cw, ch) = Viewport.cell(w, h, f.cols, f.rows)
     if (cw <= 0f) return
-    drawGrid(f, left + (w - cw * 80) / 2, top, cw, ch, 0, 25, 80, paint)
+    val x0 = left + (w - cw * f.cols) / 2
+    drawGrid(f, x0, top, cw, ch, 0, f.rows, f.cols, paint)
+    if (f.cursorVisible && f.cursorRow in 0 until f.rows && f.cursorCol in 0 until f.cols) {
+        val line = ch * 0.12f
+        drawRect(
+            color = Color(Ansi.COLORS[7]),
+            topLeft = Offset(x0 + f.cursorCol * cw, top + (f.cursorRow + 1) * ch - line),
+            size = Size(cw, line),
+        )
+    }
 }
 
 /** Rows [firstRow] .. [firstRow]+[rowCount]-1 and the first [colCount] columns of the grid, in cells of [cw] x [ch]. */
@@ -1113,22 +1223,42 @@ private fun DrawScope.drawGrid(
     paint.textScaleX = 1f
     val advance = paint.measureText("M")
     // Taller cells than the font's own shape: narrow the glyphs to the cell instead of letting them overlap.
-    paint.textScaleX = if (advance > 0f) min(1.4f, cw * 0.98f / advance) else 1f
+    val narrow = if (advance > 0f) min(1.4f, cw * 0.98f / advance) else 1f
+    // Double-width characters come from other fonts, about as wide as they are high; emoji a little wider.
+    val wideAdvance by lazy(LazyThreadSafetyMode.NONE) {
+        paint.textScaleX = 1f
+        maxOf(paint.measureText("\u6f22"), paint.measureText("\ud83d\ude00"))
+    }
+    val cols = colCount.coerceAtMost(f.cols)
     for (r in 0 until rowCount) {
         val y = firstRow + r
-        if (y !in 0 until 25) continue
-        for (x in 0 until colCount.coerceAtMost(80)) {
-            val i = y * 80 + x
-            val xx = x0 + x * cw
-            val yy = top + r * ch
+        if (y !in 0 until f.rows) continue
+        val yy = top + r * ch
+        // Backgrounds first, one rectangle per stretch of colour: a larger grid has over 6,000 cells, and a
+        // double-width character must not be covered by the background of its second cell.
+        var x = 0
+        while (x < cols) {
+            val from = x
+            val colour = f.bg[y * f.cols + x]
+            while (x < cols && f.bg[y * f.cols + x] == colour) x++
             drawRect(
-                color = Color(Ansi.COLORS[f.bg[i] and 15]),
-                topLeft = Offset(xx, yy),
-                size = Size(cw + 0.2f, ch + 0.2f),
+                color = Color(Ansi.argb(colour)),
+                topLeft = Offset(x0 + from * cw, yy),
+                size = Size((x - from) * cw + 0.2f, ch + 0.2f),
             )
-            if (f.chars[i] != ' ') {
-                paint.color = Ansi.COLORS[f.fg[i] and 15]
-                drawContext.canvas.nativeCanvas.drawText(f.chars, i, 1, xx, yy + ch * 0.78f, paint)
+        }
+        for (c in 0 until cols) {
+            val i = y * f.cols + c
+            if (f.chars[i] == ' ' && f.ext?.get(i) == null || f.chars[i] == Cells.TAIL) continue
+            val wide = c + 1 < f.cols && f.chars[i + 1] == Cells.TAIL
+            paint.textScaleX = if (wide && wideAdvance > 0f) min(1.4f, 2 * cw * 0.98f / wideAdvance) else narrow
+            paint.color = Ansi.argb(f.fg[i])
+            val xx = x0 + c * cw
+            val text = f.ext?.get(i)
+            if (text != null) {
+                drawContext.canvas.nativeCanvas.drawText(text, xx, yy + ch * 0.78f, paint)
+            } else {
+                drawTerminalChar(drawContext.canvas.nativeCanvas, f.chars, i, xx, yy, cw, ch, paint)
             }
         }
     }

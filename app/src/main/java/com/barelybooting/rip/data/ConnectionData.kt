@@ -1,7 +1,9 @@
 package com.barelybooting.rip.data
 
+import com.barelybooting.rip.session.PartialFiles
 import com.barelybooting.rip.transport.KnownHostsStore
 import java.io.File
+import java.io.IOException
 
 /**
  * What RIPley keeps about past connections apart from the saved-BBS list (#19): the last-connection record
@@ -21,10 +23,11 @@ object ConnectionData {
 
     /**
      * "Clear connection data" in About: removes the last-connection record, and every trusted host key when
-     * [hostKeys] is true. The saved-BBS list is not touched.
+     * [hostKeys] is true. The saved-BBS list is not touched. [partials]: broken downloads kept to go on with later.
      */
-    suspend fun clear(last: ProfileStore, knownHosts: File, hostKeys: Boolean) {
+    suspend fun clear(last: ProfileStore, knownHosts: File, hostKeys: Boolean, partials: PartialFiles? = null) {
         last.clear()
+        if (partials?.clear() == false) throw IOException("a partial download could not be deleted")
         if (hostKeys) KnownHostsStore.clear(knownHosts)
     }
 }

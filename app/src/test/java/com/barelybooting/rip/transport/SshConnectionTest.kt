@@ -95,6 +95,34 @@ class SshConnectionTest {
     }
 
     @Test
+    fun theBoardsScreenSize_isTheSshTerminals() {
+        val port = freePort()
+        val size = CopyOnWriteArrayList<String?>()
+        val server = startServer(port, newKey())
+        server.shellFactory = ShellFactory { _ ->
+            object : EchoCommand() {
+                override fun start(channel: ChannelSession, env: Environment) {
+                    size += env.env[Environment.ENV_COLUMNS]
+                    size += env.env[Environment.ENV_LINES]
+                    super.start(channel, env)
+                }
+            }
+        }
+        for ((cols, rows) in listOf(80 to 25, 132 to 50)) {
+            size.clear()
+            val gotEcho = CountDownLatch(1)
+            val listener = recordingListener(ByteArrayOutputStream(), gotEcho, trustAnswer = true)
+            val conn = Connection(true, "127.0.0.1", port, "tony", "secret", File(dir, "known_hosts"), listener, cols = cols, rows = rows)
+            conn.start()
+            awaitStatus(listener, "Connected")
+            conn.send("hello\r".toByteArray())
+            assertTrue(gotEcho.await(15, TimeUnit.SECONDS), "no echo; status=${listener.statuses}")
+            assertEquals(listOf<String?>("$cols", "$rows"), size.toList())
+            conn.close()
+        }
+    }
+
+    @Test
     fun wrongPasswordIsRejected() {
         val port = freePort()
         startServer(port, newKey())
@@ -194,7 +222,7 @@ class SshConnectionTest {
     }
 
     /** Echoes everything it reads, so a round trip proves the shell channel works. */
-    private class EchoCommand : Command {
+    private open class EchoCommand : Command {
         private var input: InputStream? = null
         private var output: OutputStream? = null
         private var exit: ExitCallback? = null

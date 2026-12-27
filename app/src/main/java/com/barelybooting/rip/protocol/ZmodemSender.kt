@@ -6,32 +6,23 @@ import java.io.InputStream
 import java.util.zip.CRC32
 
 /**
- * The sending side of ZMODEM (#9), one file per session. Short frames go out through [send]; the file itself is
+ * The sending side of ZMODEM (#9), one or more files per session. Short frames go out through [send]; the file itself is
  * pulled with [nextBlock], so the caller sets the pace and nothing piles up in the outbound queue.
  *
  * At most [WINDOW] bytes are ever unconfirmed: every block asks for a ZACK. That keeps the progress figure honest
  * (bytes the board has, not bytes in a socket buffer), and it makes "no answer for a minute" mean what it says.
  */
 internal class ZmodemSender(
-    private val name: String,
-    private val size: Long?,
-    /** Opens the file from its first byte; used again when the board asks to go back. */
-    private val open: () -> InputStream,
+    private val files: List<UploadFile>,
     private val send: (ByteArray) -> Unit,
-    private val host: Host,
+    private val host: SendHost,
     private val maxSize: Long,
-) : ZmodemParser.Events {
-    interface Host {
-        /** Blocks handed out but not yet written are out of date: the board asked for another position. */
-        fun dropBlocks()
+) : SendEngine, ZmodemParser.Events {
+    constructor(name: String, size: Long?, open: () -> InputStream, send: (ByteArray) -> Unit, host: SendHost, maxSize: Long) :
+        this(listOf(UploadFile(name, size, open)), send, host, maxSize)
 
-        /** The board has the whole file. */
-        fun fileDone()
-
-        /** The closing handshake is done; what follows is [ZmodemTail]. */
-        fun sessionDone()
-        fun failed(fault: TransferFault)
-    }
+    /** After [SendHost.sessionDone] what follows is [ZmodemTail]. */
+    interface Host : SendHost
 
     private enum class State { OFFERED, SENDING, SENT, CLOSING, OVER }
 
@@ -39,22 +30,26 @@ internal class ZmodemSender(
     private var state = State.OFFERED
     private var crc32 = false
     private var segment = 0
+    private var current = 0
+    private var sentFiles = 0
+    private var skippedFiles = 0
     private var stream: InputStream? = null
     private var streamAt = 0L
     private var at = 0L
     private var farthest = 0L
     private var newFrame = true
     private var waiting = false
+    private var quietUntil = 0L
     private var crcWanted = -1L
-    private var skipped = false
     private var errors = 0
     private var retries = 0
     private var lastStep = 0L
     private var now = 0L
     private val piece = ByteArray(PIECE)
 
-    /** Bytes the board has confirmed. */
-    var confirmed = 0L
+    override var confirmed = 0L
+        private set
+    override var startedAt = 0L
         private set
     val over: Boolean get() = state == State.OVER
 
@@ -62,6 +57,27 @@ internal class ZmodemSender(
     fun start(capabilities: Long, now: Long) {
         this.now = now
         capabilities(capabilities)
+        host.fileStarted(0)
+        offer()
+    }
+
+    /** Offers the file after the current one, or says goodbye when there is none. */
+    private fun nextFile() {
+        close()
+        errors = 0
+        retries = 0
+        if (current + 1 >= files.size) return goodbye()
+        current++
+        at = 0
+        farthest = 0
+        confirmed = 0
+        startedAt = 0
+        newFrame = true
+        waiting = false
+        quietUntil = 0
+        crcWanted = -1
+        state = State.OFFERED
+        host.fileStarted(current)
         offer()
     }
 
@@ -74,14 +90,14 @@ internal class ZmodemSender(
         segment = if (streams && buffer == 0) 0 else if (buffer == 0) PIECE else buffer.coerceIn(MIN_SEGMENT, BLOCK)
     }
 
-    fun accept(bytes: ByteArray, from: Int, now: Long): Int {
+    override fun accept(bytes: ByteArray, from: Int, now: Long): Int {
         this.now = now
         var i = from
         while (i < bytes.size && state != State.OVER) parser.accept(bytes[i++].toInt())
         return i
     }
 
-    fun tick(now: Long) {
+    override fun tick(now: Long) {
         this.now = now
         if (state == State.OVER || now - lastStep < RETRY_MS) return
         if (state == State.SENDING && !waiting && at - confirmed < WINDOW) return
@@ -98,14 +114,13 @@ internal class ZmodemSender(
         }
     }
 
-    /** The next piece of the file for the wire, or null when there is nothing to send now. */
-    fun nextBlock(now: Long): ByteArray? {
+    override fun nextBlock(now: Long): ByteArray? {
         this.now = now
         return try {
             if (crcWanted >= 0) {
                 answerCrc()
                 null
-            } else if (state != State.SENDING || waiting || at - confirmed >= WINDOW) {
+            } else if (state != State.SENDING || waiting || now < quietUntil || at - confirmed >= WINDOW) {
                 null
             } else {
                 block()
@@ -157,7 +172,7 @@ internal class ZmodemSender(
     private fun seek() {
         if (stream == null || streamAt > at) {
             close()
-            stream = open()
+            stream = files[current].open()
             streamAt = 0
         }
         while (streamAt < at) {
@@ -183,7 +198,7 @@ internal class ZmodemSender(
         val limit = crcWanted
         crcWanted = -1
         val c = CRC32()
-        open().use { s ->
+        files[current].open().use { s ->
             var left = if (limit == 0L) maxSize else minOf(limit, maxSize)
             while (left > 0) {
                 val r = s.read(piece, 0, minOf(piece.size.toLong(), left).toInt())
@@ -201,7 +216,11 @@ internal class ZmodemSender(
         // ZF0 = 1: store the bytes as they are, no line-end conversion.
         Zmodem.binHeader(out, Zmodem.ZFILE, 1L shl 24, crc32)
         // No modification time and no mode: the board has no use for either.
-        val info = encodeCp437(name) + byteArrayOf(0) + (if (size != null) "$size 0 0 0 1 $size" else "").toByteArray(Charsets.US_ASCII) + byteArrayOf(0)
+        val f = files[current]
+        val rest = files.subList(current, files.size)
+        // Files and bytes left count this one. Without every size the byte count would be a guess, so 0: not known.
+        val bytes = if (rest.all { it.size != null }) rest.sumOf { it.size!! } else 0
+        val info = encodeCp437(f.name) + byteArrayOf(0) + (if (f.size != null) "${f.size} 0 0 0 ${rest.size} $bytes" else "").toByteArray(Charsets.US_ASCII) + byteArrayOf(0)
         Zmodem.subpacket(out, info, info.size, Zmodem.END_WAIT, crc32)
         send(out.toByteArray())
     }
@@ -215,7 +234,7 @@ internal class ZmodemSender(
     private fun finish() {
         close()
         state = State.OVER
-        if (skipped) host.failed(TransferFault.REFUSED_BY_BOARD) else host.sessionDone()
+        if (sentFiles == 0 && skippedFiles > 0) host.failed(TransferFault.REFUSED_BY_BOARD) else host.sessionDone()
     }
 
     private fun fail(fault: TransferFault) {
@@ -225,8 +244,7 @@ internal class ZmodemSender(
         host.failed(fault)
     }
 
-    /** Lets go of the file. Safe to call again. */
-    fun close() {
+    override fun close() {
         try {
             stream?.close()
         } catch (ignored: IOException) {
@@ -242,8 +260,9 @@ internal class ZmodemSender(
                 State.SENT -> {
                     retries = 0
                     confirmed = at
+                    sentFiles++
                     host.fileDone()
-                    goodbye()
+                    nextFile()
                 }
                 else -> {}
             }
@@ -259,9 +278,9 @@ internal class ZmodemSender(
             }
             Zmodem.ZSKIP -> if (state == State.OFFERED || state == State.SENDING || state == State.SENT) {
                 host.dropBlocks()
-                skipped = true
-                retries = 0
-                goodbye()
+                skippedFiles++
+                host.fileSkipped()
+                nextFile()
             }
             Zmodem.ZCRC -> if (state == State.OFFERED) { crcWanted = arg; lastStep = now }
             Zmodem.ZNAK -> if (state == State.OFFERED) refusedOnce { offer() }
@@ -279,13 +298,16 @@ internal class ZmodemSender(
     private fun position(arg: Long) {
         if (state != State.OFFERED && state != State.SENDING && state != State.SENT) return
         // rz repeats itself for every few KB of stale data. Nothing went out since the last time, so nothing changes.
-        if (state == State.SENDING && newFrame && !waiting && arg == at) return
+        if (state == State.SENDING && newFrame && !waiting && arg == at) {
+            if (quietUntil > 0) quietUntil = now + QUIET_MS
+            return
+        }
         // Past anything ever sent is not a position the board can be at. It may well be past [at]: a repeated ZRPOS
         // that arrives late moves us back behind a board that has gone on since. The first one may skip ahead (resume).
-        val end = if (state == State.OFFERED) (size ?: maxSize) else farthest
+        val end = if (state == State.OFFERED) (files[current].size ?: maxSize) else farthest
         if (arg > end) return fail(TransferFault.PROTOCOL)
         refusedOnce {
-            if (state != State.OFFERED) host.dropBlocks()
+            if (state != State.OFFERED) { host.dropBlocks(); quietUntil = now + QUIET_MS } else startedAt = arg
             state = State.SENDING
             at = arg
             farthest = maxOf(farthest, at)
@@ -317,6 +339,12 @@ internal class ZmodemSender(
          */
         const val WINDOW = 32 * 1024L
         const val RETRY_MS = 10_000L
+
+        /**
+         * After going back, nothing is sent until the board has asked for nothing this long. Starting again at the first
+         * request made the fresh data stale at the next one, and so on until rz gave up: 8 of 604 damaged uploads, 1 of 604 since.
+         */
+        const val QUIET_MS = 200L
         const val MAX_RETRIES = 6
         const val MAX_ERRORS = 20
         private const val MIN_SEGMENT = 32

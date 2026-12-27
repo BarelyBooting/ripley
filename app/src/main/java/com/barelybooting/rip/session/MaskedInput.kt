@@ -39,7 +39,7 @@ object PasswordPrompt {
     private val words = listOf("password", "passwd", "passcode", "pass word", "pin:", "pw:", "kennwort", "mot de passe")
 
     /**
-     * [rows] is the 80x25 text, one string per row; [cursorRow] the cursor row, or -1 when unknown. The cursor line,
+     * [rows] is the screen's text, one string per row; [cursorRow] the cursor row, or -1 when unknown. The cursor line,
      * or with no cursor the last non-blank row, is checked.
      */
     fun detect(rows: List<String>, cursorRow: Int): Boolean {
@@ -52,7 +52,31 @@ object PasswordPrompt {
         return words.any { it in l }
     }
 
-    /** Rows of an 80-column character grid. */
+    /** The same answer straight from the grid, without building strings: a session file asks after every byte. */
+    fun detect(chars: CharArray, columns: Int, cursorRow: Int): Boolean {
+        if (columns <= 0) return false
+        val count = chars.size / columns
+        var row = cursorRow
+        if (row !in 0 until count || blank(chars, row * columns, columns)) {
+            row = count - 1
+            while (row >= 0 && blank(chars, row * columns, columns)) row--
+            if (row < 0) return false
+        }
+        val end = (row + 1) * columns
+        for (at in row * columns until end) for (w in words) {
+            var n = 0
+            while (n < w.length && at + n < end && chars[at + n].lowercaseChar() == w[n]) n++
+            if (n == w.length) return true
+        }
+        return false
+    }
+
+    private fun blank(chars: CharArray, from: Int, length: Int): Boolean {
+        for (i in from until from + length) if (!chars[i].isWhitespace()) return false
+        return true
+    }
+
+    /** Rows of a character grid [columns] wide. */
     fun rows(chars: CharArray, columns: Int = 80): List<String> =
         if (columns <= 0) emptyList() else (0 until chars.size / columns).map { String(chars, it * columns, columns) }
 }

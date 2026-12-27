@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -99,15 +100,14 @@ class UxDeviceTest {
     }
 
     @Test
-    fun keyBar_hasEscapeAndArrows_andFKeysAfterTheToggle_andCtrlArms() {
+    fun keyBar_hasEscapeAndArrows_andFKeysAtTheEnd_andCtrlArms() {
         openDemo()
         listOf("Escape", "Tab", "Up arrow", "Down arrow", "Left arrow", "Right arrow", "Enter", "Backspace").forEach {
             compose.onNodeWithContentDescription(it).assertExistsCompat()
         }
-        assertFalse("F-keys shown before the toggle", compose.textVisible("F10"))
-        // 0.9.0: the key bar is two fixed rows (no sideways scroll), so the toggle and Ctrl are tapped in place.
-        compose.onNodeWithContentDescription("Function and navigation keys").performClick()
-        compose.awaitText("F10")
+        // 1.0: one strip that scrolls sideways; the function keys are at its end.
+        compose.onNodeWithText("F10").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Escape").performScrollTo().assertIsDisplayed()
         compose.awaitText("PgDn")
         val ctrl = compose.onNodeWithContentDescription("Control modifier")
         ctrl.performClick()

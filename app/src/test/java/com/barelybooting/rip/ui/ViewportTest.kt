@@ -69,4 +69,29 @@ class ViewportTest {
         assertEquals(Zoom(), Viewport.follow(Zoom(), 250f, 260f, 400f, 300f))
         assertNull(null)
     }
+
+    @Test
+    fun largerGrids_fitTheView_andTheirSlot() {
+        for ((cols, rows) in listOf(80 to 25, 80 to 50, 132 to 25, 132 to 50)) {
+            for ((w, h) in listOf(1080f to 1080f / Viewport.gridAspect(cols, rows), 1080f to 500f, 2000f to 900f)) {
+                val (cw, ch) = Viewport.cell(w, h, cols, rows)
+                assertTrue(cw > 0 && cw * cols <= w + 0.1f && ch * rows <= h + 0.1f, "$cols x $rows in $w x $h: $cw x $ch")
+                assertTrue(ch / cw in 1.59f..2.41f, "cell shape ${ch / cw}")
+            }
+            // In its own slot every grid uses the whole width, and at full zoom a cell is wide enough to read.
+            val (cw, _) = Viewport.cell(1080f, 1080f / Viewport.gridAspect(cols, rows), cols, rows)
+            assertEquals(1080f / cols, cw, eps)
+            assertTrue(cw * Viewport.MAX_SCALE > 32f, "$cols columns at full zoom: ${cw * Viewport.MAX_SCALE} px")
+        }
+        assertEquals(Viewport.SCREEN_ASPECT, Viewport.gridAspect(80, 25), "the default slot is unchanged")
+    }
+
+    @Test
+    fun follow_pansSidewaysToTheCursorCell() {
+        val z = Zoom(4f, 0f, 0f)
+        val f = Viewport.follow(z, 0f, 10f, 400f, 300f, 390f, 393f)
+        assertEquals(-1172f, f.dx, eps)
+        assertEquals(0f, Viewport.follow(f, 0f, 10f, 400f, 300f, 0f, 3f).dx, eps)
+        assertEquals(f, Viewport.follow(f, 0f, 10f, 400f, 300f), "no cell, no sideways pan")
+    }
 }

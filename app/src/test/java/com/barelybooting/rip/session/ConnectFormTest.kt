@@ -64,6 +64,8 @@ class ConnectFormTest {
         assertFalse(ConnectForm.isUntouched(true, "", "22", "u", GraphicsMode.RIP_154), "user typed")
         assertFalse(ConnectForm.isUntouched(true, "", "2222", "", GraphicsMode.RIP_154), "port changed")
         assertFalse(ConnectForm.isUntouched(true, "", "22", "", GraphicsMode.ANSI_ONLY), "graphics changed")
+        assertFalse(ConnectForm.isUntouched(true, "", "22", "", GraphicsMode.RIP_154, size = TermSize.S132X25), "size changed")
+        assertFalse(ConnectForm.isUntouched(true, "", "22", "", GraphicsMode.RIP_154, charset = Charset.UTF_8), "encoding changed")
     }
 
     /** 0.9.0: switching protocol moves a default port, never a port the user chose (both directions). */
@@ -82,5 +84,22 @@ class ConnectFormTest {
         assertEquals("RIP 1.54 graphics", ConnectForm.advancedSummary(GraphicsMode.RIP_154, ""))
         assertEquals("ANSI only, handle reminder set", ConnectForm.advancedSummary(GraphicsMode.ANSI_ONLY, "sysop"))
         assertTrue(ConnectForm.advancedSummary(GraphicsMode.RIP_20, " ").contains("experimental"))
+    }
+
+    @Test
+    fun sizeAndEncoding_reachTheProfile_andRipKeepsItsOwnSize() {
+        fun p(g: GraphicsMode) = ConnectForm.validate("h", "23", "", false, g, TermSize.S132X50, Charset.UTF_8).profile!!
+        assertEquals(TermSize.S132X50 to Charset.UTF_8, p(GraphicsMode.ANSI_ONLY).let { it.size to it.charset })
+        assertEquals(TermSize.S80X25 to Charset.UTF_8, p(GraphicsMode.RIP_154).let { it.size to it.charset })
+    }
+
+    @Test
+    fun advancedSummary_namesSizeAndEncoding_onlyWhenNotTheDefault() {
+        assertEquals(
+            "ANSI only, 132 x 50, UTF-8, handle reminder set",
+            ConnectForm.advancedSummary(GraphicsMode.ANSI_ONLY, "sysop", TermSize.S132X50, Charset.UTF_8),
+        )
+        assertEquals("ANSI only", ConnectForm.advancedSummary(GraphicsMode.ANSI_ONLY, "", TermSize.S80X25, Charset.CP437))
+        assertEquals("RIP 1.54 graphics", ConnectForm.advancedSummary(GraphicsMode.RIP_154, "", TermSize.S132X50), "the size in use")
     }
 }

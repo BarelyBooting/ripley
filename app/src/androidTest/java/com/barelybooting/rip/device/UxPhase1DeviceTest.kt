@@ -167,6 +167,7 @@ class UxPhase1DeviceTest {
     @Test
     fun immediateMode_isTheDefault_andSendsEachKeyAtOnce() {
         connectAndTrust()
+        compose.openTools()
         assertEquals(MODE_IMMEDIATE_STATE, state(INPUT_MODE_TAG))
         val view = compose.activity.window.decorView.findViewWithTag<TerminalInputView>(IMMEDIATE_INPUT_VIEW_TAG)
         compose.runOnUiThread {
@@ -183,17 +184,21 @@ class UxPhase1DeviceTest {
     fun maskedEntry_neverReachesHistoryTheComposerTheProfileFilesOrTheLog() {
         val secret = "masked-" + System.nanoTime().toString(36)
         connectAndTrust()
+        compose.openTools()
         compose.onNodeWithTag(INPUT_MODE_TAG).performClick()
         assertEquals(MODE_COMPOSE_STATE, state(INPUT_MODE_TAG))
         compose.onNodeWithTag(INPUT_TAG).performTextInput("hello")
         compose.onNodeWithText("Send").performClick()
-        compose.onNodeWithTag(MASKED_BUTTON_TAG).performClick()
+        pressSettled(MASKED_BUTTON_TAG)
+        assertTrue("the press on Password did not open the hidden entry; nothing was typed", compose.onAllNodesWithTag(MASKED_FIELD_TAG).fetchSemanticsNodes().isNotEmpty())
         compose.onNodeWithTag(MASKED_FIELD_TAG).performTextInput(secret)
         compose.onNode(hasText("Send") and hasAnyAncestor(isDialog())).performClick()
         compose.waitForIdle()
+        // Issue 2 evidence: which input events the app took, so a failure below is an app fault or a missed press.
+        log("MASKED sent: maskedDialogs=${compose.onAllNodes(isDialog()).fetchSemanticsNodes().size} " +
+            "helloEchoed=${"hello" in terminalText()} valueEchoed=${secret in terminalText()}")
         // Path 1: composer history and the composer itself.
-        log("MASKED before History tap: ime=${imeShown()} historyBounds=${compose.onNodeWithTag(HISTORY_BUTTON_TAG).fetchSemanticsNode().boundsInRoot}")
-        compose.onNodeWithTag(HISTORY_BUTTON_TAG).performClick()
+        pressSettled(HISTORY_BUTTON_TAG)
         try {
             compose.waitUntil(5_000) { compose.onAllNodesWithTag(HISTORY_ITEM_TAG).fetchSemanticsNodes().isNotEmpty() }
         } catch (e: Throwable) {
@@ -208,9 +213,66 @@ class UxPhase1DeviceTest {
         assertFalse("masked value in history", items.any { secret in it })
         assertFalse("masked value in the composer", compose.onAllNodes(hasText(secret, substring = true) and hasTestTag(INPUT_TAG)).fetchSemanticsNodes().isNotEmpty())
         // Path 4: nothing under the app's private files holds it (profile list, rc3 profile, known_hosts).
-        val leaked = appContext.filesDir.walkTopDown().filter { it.isFile }.filter { f -> secret.toByteArray().let { s -> f.readBytes().let { b -> b.indices.any { i -> i + s.size <= b.size && s.indices.all { b[i + it] == s[it] } } } } }.map(File::getPath).toList()
+        // Checked both ways: the same scan must find a value that is there.
+        val planted = "planted-" + System.nanoTime().toString(36)
+        val plant = File(appContext.filesDir, "masked-scan-control.tmp").apply { writeText("x${planted}x") }
+        try {
+            assertEquals("the file scan does not find a planted value", listOf(plant.path), filesHolding(planted))
+        } finally {
+            plant.delete()
+        }
+        val leaked = filesHolding(secret)
+        log("MASKED files holding the value: $leaked")
         assertEquals(emptyList<String>(), leaked)
         // Path 3: the app logged nothing containing it.
-        assertFalse("masked value in logcat", shellOut("logcat -d").contains(secret))
+        // Checked both ways: the log read must contain a line written after the entry, or it proves nothing.
+        log("MASKED log control $planted")
+        var lines = emptyList<String>()
+        val end = System.currentTimeMillis() + 5_000
+        while (lines.none { planted in it } && System.currentTimeMillis() < end) lines = shellOut("logcat -d").lines()
+        assertTrue("could not read the log back", lines.any { planted in it })
+        assertEquals("masked value in logcat", emptyList<String>(), lines.filter { secret in it }.map { it.replace(secret, "<value>") })
+    }
+
+    /**
+     * Presses a control once it has kept its place for a second. The soft keyboard comes and goes on its own time, which
+     * Compose idle does not cover, and the session controls move with it: a press aimed before the move lands on
+     * something else (issue 2: seen on API 31, where the Password press missed and the hidden entry never opened).
+     */
+    private fun pressSettled(tag: String) {
+        fun bounds() = compose.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val first = bounds()
+        var last = first
+        var same = 0
+        val end = System.currentTimeMillis() + 10_000
+        while (same < 7) {
+            assertTrue("$tag is still moving after 10 s: $last", System.currentTimeMillis() < end)
+            Thread.sleep(150)
+            compose.waitForIdle()
+            val now = bounds()
+            same = if (now == last) same + 1 else 0
+            last = now
+        }
+        log("MASKED press $tag at $last (first read $first, moved=${first != last}) ime=${imeShown()}")
+        compose.onNodeWithTag(tag).performClick()
+        compose.waitForIdle()
+    }
+
+    /**
+     * The app's private files that contain [value]. A data store writes a temporary file and renames it, so a file
+     * can vanish between the listing and the read; the scan then starts again rather than skip it.
+     */
+    private fun filesHolding(value: String): List<String> {
+        val want = value.toByteArray()
+        fun holds(b: ByteArray) = b.indices.any { i -> i + want.size <= b.size && want.indices.all { b[i + it] == want[it] } }
+        repeat(10) {
+            try {
+                return appContext.filesDir.walkTopDown().filter { it.isFile }.toList().filter { holds(it.readBytes()) }.map(File::getPath)
+            } catch (e: java.io.FileNotFoundException) {
+                log("MASKED a file went away during the scan, starting again: ${e.message}")
+                Thread.sleep(100)
+            }
+        }
+        throw AssertionError("the app's files kept changing during ten scans")
     }
 }

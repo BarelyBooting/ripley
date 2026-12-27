@@ -24,6 +24,8 @@ JNIEXPORT void JNICALL Java_com_barelybooting_rip_NativeRip_snapshot(JNIEnv *, j
 JNIEXPORT jbyteArray JNICALL Java_com_barelybooting_rip_NativeRip_drain(JNIEnv *, jclass);
 JNIEXPORT jboolean JNICALL Java_com_barelybooting_rip_NativeRip_unsupported(JNIEnv *, jclass);
 JNIEXPORT jlong JNICALL Java_com_barelybooting_rip_NativeRip_skippedRows(JNIEnv *, jclass);
+JNIEXPORT jint JNICALL Java_com_barelybooting_rip_NativeRip_checkUserFile(JNIEnv *, jclass, jstring, jbyteArray);
+JNIEXPORT jint JNICALL Java_com_barelybooting_rip_NativeRip_setUserFiles(JNIEnv *, jclass, jobjectArray, jobjectArray);
 
 /* ---- fake JNI ------------------------------------------------------------------------------ */
 typedef struct { int len; int elem; void *data; } arr_t;
@@ -78,6 +80,19 @@ static jint f_ThrowNew(JNIEnv *e, jclass c, const char *m) {
 }
 static void f_DeleteLocalRef(JNIEnv *e, jobject o) { (void)e; free(o); }
 
+/* Strings are arr_t of plain ASCII; an object array is an arr_t of arr_t pointers, handed out as fresh local references. */
+static jsize f_GetStringLength(JNIEnv *e, jstring s) { (void)e; return ((arr_t *)s)->len; }
+static void f_GetStringUTFRegion(JNIEnv *e, jstring s, jsize at, jsize n, char *out) { (void)e; memcpy(out, (char *)((arr_t *)s)->data + at, (size_t)n); }
+static jobject f_GetObjectArrayElement(JNIEnv *e, jobjectArray a, jsize i) {
+    (void)e;
+    arr_t *x = ((arr_t **)((arr_t *)a)->data)[i];
+    if (!x) return NULL;
+    arr_t *ref = malloc(sizeof *ref);
+    *ref = *x;
+    return (jobject)ref;
+}
+static jboolean f_ExceptionCheck(JNIEnv *e) { (void)e; return pending[0] ? JNI_TRUE : JNI_FALSE; }
+
 static struct JNINativeInterface fake;
 static const struct JNINativeInterface *fake_p = &fake;
 static JNIEnv *env = (JNIEnv *)&fake_p;
@@ -93,6 +108,11 @@ static void init_env(void) {
     fake.FindClass = f_FindClass;
     fake.ThrowNew = f_ThrowNew;
     fake.DeleteLocalRef = f_DeleteLocalRef;
+    fake.GetStringLength = f_GetStringLength;
+    fake.GetStringUTFLength = f_GetStringLength;
+    fake.GetStringUTFRegion = f_GetStringUTFRegion;
+    fake.GetObjectArrayElement = f_GetObjectArrayElement;
+    fake.ExceptionCheck = f_ExceptionCheck;
 }
 
 static arr_t *mk(int len, int elem, const void *src) {
@@ -144,6 +164,40 @@ static void *snapper(void *u) {
     while (!stop_threads) { Java_com_barelybooting_rip_NativeRip_snapshot(env, NULL, (jintArray)px); Java_com_barelybooting_rip_NativeRip_tap(env, NULL, 10, 10); }
     del(px);
     return NULL;
+}
+
+/* 6. The user's own fonts and icons (issue #6): codes, the swap of the whole set, and what a bad call leaves behind. */
+static void user_files(void) {
+    #define CHECK_FILE(n, d) Java_com_barelybooting_rip_NativeRip_checkUserFile(env, NULL, (jstring)(n), (jbyteArray)(d))
+    #define SET_FILES(n, d) Java_com_barelybooting_rip_NativeRip_setUserFiles(env, NULL, (jobjectArray)(n), (jobjectArray)(d))
+    static const char red[] = "\x07\0\x07\0" "\0\xFF\0\0" "\0\xFF\0\0" "\0\xFF\0\0" "\0\xFF\0\0" "\0\xFF\0\0" "\0\xFF\0\0" "\0\xFF\0\0" "\0\xFF\0\0";
+    static const char ask[] = "!|*|1I000000000OWN\r\n";
+    static jint shot[W * H];
+    arr_t out = {W * H, 4, shot};
+    arr_t *name = mk(7, 1, "OWN.ICN"), *data = mk(36, 1, red), *cut = mk(35, 1, red), *none = mk(0, 1, NULL);
+    arr_t *big = mk(131073, 1, NULL), *longname = mk(200, 1, NULL), *path = mk(10, 1, "../OWN.ICN");
+    memset(longname->data, 'A', 200);
+    check(CHECK_FILE(name, data) == 0 && CHECK_FILE(name, cut) == 4 && CHECK_FILE(name, none) == 3 && CHECK_FILE(name, big) == 3, "checkUserFile answers with the parser's code");
+    check(CHECK_FILE(longname, data) == 1 && CHECK_FILE(path, data) == 1 && CHECK_FILE(NULL, data) == 1 && CHECK_FILE(name, NULL) == 1 && !pending[0], "a bad name or a null is refused without an exception");
+    arr_t *n2[2] = {name, name}, *d2[2] = {cut, data};
+    arr_t *names = mk(2, sizeof(void *), n2), *files = mk(2, sizeof(void *), d2), *one = mk(1, sizeof(void *), d2);
+    long g0 = n_gets, r0 = n_releases;
+    #define PIXEL() (RESET(), feed_str(ask, sizeof ask - 1), Java_com_barelybooting_rip_NativeRip_snapshot(env, NULL, (jintArray)&out), (unsigned)shot[W + 1] & 0xffffff)
+    const unsigned before = PIXEL();
+    check(SET_FILES(names, files) == 1, "setUserFiles counts the good file and drops the bad one");
+    check((PIXEL() >> 16) > 0x80 && PIXEL() != before, "the file is used and outlives reset()");
+    check(SET_FILES(names, NULL) == 0 && strcmp(pending, "java/lang/NullPointerException") == 0, "setUserFiles(null) raises NullPointerException");
+    clear_pending();
+    check(SET_FILES(names, one) == 0 && strcmp(pending, "java/lang/IllegalArgumentException") == 0, "names and files of different length raise IllegalArgumentException");
+    clear_pending();
+    check(PIXEL() != before, "a refused call leaves the set alone");
+    fail_get = 1;
+    check(SET_FILES(names, files) == 0 && strcmp(pending, "java/lang/OutOfMemoryError") == 0, "no memory stops the loop with the VM's exception pending");
+    fail_get = 0; clear_pending();
+    names->len = files->len = 0;
+    check(SET_FILES(names, files) == 0 && PIXEL() == before, "an empty set brings the stand-ins back");
+    check(n_gets - g0 == n_releases - r0, "every Get of a file is released");
+    del(name); del(data); del(cut); del(none); del(big); del(longname); del(path); del(names); del(files); del(one);
 }
 
 int main(void) {
@@ -261,6 +315,7 @@ int main(void) {
         check(total == fed_units * 2, msg);
     }
 
+    user_files();
     printf("bridge_host_test fails=%d\n", fails);
     return fails ? 1 : 0;
 }

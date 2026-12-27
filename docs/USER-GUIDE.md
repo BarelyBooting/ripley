@@ -1,6 +1,6 @@
 # RIPley user guide
 
-This guide covers RIPley 0.9.1. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
+This guide covers RIPley 1.0.0. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
 
 ## Terms of use
 
@@ -15,9 +15,24 @@ From the home screen you can also:
 - tap **Add BBS** to create a new entry;
 - open a board's menu (⋮) to edit or delete it, and tap the star to pin or unpin it;
 - open the **Offline graphics demo**, which draws a built-in RIP picture with no network use;
+- open **Settings** (below);
 - open **About and licenses**, which shows the RIPscrip attribution, a **Privacy policy** link, **Clear connection data** and every bundled license text.
 
 Deleting a saved board also deletes RIPley's record of your most recent connection if it was to that board. It does not delete the board's trusted SSH host key. If you add the same board again later, RIPley still checks that it presents the same key.
+
+## Settings
+
+- **Sound** turns sound and music from boards on or off.
+- **App theme**: Standard, Green phosphor or Amber phosphor. It colors RIPley's own screens. ANSI and RIP content keeps the board's colors, and warnings stay red.
+- **Terminal font**: the phone's monospace font, or a classic 8x16 PC font that has every CP437 character. Characters it does not have, and Scrollback, use the phone's font.
+- **Edit quick texts**: see "Quick texts" below.
+- **Back up and restore**: see the next section.
+
+### Backing up your board list
+
+**Back up to a file** saves your boards, favorites, quick texts and settings to a text file where you choose. The file does not contain passwords (RIPley never stores them), your SSH private key or the SSH host keys you trust. It also leaves out when you last connected and which boards use your SSH key. The file is not encrypted, and it shows which boards you use and your user names there.
+
+**Restore from a file** first shows what the file would add and update. Nothing changes until you tap **Restore**. Restoring never deletes a board. A board is updated only when host, port, protocol and username all match; anything else is added as a new entry, so an SSH board cannot turn into a Telnet one. If the file has a Telnet entry for a host you saved with SSH, the preview points it out. RIPley refuses a file that is damaged or was edited incorrectly.
 
 ## Reporting and blocking a board
 
@@ -49,6 +64,8 @@ The form has these fields:
 - **Log in with my SSH key** (SSH only) and **Manage SSH key**. See "Logging in with an SSH key" below.
 - **BBS handle** (optional). A reminder of your login name on the board. RIPley shows it to you; it never types it for you.
 - **Graphics compatibility**: RIP 1.54 (the default), RIP 2.0 (experimental) or ANSI only. See below.
+- **Screen size**: 80 x 25 (the default), 80 x 50, 132 x 25 or 132 x 50. The board is told the size when you connect. The larger sizes need ANSI only, because RIP screens are made for 80 x 25. Pinch to zoom if the text is too small.
+- **Text encoding**: Classic BBS (CP437, the default) or UTF-8. Choose UTF-8 if accents or line drawings show as odd letters.
 - **Pin to Favorites**.
 
 **Save** keeps the entry. **Connect** connects straight away; RIPley remembers the board so you can reconnect with one tap, and it reuses an existing entry with the same host, port, protocol and username instead of adding a copy.
@@ -89,15 +106,20 @@ Host keys are tied to host and port. A saved board entry never overrides them.
 
 ## The terminal screen
 
-The board's screen is at the top. RIP pictures keep their 4:3 shape and are never stretched; on a tall phone the space below is used for the controls.
+The board's screen is at the top. RIP pictures keep their 4:3 shape and are never stretched. The controls are two slim rows at the bottom, right above the on-screen keyboard when it is up.
 
-Under the picture:
+The upper row is the session bar. From left to right:
 
-- **The status line** shows the host, port and protocol, or the reason a connection ended. Tap it to see the whole message.
-- **Disconnect** ends the session after asking "Disconnect?". Choose **Stay connected** to go back. If the connection has already dropped, it returns to the list without asking.
-- **RIP | ANSI** switches between the RIP picture and the plain text view of the same session. The current view is filled in. ANSI view helps when a picture hides text.
-- **Typing: Instant** (or **Typing: Compose**) switches the typing mode (below).
-- **Keyboard** (or **Hide keyboard**) shows or hides the on-screen keyboard. RIPley also raises and lowers it on its own (down for a RIP menu, up for a text screen), and one tap overrides that.
+- **The keyboard button** shows or hides the on-screen keyboard. RIPley also raises and lowers it on its own (down for a RIP menu, up for a text screen), and one tap overrides that.
+- **The board's name** and how you are connected, or the reason a connection ended. Tap it to see the whole message.
+- **The cross** ends the session after asking "Disconnect?". Choose **Stay connected** to go back. If the connection has already dropped, it reads **Close** and returns to the list without asking.
+- **The grid button** opens the other controls: **RIP | ANSI**, **Typing**, **Scrollback**, **Transfer**, **Save session**, **Quick texts** and **Report**.
+
+**RIP | ANSI** switches between the RIP picture and the plain text view of the same session. ANSI view helps when a picture hides text. **Typing** switches the typing mode (below).
+
+The lower row is the key strip (below).
+
+With the phone on its side, the same controls are in a panel beside the picture. **Hide controls** gives the picture the whole screen.
 
 ### Leaving the app during a session
 
@@ -109,15 +131,25 @@ In **Instant** mode each key is sent to the board as you press it. Use it for me
 
 In **Compose** mode you type a line in a text box and press **Send**, which sends the line and Enter. Lines you sent can be recalled from the history button.
 
-### The key bar
+### The key strip
 
-The key bar sends terminal keys that a phone keyboard lacks, in two fixed rows that never scroll. The first row has **Ctrl**, **Esc**, **Bksp** (Backspace), **Enter** and the four arrows. The second has **Tab**, **Space**, **^C** (Ctrl-C), **PgUp**, **PgDn**, **Home**, **End** and **Fn**. **Fn** adds F1 to F12, **Ins** and **Del**.
+The key strip sends terminal keys that a phone keyboard lacks. Swipe it sideways for more. It starts with **Password** (a padlock), **Esc**, **Ctrl**, **Tab** and the four arrows, which are on screen without scrolling. After them come **Paste** (a clipboard), **Enter**, **^C** (Ctrl-C), **PgUp**, **PgDn**, **Home**, **End**, **Bksp** (Backspace), **Space**, F1 to F12, **Ins** and **Del**. When a board asks for a password, the padlock lights up and says **Password**.
 
-Tap **Ctrl** and then a letter to send a control code. While it is armed, the button turns red and reads **CTRL ON**, so you can tell without relying on color alone.
+Tap **Ctrl** and then a letter to send a control code. While it is armed, the key is filled in and reads **CTRL ON**.
 
 ### Scrollback
 
 **Scrollback** opens the last 1,000 lines of the session in a list you can read in larger text. Press and hold to select text, then use Android's **Copy**. The lines are kept in memory only and are gone when the session ends.
+
+### Saving a session to a file
+
+**Save session** writes what the board sends from then on to a file you choose, as plain text (easy to read, no colors or RIP pictures) or raw ANSI (the board's own bytes, for an ANSI viewer). While it runs, the button shows a dot and the size; tap it to stop. If the storage fills up or the file goes away, RIPley tells you and the session carries on. A file holds at most 20 MB.
+
+What you type is not written, but most boards send it back to the screen, and that is. To keep passwords out, RIPley writes nothing while the board asks for a password or the **Password** button is in use. After you send a password it stays paused until the board has answered and you press the next key, so the greeting after a login is usually missing. RIPley cannot recognize every password question; use the **Password** button when it shows no hint. File transfers are not included, and the file is not encrypted.
+
+### Quick texts
+
+**Quick texts** are short texts you send with a tap, for example your handle. Each can press Enter for you and can belong to one board or to every board: up to 20 for each, 200 characters long. RIPley never sends one by itself, and not at all while the board asks for a password. Do not store passwords in them.
 
 ### Paste
 
@@ -129,7 +161,7 @@ When the board asks for a password, use the **Password** button to type it hidde
 
 ### Hardware keyboards
 
-USB and Bluetooth keyboards work in the terminal area: letters, Enter, Backspace, Esc, arrows, function keys and Ctrl combinations. See KNOWN-LIMITATIONS.md for an intermittent issue seen in testing.
+USB and Bluetooth keyboards work in the terminal area: letters, Enter, Backspace, Esc, arrows, function keys and Ctrl combinations. Keys typed while the screen is rotating can be lost.
 
 ### Back
 
@@ -139,23 +171,30 @@ USB and Bluetooth keyboards work in the terminal area: letters, Enter, Backspace
 
 ## File transfers
 
-RIPley receives and sends files with ZMODEM. Start the download or upload on the board as usual.
+RIPley receives and sends files with ZMODEM, YMODEM, XMODEM-1K and XMODEM. Use ZMODEM when the board offers it: it starts by itself, is the fastest, and is the only one that can go on with a broken download. Start the download or upload on the board as usual.
 
-- **Download:** RIPley asks before it answers the board. For each file it shows the name and size, and you choose where to save it or skip it.
-- **Upload:** when the board is ready, RIPley asks you to pick one file.
+- **ZMODEM download:** RIPley asks before it answers the board. For each file it shows the name and size, and you choose where to save it or skip it. When more files follow, **Save all in one folder** answers for all the files the board announced (up to 1 GB together). Android does not let apps use some places as a whole, such as Downloads itself; make a folder there and choose that.
+- **ZMODEM upload:** when the board is ready, RIPley asks you to pick one or more files.
+- **YMODEM and XMODEM:** start the transfer on the board first, then tap **Transfer**, choose the same protocol, and choose the direction. XMODEM sends one file without a name or size, and fills up its last block. RIPley tells you when a file may end in such filler and leaves it in place.
 
-**Cancel** stops a transfer and deletes the incomplete download. Keep RIPley open until it finishes. RIPley sees only the files you pick and never opens a finished download. Scan files from boards before you open them.
+RIPley adds new files and never writes over one by itself.
+
+**When a download breaks off**, RIPley removes the incomplete file. If it was a ZMODEM download, RIPley offers to keep the part that arrived, in its own private storage. Start the same download on the same board again and choose **Continue**. RIPley first asks the board to confirm the part, and starts from the beginning if the board cannot. Kept parts are deleted after 14 days, when they pass 1 GB together (the oldest first), and by **Clear connection data** under About.
+
+**Cancel** stops a transfer at any time. Keep RIPley open until it finishes. RIPley sees only the files and folders you pick and never opens a finished download. Scan files from boards before you open them.
 
 ## RIP graphics
 
 Tap a RIP button or clickable area to use it. RIPley sends the board the reply that the picture defines. There is no mouse hover. If a tap does nothing, the picture may not define a clickable area there.
 
-Sound and music commands in RIP content are ignored. Text in RIP pictures uses freely licensed stand-in fonts, so it looks different from the original RIPterm. Built-in RIP icons are not included.
+The terminal bell and ANSI music play unless you turn sound off in Settings. Sound commands inside RIP content are ignored.
+
+Text in RIP pictures uses freely licensed stand-in fonts, so it looks different from the original RIPterm, and built-in RIP icons are not included. If you have original font (.CHR) or icon (.ICN) files, open **Your RIP fonts and icons** in About to add copies. They stay in the app until you remove them.
 
 ## What is not there yet
 
-No XMODEM or YMODEM, no resuming of a broken transfer, and no session logging. The terminal is a fixed 80x25 grid. [KNOWN-LIMITATIONS.md](../KNOWN-LIMITATIONS.md) has the full list.
+There is no YMODEM-g. [KNOWN-LIMITATIONS.md](../KNOWN-LIMITATIONS.md) has the full list.
 
 ## Your data
 
-Saved on the phone: your BBS entries, the SSH host keys you chose to trust and, if you made or imported one, your SSH key (encrypted). Files you download go where you choose to save them. Not saved: passwords and session contents. Nothing is sent anywhere except to the board you connect to. Cloud backup and device transfer are turned off. To erase everything, clear the app's storage in Android settings, or uninstall.
+Saved on the phone: your BBS entries, the SSH host keys you chose to trust and, if you made or imported one, your SSH key (encrypted). Files you download go where you choose to save them; a part of a broken download is kept only if you say so. Settings, quick texts and any RIP fonts and icons you add are saved too. Not saved: passwords, and session contents unless you use **Save session**. Nothing is sent anywhere except to the board you connect to. Cloud backup and device transfer are turned off. To erase everything, clear the app's storage in Android settings, or uninstall.

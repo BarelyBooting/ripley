@@ -43,6 +43,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +52,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.barelybooting.rip.protocol.Ansi
+import com.barelybooting.rip.protocol.Cells
 import com.barelybooting.rip.protocol.ScrollbackCopy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -76,9 +78,9 @@ internal object ScrollbackRender {
 
     /** Line [r] up to its last cell that shows something: a character, or a coloured background. */
     fun width(h: ScrollbackCopy, r: Int): Int {
-        for (x in Ansi.W - 1 downTo 0) {
-            val i = r * Ansi.W + x
-            if (h.chars[i] != ' ' || h.bg[i].toInt() != 0) return x + 1
+        for (x in h.cols - 1 downTo 0) {
+            val i = r * h.cols + x
+            if (h.chars[i] != ' ' || h.bg[i] != 0) return x + 1
         }
         return 0
     }
@@ -87,16 +89,16 @@ internal object ScrollbackRender {
     fun block(h: ScrollbackCopy, from: Int, to: Int): AnnotatedString = buildAnnotatedString {
         for (r in from until to) {
             if (r > from) append('\n')
-            val end = r * Ansi.W + width(h, r)
-            var i = r * Ansi.W
+            val end = r * h.cols + width(h, r)
+            var i = r * h.cols
             while (i < end) {
                 var j = i + 1
                 while (j < end && h.fg[j] == h.fg[i] && h.bg[j] == h.bg[i]) j++
                 val style = SpanStyle(
-                    color = Color(Ansi.COLORS[h.fg[i].toInt() and 15]),
-                    background = if (h.bg[i].toInt() == 0) Color.Unspecified else Color(Ansi.COLORS[h.bg[i].toInt() and 15]),
+                    color = Color(Ansi.argb(h.fg[i])),
+                    background = if (h.bg[i] == 0) Color.Unspecified else Color(Ansi.argb(h.bg[i])),
                 )
-                withStyle(style) { append(String(h.chars, i, j - i).replace('\u0000', ' ')) }
+                withStyle(style) { append(Cells.text(h.chars, h.ext, i, j)) }
                 i = j
             }
         }
@@ -112,7 +114,7 @@ internal object ScrollbackRender {
  * the app puts nothing on the clipboard by itself; only what the user selects and copies gets there.
  */
 @Composable
-internal fun ScrollbackDialog(load: () -> ScrollbackCopy?, onClose: () -> Unit) {
+internal fun ScrollbackDialog(load: () -> ScrollbackCopy?, onClose: () -> Unit, cols: Int = Ansi.W) {
     // The copy waits for the terminal engine's lock, so it is taken off the main thread.
     val blocks by produceState<List<AnnotatedString>?>(null) {
         value = withContext(Dispatchers.Default) { load()?.let(ScrollbackRender::blocks).orEmpty() }
@@ -162,9 +164,9 @@ internal fun ScrollbackDialog(load: () -> ScrollbackCopy?, onClose: () -> Unit) 
                 BoxWithConstraints(Modifier.fillMaxSize().background(Color.Black)) {
                     val density = LocalDensity.current
                     val measurer = rememberTextMeasurer()
-                    // The text size at which 80 columns fill the width, from this font's own advance.
-                    val advance = remember(measurer, density) {
-                        measurer.measure("M".repeat(80), TextStyle(fontFamily = FontFamily.Monospace, fontSize = 20.sp)).size.width
+                    // The text size at which [cols] columns fill the width, from this font's own advance.
+                    val advance = remember(measurer, density, cols) {
+                        measurer.measure("M".repeat(cols), TextStyle(fontFamily = FontFamily.Monospace, fontSize = 20.sp)).size.width
                     }
                     val fit = 20f * constraints.maxWidth / advance.coerceAtLeast(1) * 0.99f
                     val size = if (larger) maxOf(fit * 1.8f, 12f) else fit
@@ -173,6 +175,8 @@ internal fun ScrollbackDialog(load: () -> ScrollbackCopy?, onClose: () -> Unit) 
                         fontSize = size.sp,
                         lineHeight = (size * 1.25f).sp,
                         color = Color(Ansi.COLORS[7]),
+                        // Columns start at the left whatever script a line begins with.
+                        textDirection = TextDirection.Ltr,
                     )
                     val across = rememberScrollState()
                     // Opens at the newest line, and keeps its place when the text size changes: the wanted position is

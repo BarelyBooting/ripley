@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.barelybooting.rip.data.BbsProfileStore
 import com.barelybooting.rip.data.ConnectionData
 import com.barelybooting.rip.data.ProfileStore
+import com.barelybooting.rip.data.QuickTextStore
+import com.barelybooting.rip.data.QuickTexts
 import com.barelybooting.rip.data.SavedBbs
 import com.barelybooting.rip.data.SavedBbsList
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,6 +20,7 @@ import java.util.UUID
 class ProfilesViewModel(application: Application) : AndroidViewModel(application) {
     private val store = BbsProfileStore(application)
     private val lastConnection = ProfileStore(application)
+    private val quickTexts = QuickTextStore(application)
 
     /** Null until the list (and, on first run after an upgrade, the rc3 migration) has been read. */
     val profiles: StateFlow<List<SavedBbs>?> = store.profiles.stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -26,8 +29,11 @@ class ProfilesViewModel(application: Application) : AndroidViewModel(application
 
     fun save(entry: SavedBbs) = viewModelScope.launch { store.update { SavedBbsList.upsert(it, entry) } }
 
-    /** Deletes the entry, and the last-connection record too when it is for this board (#19). */
-    fun delete(id: String) = viewModelScope.launch { ConnectionData.deleteBoard(store, lastConnection, id) }
+    /** Deletes the entry, and the last-connection record too when it is for this board (#19), and its quick texts. */
+    fun delete(id: String) = viewModelScope.launch {
+        ConnectionData.deleteBoard(store, lastConnection, id)
+        quickTexts.update { QuickTexts.boardDeleted(it, id) }
+    }
 
     fun toggleFavourite(id: String) = viewModelScope.launch { store.update { SavedBbsList.toggleFavourite(it, id) } }
 

@@ -1,6 +1,7 @@
 package com.barelybooting.rip.protocol
 
 import org.junit.jupiter.api.Assertions.assertArrayEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -287,6 +288,31 @@ class ZmodemTest {
         assertEquals(0, p.got.size())
     }
 
+    /** rz asks again for every few KB of stale data. One burst of requests gets one answer, once it is over. */
+    @Test
+    fun aBurstOfGoBackRequestsIsAnsweredOnce() {
+        val s = ZmodemSender("a", 100_000, { ByteArrayInputStream(ByteArray(100_000)) }, {}, object : ZmodemSender.Host {
+            override fun dropBlocks() {}
+            override fun fileDone() {}
+            override fun sessionDone() {}
+            override fun failed(fault: TransferFault) = throw AssertionError("$fault")
+        }, 1L shl 30)
+        fun goBack(to: Long, now: Long) = Zmodem.hexHeader(Zmodem.ZRPOS, to).let { s.accept(it, 0, now) }
+        s.start((Zmodem.CANFDX or Zmodem.CANOVIO or Zmodem.CANFC32).toLong() shl 24, 0)
+        goBack(0, 1)
+        assertTrue(s.nextBlock(1) != null && s.nextBlock(1) != null, "the first start does not wait")
+        for (t in 100L..1000L step 100) {
+            goBack(1024, t)
+            assertNull(s.nextBlock(t + 50), "sent into the burst at $t")
+        }
+        assertNull(s.nextBlock(1000 + ZmodemSender.QUIET_MS - 1))
+        assertTrue(s.nextBlock(1000 + ZmodemSender.QUIET_MS) != null)
+        // Data went out since: the same position again is a new error.
+        goBack(1024, 2000)
+        assertNull(s.nextBlock(2000))
+        assertTrue(s.nextBlock(2000 + ZmodemSender.QUIET_MS) != null)
+    }
+
     @Test
     fun damageBothWaysIsRepairedOrReportedNeverStored() {
         val file = Random(5).nextBytes(200_000)
@@ -333,6 +359,7 @@ class ZmodemTest {
             override fun offered(file: OfferedFile) { events += "offer ${String(file.rawName, Charsets.ISO_8859_1)} ${file.size} +${file.filesAfter}" }
             override fun write(buf: ByteArray, len: Int) { if (failWrites) throw IOException("full"); got.write(buf, 0, len) }
             override fun fileDone(): Boolean { events += "file"; return true }
+            override fun prefixChecked(crc: Long?) { events += "prefix $crc" }
             override fun sessionDone() { events += "done" }
             override fun failed(fault: TransferFault) { events += fault.name }
         }, escape, max).also { it.start(0) }
@@ -528,8 +555,9 @@ class ZmodemTest {
         assertEquals(null, p.senderEnd)
         // With data in between each one is a real failure, and those are counted.
         repeat(ZmodemSender.MAX_ERRORS + 1) {
-            p.sender.nextBlock(0)
-            p.sender.accept(Zmodem.hexHeader(Zmodem.ZRPOS, 0), 0, 0)
+            val t = it * ZmodemSender.QUIET_MS
+            assertTrue(p.sender.nextBlock(t) != null || p.senderEnd != null)
+            p.sender.accept(Zmodem.hexHeader(Zmodem.ZRPOS, 0), 0, t)
         }
         assertEquals(TransferFault.TOO_MANY_ERRORS, p.senderEnd)
     }
@@ -548,5 +576,98 @@ class ZmodemTest {
         s.accept(Zmodem.hexHeader(Zmodem.ZCRC, 0), 0, 0)
         assertEquals(null, s.nextBlock(0))
         assertEquals(text(Zmodem.hexHeader(Zmodem.ZCRC, 0xcbf43926L)), text(out.toByteArray()))
+    }
+
+    // ---- several files, and going on with a broken one ----
+
+    private class Batch(files: List<UploadFile>, val wire: ByteArrayOutputStream = ByteArrayOutputStream()) : ZmodemSender.Host {
+        val events = ArrayList<String>()
+        val s = ZmodemSender(files, { wire.write(it) }, this, 1L shl 30)
+        override fun fileStarted(index: Int) { events += "start $index" }
+        override fun dropBlocks() {}
+        override fun fileDone() { events += "done" }
+        override fun fileSkipped() { events += "skip" }
+        override fun sessionDone() { events += "end" }
+        override fun failed(fault: TransferFault) { events += fault.name }
+        fun say(type: Int, arg: Long = 0) = s.accept(Zmodem.hexHeader(type, arg), 0, 0)
+    }
+
+    private fun file(name: String, n: Int) = UploadFile(name, n.toLong()) { ByteArrayInputStream(ByteArray(n)) }
+
+    @Test
+    fun aBatchGoesInOneSessionAndARefusedFileDoesNotEndIt() {
+        val b = Batch(listOf(file("A", 10), file("B", 20), file("C", 30)))
+        b.s.start(0, 0)
+        assertTrue("10 0 0 0 3 60" in text(b.wire.toByteArray()))
+        b.say(Zmodem.ZRPOS)
+        b.s.nextBlock(0)
+        b.wire.reset()
+        b.say(Zmodem.ZRINIT)
+        assertTrue("20 0 0 0 2 50" in text(b.wire.toByteArray()))
+        b.say(Zmodem.ZSKIP)
+        b.say(Zmodem.ZRPOS)
+        assertEquals(0, b.s.confirmed)
+        b.s.nextBlock(0)
+        b.wire.reset()
+        b.say(Zmodem.ZRINIT)
+        assertEquals(text(Zmodem.hexHeader(Zmodem.ZFIN)), text(b.wire.toByteArray()))
+        b.say(Zmodem.ZFIN)
+        assertEquals(listOf("start 0", "done", "start 1", "skip", "start 2", "done", "end"), b.events)
+        // Nothing taken at all is still a refusal.
+        val none = Batch(listOf(file("A", 1), file("B", 1)))
+        none.s.start(0, 0)
+        none.say(Zmodem.ZSKIP); none.say(Zmodem.ZSKIP); none.say(Zmodem.ZFIN)
+        assertEquals("REFUSED_BY_BOARD", none.events.last())
+    }
+
+    @Test
+    fun anUploadStartsWhereTheBoardAsks() {
+        val bytes = Random(1).nextBytes(20_000)
+        val b = Batch(listOf(UploadFile("A", 20_000) { ByteArrayInputStream(bytes) }))
+        b.s.start((Zmodem.CANFDX or Zmodem.CANOVIO or Zmodem.CANFC32).toLong() shl 24, 0)
+        b.say(Zmodem.ZRPOS, 15_000)
+        assertEquals(15_000, b.s.startedAt)
+        assertEquals(15_000, b.s.confirmed)
+        val x = Rx()
+        x.feed(x.file("A\u000020000\u0000")); x.r.checkPrefix(15_000, 0); x.r.resumeAt(15_000, 0)
+        x.feed(b.s.nextBlock(0)!!)
+        assertArrayEquals(bytes.copyOfRange(15_000, 20_000), x.got.toByteArray())
+        assertEquals("file", x.events.last())
+    }
+
+    @Test
+    fun aPrefixIsCheckedBeforeAnythingIsAskedFor() {
+        val offer = "a.zip\u0000100 0 0 0 1 100\u0000"
+        val x = Rx()
+        x.feed(x.file(offer)); x.sentText()
+        x.r.checkPrefix(40, 0)
+        assertEquals(text(Zmodem.hexHeader(Zmodem.ZCRC, 40)), x.sentText())
+        // Data that nobody asked for yet goes nowhere.
+        x.feed(Rx.frame(Zmodem.ZDATA, 0, ByteArray(10), Zmodem.END_FRAME))
+        assertEquals(0, x.got.size())
+        x.feed(Zmodem.hexHeader(Zmodem.ZCRC, 0xfedcba98L))
+        assertEquals("prefix ${0xfedcba98L}", x.events.last())
+        x.r.resumeAt(40, 0)
+        assertEquals(text(Zmodem.hexHeader(Zmodem.ZRPOS, 40)), x.sentText())
+        x.feed(Rx.frame(Zmodem.ZDATA, 40, ByteArray(60), Zmodem.END_FRAME) + Zmodem.hexHeader(Zmodem.ZEOF, 100))
+        assertEquals("file", x.events.last())
+        assertEquals(60, x.got.size())
+    }
+
+    @Test
+    fun aSenderThatCannotCheckIsAskedAFewTimesOnly() {
+        val offer = "a.zip\u0000100 0 0 0 1 100\u0000"
+        // One stays silent, one offers the file again each time.
+        val silent = Rx()
+        silent.feed(silent.file(offer)); silent.r.checkPrefix(40, 0)
+        for (t in 1..ZmodemReceiver.CHECK_TRIES) silent.r.tick(t * ZmodemReceiver.RETRY_MS)
+        assertEquals("prefix null", silent.events.last())
+        val again = Rx()
+        again.feed(again.file(offer)); again.r.checkPrefix(40, 0)
+        repeat(ZmodemReceiver.CHECK_TRIES) { again.feed(again.file(offer)) }
+        assertEquals("prefix null", again.events.last())
+        again.r.resumeAt(0, 0)
+        again.feed(Rx.frame(Zmodem.ZDATA, 0, ByteArray(100), Zmodem.END_FRAME) + Zmodem.hexHeader(Zmodem.ZEOF, 100))
+        assertEquals("file", again.events.last())
     }
 }

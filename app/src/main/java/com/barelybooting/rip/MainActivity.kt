@@ -5,12 +5,29 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.barelybooting.rip.session.SessionViewModel
+import com.barelybooting.rip.session.SettingsViewModel
+import com.barelybooting.rip.ui.LocalAppSettings
 import com.barelybooting.rip.ui.RipleyApp
 import com.barelybooting.rip.ui.theme.RipleyTheme
 
 class MainActivity : ComponentActivity() {
     private val vm: SessionViewModel by viewModels()
+    private val settings: SettingsViewModel by viewModels()
+
+    // Bell and music are silent while RIPley is off screen.
+    override fun onStart() {
+        super.onStart()
+        vm.onVisible(true)
+    }
+
+    override fun onStop() {
+        vm.onVisible(false)
+        super.onStop()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -19,8 +36,9 @@ class MainActivity : ComponentActivity() {
         // Keeping the screen on is scoped to the terminal screen (TerminalScreen), not the whole app.
         enableEdgeToEdge()
         setContent {
-            RipleyTheme {
-                RipleyApp(vm)
+            val choices by settings.settings.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalAppSettings provides choices) {
+                RipleyTheme(choices.theme) { RipleyApp(vm) }
             }
         }
     }

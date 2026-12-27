@@ -95,6 +95,7 @@ class ScrollbackDeviceTest {
     @Test
     fun linesThatScrolledAway_andTheClearedScreen_areInTheScrollback() {
         shot("sb-session")
+        compose.openTools()
         compose.onNodeWithTag(SCROLLBACK_BUTTON_TAG).performClick()
         compose.waitUntil(10_000) { compose.textVisible("Message 1 of", substring = true) }
         assertTrue(compose.textVisible("Message 120 of", substring = true))
@@ -109,7 +110,7 @@ class ScrollbackDeviceTest {
         compose.onNodeWithTag(SCROLLBACK_VIEW_TAG).performTouchInput { longClick(androidx.compose.ui.geometry.Offset(60f, height / 2f)) }
         shot("sb-select")
         compose.onNodeWithText(ScrollbackWords.CLOSE).performClick()
-        compose.onNodeWithTag(SCROLLBACK_BUTTON_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(com.barelybooting.rip.ui.TOOLS_BUTTON_TAG).assertIsDisplayed()
     }
 
     @Test
