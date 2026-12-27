@@ -16,7 +16,7 @@ These are the things we know about in RIPley 1.0.0. If you hit something that is
 
 ## Graphics
 
-- **Fonts and icons are stand-ins.** The historical Borland BGI fonts and TeleGrafix icons cannot be redistributed, so RIPley uses freely licensed replacement fonts. Their widths follow measurements of RIPterm 1.54, but the letter shapes differ. If you have the original files, you can add them in About, under your RIP fonts and icons.
+- **Fonts and icons are stand-ins.** The historical Borland BGI fonts and TeleGrafix icons cannot be redistributed, so RIPley uses freely licensed replacement fonts. The letter shapes differ from RIPterm 1.54, and some fonts come out a few percent wider or narrower. If you have the original files, you can add them in About, under your RIP fonts and icons.
 - **No full reference comparison.** Rendering is checked against stored hashes from our own test renders, plus spot comparisons with RIPterm 1.54 for fonts, line patterns and a few other features. A few fills still leak, button bevels differ, and Script capitals have other shapes than in RIPterm. RIPley does not show the pressed picture of an icon button.
 - **RIP 2.0 is experimental.** Support is based on a draft 2.0 text ("ALPHA 4") and has not been checked against a shipping 2.0 terminal.
 - **Coordinate sizes.** Streams that change the RIP coordinate size are converted to the default size. Commands that cannot be represented are dropped, not clamped: values above 1295, poly-bezier layouts, commands outside the RIP 2.0 table and base-64 numbers that are not coordinates. Such a picture draws without those commands, so it may be missing parts.

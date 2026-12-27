@@ -45,7 +45,7 @@ class NativeRipBoundaryTest {
         "fill-edge.rip" to 0xe619edcb0ea62226UL,
         // Text paths (font 0 sizes 1 and 2, stroke fonts 1, 4 and 6): host harness built from the Android build's own
         // patched checkout, 2026-12-06. No earlier value exists; the fixture is new.
-        "text.rip" to 0x3a8830f3b5bd811fUL, // 2026-12-27 (stroke-font widths, issue #3); was 0xfc806acc147726df, before that 0x7301e01364f8017d, before that 0x0864afd6c22cc260
+        "text.rip" to 0x7df918598dd700c5UL, // 2026-12-27 (earlier letters restored in six faces); was 0x3a8830f3b5bd811f, before that 0xfc806acc147726df, before that 0x7301e01364f8017d, before that 0x0864afd6c22cc260
     )
 
     private val context get() = InstrumentationRegistry.getInstrumentation().context

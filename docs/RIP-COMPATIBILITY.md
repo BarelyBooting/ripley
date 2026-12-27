@@ -103,11 +103,11 @@ wrote and ran in RIPterm; "screens" are other RIP files compared privately, whic
 | Shape of circles, ovals and arcs | Own documents: outlines of six shapes match pixel for pixel | Followed |
 | Button faces are solid whatever the fill style | Several screens | Followed |
 | Bottom edge of bars ends on its own row | Three screens | Followed |
-| Advance widths of the stroke fonts | Own documents: A to P and a to p measured, Q to Z and q to z follow the same rule but were not measured | Followed, within 2 percent |
+| Advance widths of the stroke fonts | Own documents: A to P and a to p measured, Q to Z and q to z follow the same rule but were not measured | Followed within 2 percent for Small, European and Bold. The other fonts keep approximate widths, mostly within 9 percent, so that our data does not repeat the original font files |
 
 ## Known differences
 
-- The stroke fonts are our own or free data, so letter shapes differ from RIPterm's. Widths match.
+- The stroke fonts are our own or free data, so letter shapes differ from RIPterm's, and some widths differ by a few percent.
 - Button bevels are drawn inside the button's box. RIPterm draws them around it.
 - Rectangles and polygons ignore the line thickness.
 - Coordinates are not relative to the viewport.
