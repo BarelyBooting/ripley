@@ -102,6 +102,34 @@ internal object KnownHostsStore {
         }
     }
 
+    /**
+     * The whole file for the trusted-keys screen, one char per byte, or null when there is no file. Throws when it
+     * cannot be read, or when SSH (through [allHostKeys]) cannot parse it.
+     */
+    fun text(file: File): String? {
+        synchronized(lock) {
+            if (!file.exists()) return null
+            allHostKeys(file)
+            return String(file.readBytes(), Charsets.ISO_8859_1)
+        }
+    }
+
+    /**
+     * #16: removes the one chosen entry: every unmarked line with its host field, key type and key. Every other
+     * byte of the file is kept, including line ends and @revoked lines for the same key. Never adds anything.
+     * Returns false, and writes nothing, when no line matches. Throws if the file was not written.
+     */
+    fun removeEntry(file: File, entry: TrustedKey): Boolean {
+        synchronized(lock) {
+            if (!file.exists()) return false
+            val lines = String(file.readBytes(), Charsets.ISO_8859_1).split(Regex("(?<=\n)"))
+            val kept = lines.filterNot { TrustedKeys.entry(it) == entry }
+            if (kept.size == lines.size) return false
+            writeBytesAtomically(file, kept.joinToString("").toByteArray(Charsets.ISO_8859_1), {}, {})
+            return true
+        }
+    }
+
     private fun repo(file: File): HostKeyRepository = JSch().apply { setKnownHosts(file.absolutePath) }.hostKeyRepository
 
     private fun readLines(file: File): List<String> = if (file.exists()) file.readLines(Charsets.UTF_8) else emptyList()
@@ -113,7 +141,10 @@ internal object KnownHostsStore {
      * directory for fsync.
      */
     internal fun writeAtomically(target: File, lines: List<String>, beforeRename: () -> Unit, afterRename: () -> Unit) {
-        val bytes = lines.joinToString("\n", postfix = "\n").toByteArray(Charsets.UTF_8)
+        writeBytesAtomically(target, lines.joinToString("\n", postfix = "\n").toByteArray(Charsets.UTF_8), beforeRename, afterRename)
+    }
+
+    private fun writeBytesAtomically(target: File, bytes: ByteArray, beforeRename: () -> Unit, afterRename: () -> Unit) {
         val tmp = File(target.parentFile, target.name + ".tmp")
         try {
             FileOutputStream(tmp).use { out ->
