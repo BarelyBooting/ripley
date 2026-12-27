@@ -12,6 +12,7 @@ import com.barelybooting.rip.protocol.Ansi
 import com.barelybooting.rip.protocol.RipMux
 import com.barelybooting.rip.protocol.ScrollbackCopy
 import com.barelybooting.rip.protocol.encodeCp437
+import com.barelybooting.rip.sshkey.SshKeyVault
 import com.barelybooting.rip.transport.Connection
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.ArrayBlockingQueue
@@ -59,6 +61,7 @@ class TerminalFrame(
 class SessionViewModel(application: Application) : AndroidViewModel(application) {
 
     private val profileStore = ProfileStore(application)
+    private val sshKeys = SshKeyVault(application)
 
     /** Null until the first saved profile is read from DataStore. */
     val savedProfile: StateFlow<Profile?> =
@@ -150,6 +153,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 override fun hostKeyChanged(host: String, newFingerprint: String, savedFingerprint: String): Boolean =
                     awaitChangedKey(gen, HostKeyChange(host, newFingerprint, savedFingerprint))
             },
+            // Runs on the connection's reader thread, so waiting for the store blocks no UI.
+            loginKey = if (profile.ssh && profile.appIdentity) ({ runBlocking { sshKeys.loginKey() } }) else null,
         )
         conn = c
         actions.execute {

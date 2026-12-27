@@ -37,6 +37,31 @@ class SavedBbsTest {
         assertEquals(emptyList<SavedBbs>(), SavedBbsCodec.decode("ripley-profiles 99\nx"))
     }
 
+    /** #11: the exact line 0.9.1 writes, with ten fields. It loads, with key login off. */
+    @Test
+    fun codec_reads091Lists_withKeyLoginOff() {
+        val old = "ripley-profiles 2\na\tBoard\tbbs.example.org\t2222\tssh\tRIP_20\tuser\tHandle\t1\t42\n"
+        assertEquals(
+            listOf(SavedBbs("a", "Board", "bbs.example.org", 2222, true, GraphicsMode.RIP_20, "user", "Handle", true, 42L)),
+            SavedBbsCodec.decode(old),
+        )
+        assertFalse(SavedBbsCodec.decode(old).single().appIdentity)
+        // The first ten fields are still written as 0.9.1 reads them, so going back to it keeps the list.
+        assertTrue(SavedBbsCodec.encode(SavedBbsCodec.decode(old)).startsWith(old.trimEnd('\n') + "\t"))
+    }
+
+    @Test
+    fun keyLogin_isKeptForSsh_andNeverForTelnet() {
+        val b = bbs("a").copy(appIdentity = true)
+        assertEquals(listOf(b), SavedBbsCodec.decode(SavedBbsCodec.encode(listOf(b))))
+        assertTrue(b.toProfile().appIdentity)
+        val telnet = b.copy(ssh = false)
+        assertFalse(telnet.toProfile().appIdentity)
+        assertFalse(SavedBbsCodec.decode(SavedBbsCodec.encode(listOf(telnet))).single().appIdentity)
+        val forged = SavedBbsCodec.encode(listOf(b)).replace("\tssh\t", "\ttelnet\t")
+        assertFalse(SavedBbsCodec.decode(forged).single().appIdentity)
+    }
+
     @Test
     fun codec_unknownGraphicsName_fallsBackToTheDefault() {
         val text = SavedBbsCodec.encode(listOf(bbs("a"))).replace("RIP_154", "RIP_99")

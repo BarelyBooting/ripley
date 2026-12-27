@@ -14,4 +14,6 @@ data class Profile(
     val user: String,
     val ssh: Boolean,
     val graphics: GraphicsMode,
+    /** #11: log in to SSH with the app's own key. A choice only; the key is in SshKeyVault. */
+    val appIdentity: Boolean = false,
 )

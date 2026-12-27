@@ -115,9 +115,16 @@ class MaskedInputTest {
     /**
      * 0.9.1 (#22): the report screen opens an email draft (ACTION_SENDTO) to the project address in ReportLaunch.kt.
      * That one call is allowed there; any other ACTION_SEND, in that file or elsewhere, still fires the tripwire.
+     * #11: SshKeyShare.kt has the same kind of allowance for its one share of the SSH public key line, which it checks
+     * first (ClosedSurfaceTest pins the check).
      */
-    private fun allowed(name: String, code: String): String =
-        if (name == "ReportLaunch.kt") code.replace("Intent(Intent.ACTION_SENDTO, ReportDraft.MAILTO.toUri())", "") else code
+    private fun allowed(name: String, code: String): String = when (name) {
+        "ReportLaunch.kt" -> code.replace("Intent(Intent.ACTION_SENDTO, ReportDraft.MAILTO.toUri())", "")
+        "SshKeyShare.kt" -> code.replaceFirst(PUBLIC_KEY_SHARE, "")
+        else -> code
+    }
+
+    private val PUBLIC_KEY_SHARE = "Intent(Intent.ACTION_SEND).setType(\"text/plain\").putExtra(Intent.EXTRA_TEXT, line)"
 
     @Test
     fun recordingDoesNotExist_andScrollbackIsFedOnlyByTheScreen() {
@@ -166,6 +173,29 @@ class MaskedInputTest {
         assertEquals(emptyList<String>(), hits(listOf("ReportLaunch.kt" to email), logTokens))
         assertEquals(listOf("ACTION_SEND in RipleyApp.kt"), hits(listOf("RipleyApp.kt" to email), logTokens))
         assertEquals(listOf("ACTION_SEND in ReportLaunch.kt"), hits(listOf("ReportLaunch.kt" to "$email\nIntent(Intent.ACTION_SEND)"), logTokens))
+        // #11: so is the public key share.
+        assertEquals(emptyList<String>(), hits(listOf("SshKeyShare.kt" to PUBLIC_KEY_SHARE), logTokens))
+        assertEquals(listOf("ACTION_SEND in RipleyApp.kt"), hits(listOf("RipleyApp.kt" to PUBLIC_KEY_SHARE), logTokens))
+        assertEquals(listOf("ACTION_SEND in SshKeyShare.kt"), hits(listOf("SshKeyShare.kt" to "$PUBLIC_KEY_SHARE\n$PUBLIC_KEY_SHARE"), logTokens))
+        assertEquals(listOf("ACTION_SEND in SshKeyShare.kt"), hits(listOf("SshKeyShare.kt" to PUBLIC_KEY_SHARE.replace("line", "text")), logTokens))
+    }
+
+    /**
+     * #11: password managers are invited to the connect form's two SSH fields and nowhere else. The hidden entry
+     * and the composer say so to autofill, and the instant-typing view opts out in its own way.
+     */
+    @Test
+    fun autofill_isOnlyOnTheConnectForm() {
+        val src = mainSources().toMap()
+        val hint = Regex("""contentType\(ContentType\.(\w+)\)""")
+        val hinted = src.mapValues { (_, code) -> hint.findAll(code).map { it.groupValues[1] }.toList() }.filterValues { it.isNotEmpty() }
+        assertEquals(mapOf("ConnectScreen.kt" to listOf("Username", "Password")), hinted)
+        for (name in listOf("MaskedEntry.kt", "TerminalScreen.kt")) {
+            assertEquals(1, Regex("contentDataType = ContentDataType\\.None").findAll(src.getValue(name)).count(), name)
+            // One text field in each, so the one opt-out covers all of them; a new field needs its own.
+            assertEquals(1, Regex("""\bOutlinedTextField\(""").findAll(src.getValue(name)).count(), name)
+        }
+        assertTrue("IMPORTANT_FOR_AUTOFILL_NO" in src.getValue("ImmediateInput.kt"))
     }
 
     @Test

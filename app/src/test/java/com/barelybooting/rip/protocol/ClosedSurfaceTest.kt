@@ -62,6 +62,39 @@ class ClosedSurfaceTest {
         "ui/ReportLaunch.kt" to listOf("ReportDraft.MAILTO.toUri()", "ReportText.HOTLINES_URL.toUri()"),
     )
 
+    /**
+     * #11: the share sheet, for the SSH public key line, in one file. Exactly one launch, in exactly this form, behind
+     * the check that the text is a public key line and nothing else.
+     */
+    private val shareAllowed = "ui/SshKeyShare.kt"
+    private val shareGuard = "if (!PublicKeyLine.isPublicKeyLine(line)) return false"
+    private val shareCall = "context.startActivity(Intent.createChooser(" +
+        "Intent(Intent.ACTION_SEND).setType(\"text/plain\").putExtra(Intent.EXTRA_TEXT,line),null)"
+
+    /**
+     * #11: the content resolver, for the key file the user picked, in one file. Exactly one use, which opens that file
+     * for reading; writing, querying and keeping access to it stay closed.
+     */
+    private val pickedFileAllowed = "ui/SshKeyImport.kt"
+    private val pickedFileCall = "context.contentResolver.openInputStream(uri)"
+
+    /** The extra rules of the two #11 files. Compared without white space, so formatting does not matter. */
+    private fun scanKeyFiles(rel: String, code: String): List<String> {
+        val c = code.filterNot { it.isWhitespace() }
+        fun count(s: String) = Regex(Regex.escape(s.filterNot { it.isWhitespace() })).findAll(c).count()
+        val hits = ArrayList<String>()
+        if (rel == shareAllowed) {
+            val fixed = count(shareCall) == 1 && count("startActivity") == 1 && count("Intent(") == 1 && count("putExtra") == 1
+            if (!fixed || count(shareGuard) != 1 || c.indexOf(shareGuard.filterNot { it.isWhitespace() }) > c.indexOf("startActivity")) {
+                hits += "a launch that is not the guarded public key share in $rel"
+            }
+        }
+        if (rel == pickedFileAllowed && (count(pickedFileCall) != 1 || count("contentResolver") != 1)) {
+            hits += "a content resolver use that is not the one read in $rel"
+        }
+        return hits
+    }
+
     /** Returns "token in file" strings for the given source text. */
     private fun scan(rel: String, text: String): List<String> {
         val hits = ArrayList<String>()
@@ -69,7 +102,9 @@ class ClosedSurfaceTest {
         val code = text.lines().joinToString("\n") { it.substringBefore("//") }
         val targets = launchAllowed[rel]
         for (t in forbidden) {
-            val allowed = (rel == clipboardAllowed && t in clipboardTokens) || (rel == pasteAllowed && t == "ClipboardManager") || (targets != null && t in launchTokens)
+            val allowed = (rel == clipboardAllowed && t in clipboardTokens) || (targets != null && t in launchTokens) ||
+                (rel == pasteAllowed && t == "ClipboardManager") ||
+                (rel == shareAllowed && t in launchTokens) || (rel == pickedFileAllowed && t == "contentResolver")
             if (code.contains(t) && !allowed) hits += "$t in $rel"
         }
         if (targets != null) {
@@ -81,6 +116,7 @@ class ClosedSurfaceTest {
         if (rel == pasteAllowed) for (t in listOf("setPrimaryClip", "ClipData", "addPrimaryClipChangedListener", ".uri", ".intent", "coerceToText")) {
             if (code.contains(t)) hits += "$t in $rel"
         }
+        hits += scanKeyFiles(rel, code)
         if (rel == clipboardAllowed) for (t in clipboardReads) if (code.contains(t)) hits += "$t in $rel"
         if (rel !in fileWriteAllowed) for (t in fileWriteTokens) if (code.contains(t)) hits += "$t in $rel"
         return hits
@@ -132,6 +168,32 @@ class ClosedSurfaceTest {
         assertTrue(scan("ui/ReportLaunch.kt", email + "\nstartActivity(Intent(Intent.ACTION_VIEW, \"https://x.example\".toUri()))").isNotEmpty())
         assertTrue(scan("ui/ReportLaunch.kt", "startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s)))").isNotEmpty())
         assertTrue(scan("ui/ReportLaunch.kt", email + "\nstartActivity(Intent(Intent.ACTION_SENDTO, \"mailto:x@example.com\".toUri()))").isNotEmpty())
+    }
+
+    /** #11: both allowances, both ways: the real shape passes in its own file, anything else fails. */
+    @Test
+    fun theSshKeyAllowancesAreOneFileAndOneCallEach() {
+        val launch = "context.startActivity(\n  Intent.createChooser(Intent(Intent.ACTION_SEND).setType(\"text/plain\").putExtra(Intent.EXTRA_TEXT, line), null),\n)"
+        val share = "$shareGuard\n$launch"
+        assertEquals(emptyList<String>(), scan("ui/SshKeyShare.kt", share))
+        assertTrue(scan("ui/SshKeyScreen.kt", share).isNotEmpty(), "another file")
+        assertTrue(scan("ui/SshKeyShare.kt", launch).isNotEmpty(), "no guard")
+        assertTrue(scan("ui/SshKeyShare.kt", "$launch\n$shareGuard").isNotEmpty(), "guard after the launch")
+        assertTrue(scan("ui/SshKeyShare.kt", "$share\n$launch").isNotEmpty(), "a second launch")
+        assertTrue(scan("ui/SshKeyShare.kt", share.replace("EXTRA_TEXT, line", "EXTRA_TEXT, seed")).isNotEmpty(), "other text")
+        assertTrue(scan("ui/SshKeyShare.kt", "$share\nIntent(Intent.ACTION_VIEW)").isNotEmpty(), "another intent")
+        assertTrue(scan("ui/SshKeyShare.kt", "$share\nUri.parse(s)").isNotEmpty(), "an address")
+        assertTrue(scan("ui/SshKeyShare.kt", "").isNotEmpty(), "the allowance is not used")
+
+        val read = "context.contentResolver.openInputStream(uri)?.use { readCapped(it, n) }"
+        assertEquals(emptyList<String>(), scan("ui/SshKeyImport.kt", read))
+        assertTrue(scan("ui/SshKeyScreen.kt", read).isNotEmpty(), "another file")
+        assertTrue(scan("ui/SshKeyImport.kt", "$read\n$read").isNotEmpty(), "a second read")
+        for (other in listOf("openOutputStream(uri)", "query(uri, null, null, null)", "takePersistableUriPermission(uri, 1)")) {
+            assertTrue(scan("ui/SshKeyImport.kt", "context.contentResolver.$other").isNotEmpty(), other)
+            assertTrue(scan("ui/SshKeyImport.kt", "$read\ncontext.contentResolver.$other").isNotEmpty(), other)
+        }
+        assertTrue(scan("ui/SshKeyImport.kt", "$read\nFile(p).writeBytes(x)").isNotEmpty(), "keeping a copy")
     }
 
     @Test
