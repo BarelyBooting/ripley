@@ -33,8 +33,47 @@ class ClosedSurfaceTest {
     )
 
     /** File writes are allowed only in these files (known_hosts handling). */
-    private val fileWriteTokens = listOf("FileOutputStream", "FileWriter", "writeText(", "writeBytes(", "createNewFile", "Files.write", "Files.move", "appendText(")
+    private val fileWriteTokens = listOf("FileOutputStream", "FileWriter", "writeText(", "writeBytes(", "createNewFile", "Files.write", "Files.move", "appendText(",
+        "RandomAccessFile", ".outputStream(", "createTempFile", "renameTo(")
     private val fileWriteAllowed = setOf("transport/KnownHostsStore.kt", "transport/Connection.kt")
+
+    /**
+     * 1.0: unfinished downloads, in one file and one folder of the app's own storage. Every path is the folder plus a
+     * hash ([PartialFiles.nameOf]) or a name Android makes up, so nothing the board sent can choose where a write goes.
+     */
+    private val partialsAllowed = "session/PartialFiles.kt"
+    private val partialTokens = setOf("FileOutputStream", "createTempFile", "renameTo(")
+    private val partialPaths = mapOf(
+        "File(" to listOf("File(dir, nameOf(host, key) + KEPT)"),
+        "FileOutputStream(" to listOf("FileOutputStream(file, true)", "FileOutputStream(file, true)"),
+        "createTempFile(" to listOf("createTempFile(\"new\", RUNNING, dir)"),
+        "renameTo(" to listOf("renameTo(keptAs)"),
+    )
+
+    private fun partialHits(rel: String, code: String): List<String> {
+        if (rel != partialsAllowed) return emptyList()
+        return partialPaths.filter { (call, forms) ->
+            val seen = Regex("\\b" + Regex.escape(call) + "[^\n]*").findAll(code).map { it.value }.toList()
+            // As many calls as there are allowed forms, and each begins with one of them.
+            seen.size != forms.size || !seen.all { s -> forms.any { s.startsWith(it) } }
+        }.keys.map { "$it on a path that is not the partial downloads' own in $rel" }
+    }
+
+    /**
+     * 1.0: the folder a person chose for a batch, in one file. One use of the resolver, in exactly this form: a new
+     * document directly in that folder. No listing, reading or deleting there, and no other address is built.
+     */
+    private val folderAllowed = "session/PickedFolder.kt"
+    private val folderCall = "DocumentsContract.createDocument(context.contentResolver, " +
+        "DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree)),\"application/octet-stream\", name,)"
+
+    private fun folderHits(rel: String, code: String): List<String> {
+        if (rel != folderAllowed) return emptyList()
+        val c = code.filterNot { it.isWhitespace() }
+        val rest = c.replaceFirst(folderCall.filterNot { it.isWhitespace() }, "").replaceFirst("importandroid.provider.DocumentsContract", "")
+        val foreign = listOf("DocumentsContract", "contentResolver", "Uri.", "toUri(", "takePersistable", "query(").filter { it in rest.replace("importandroid.net.Uri", "") }
+        return if (rest == c) listOf("no new-document call in $rel") else foreign.map { "$it besides the one new-document call in $rel" }
+    }
 
     /**
      * 0.9.0: the copy-fingerprint button (owner dispatch 2026-12-13, section 8) needs the clipboard. It is allowed in
@@ -107,13 +146,15 @@ class ClosedSurfaceTest {
     private val documentNever = listOf("toUri(", "Uri.", "Uri(", "takePersistable", "FLAG_GRANT")
     private val pickerAllowed = "ui/TransferDialogs.kt"
     private val keyPickerAllowed = "ui/SshKeyScreen.kt"
-    private val pickerTokens = listOf("CreateDocument", "OpenDocument", "ActivityResultContracts", "GetContent")
+    private val folderPickerAllowed = "ui/FolderPicker.kt"
+    private val pickerTokens = listOf("CreateDocument", "OpenDocument", "OpenMultipleDocuments", "ActivityResultContracts", "GetContent")
 
     private fun documentHits(rel: String, code: String): List<String> {
         val hits = ArrayList<String>()
-        // Which pickers a file may open: the transfer dialogs both, the key import (#11) only the one that opens a file.
+        // Which pickers a file may open: the transfer dialogs those for documents, the folder picker (1.0) that one, the key import (#11) only the one that opens a file.
         val pickers = when (rel) {
-            pickerAllowed -> setOf("CreateDocument", "OpenDocument")
+            pickerAllowed -> setOf("CreateDocument", "OpenDocument", "OpenMultipleDocuments")
+            folderPickerAllowed -> setOf("OpenDocumentTree")
             keyPickerAllowed -> setOf("OpenDocument")
             else -> null
         }
@@ -124,7 +165,8 @@ class ClosedSurfaceTest {
         // #11: the one openInputStream of the picked key file, counted in scanKeyFiles.
         val keyImport = if (rel == pickedFileAllowed) setOf("openInputStream") else emptySet()
         if (rel != documentsAllowed) {
-            for (t in documentTokens) if (code.contains(t) && t !in keyImport) hits += "$t in $rel"
+            val folder = if (rel == folderAllowed) setOf("DocumentsContract") else emptySet() // counted in folderHits
+            for (t in documentTokens) if (code.contains(t) && t !in keyImport && t !in folder) hits += "$t in $rel"
             return hits
         }
         for (t in documentNever) if (code.contains(t)) hits += "$t in $rel"
@@ -151,7 +193,7 @@ class ClosedSurfaceTest {
             val allowed = (rel == clipboardAllowed && t in clipboardTokens) || (targets != null && t in launchTokens) ||
                 (rel == pasteAllowed && t == "ClipboardManager") || (rel == sessionServiceAllowed && (t == "Intent(" || t == "Intent." || t == "PendingIntent")) ||
                 (rel == shareAllowed && t in launchTokens) || (rel == pickedFileAllowed && t == "contentResolver") ||
-                (rel == documentsAllowed && t == "contentResolver")
+                ((rel == documentsAllowed || rel == folderAllowed) && t == "contentResolver")
             if (code.contains(t) && !allowed) hits += "$t in $rel"
         }
         if (targets != null) {
@@ -172,7 +214,10 @@ class ClosedSurfaceTest {
             if (Regex("""PendingIntent\.get""").findAll(code).count() != 1 || !code.contains(opens)) hits += "a PendingIntent that does not open RIPley in $rel"
         }
         if (rel == clipboardAllowed) for (t in clipboardReads) if (code.contains(t)) hits += "$t in $rel"
-        if (rel !in fileWriteAllowed) for (t in fileWriteTokens) if (code.contains(t)) hits += "$t in $rel"
+        val partial = if (rel == partialsAllowed) partialTokens else emptySet()
+        if (rel !in fileWriteAllowed) for (t in fileWriteTokens) if (code.contains(t) && t !in partial) hits += "$t in $rel"
+        hits += partialHits(rel, code)
+        hits += folderHits(rel, code)
         return hits + documentHits(rel, code)
     }
 
@@ -215,6 +260,45 @@ class ClosedSurfaceTest {
         assertTrue(scan("ui/SshKeyImport.kt", keyPicker).isNotEmpty())
         assertTrue(scan("ui/TransferDialogs.kt", "ActivityResultContracts.OpenDocumentTree()").isNotEmpty())
         assertTrue(scan("ui/TransferDialogs.kt", "context.contentResolver").isNotEmpty())
+    }
+
+    /** 1.0: both ways for each of the three allowances of the file transfers. */
+    @Test
+    fun theTransferAllowancesAreOneFileAndOneShapeEach() {
+        val here = partialsAllowed
+        val ok = """
+            private fun kept(key: PartialKey) = File(dir, nameOf(host, key) + KEPT)
+            Copy(File.createTempFile("new", RUNNING, dir), kept(key), isKept = false)
+            private fun open() = BufferedOutputStream(FileOutputStream(file, true), 64)
+            FileOutputStream(file, true).use { it.channel.truncate(length) }
+            file.renameTo(keptAs)
+        """.trimIndent() + "\n"
+        assertEquals(emptyList<String>(), scan(here, ok))
+        assertTrue(scan("session/FileTransfer.kt", ok).isNotEmpty())
+        for (bad in listOf(
+            "File(dir, name)", "File(key.rawName.decodeToString())", "FileOutputStream(other)", "File(p).writeBytes(b)",
+            "RandomAccessFile(f, \"rw\")", "f.outputStream()", "file.renameTo(other)", "File.createTempFile(name, RUNNING, dir)",
+        )) assertTrue(scan(here, ok + bad + "\n").isNotEmpty(), bad)
+        assertTrue(scan(here, ok.replace("nameOf(host, key)", "key.name")).isNotEmpty())
+
+        val folder = "import android.net.Uri\nimport android.provider.DocumentsContract\nval made = $folderCall\n"
+        assertEquals(emptyList<String>(), scan(folderAllowed, folder))
+        assertTrue(scan("session/TransferFiles.kt", folder).isNotEmpty())
+        assertTrue(scan(folderAllowed, "val x = 1").isNotEmpty())
+        for (bad in listOf(
+            "val made = $folderCall", "DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)", "DocumentsContract.deleteDocument(r, tree)",
+            "context.contentResolver.query(tree, null, null, null)", "context.contentResolver.takePersistableUriPermission(tree, 1)",
+            "Uri.parse(s)", "name.toUri()", "resolver.openFileDescriptor(tree, m)", "FileOutputStream(f)",
+        )) assertTrue(scan(folderAllowed, folder + bad + "\n").isNotEmpty(), bad)
+
+        val tree = "rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree())"
+        assertEquals(emptyList<String>(), scan(folderPickerAllowed, tree))
+        assertTrue(scan("ui/TransferDialogs.kt", tree).isNotEmpty())
+        assertTrue(scan(folderPickerAllowed, tree.replace("OpenDocumentTree", "OpenDocument")).isNotEmpty())
+        val several = "rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments())"
+        assertEquals(emptyList<String>(), scan("ui/TransferDialogs.kt", several))
+        assertTrue(scan("ui/TerminalScreen.kt", several).isNotEmpty())
+        assertTrue(scan("ui/SshKeyScreen.kt", several).isNotEmpty())
     }
 
     @Test
