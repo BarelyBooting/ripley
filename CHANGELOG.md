@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2 (version code 1000299, closed test on Google Play)
+
+- Text no longer jumps to the left after a line that fills the whole screen width. Legend of the Red Dragon's menus showed it.
+- Hearts, diamonds, arrows and the other old DOS symbols are drawn; they were left out, and the rest of the line moved left.
+- Text a board marks as hidden stays hidden.
+
 ## 1.0.1 (version code 1000199, closed test on Google Play)
 
 - ANSI art no longer shows thin dark lines where its rows and columns meet, zoomed or not.
