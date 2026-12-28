@@ -26,14 +26,14 @@ A useful report says which version you used, what you did, what happened, and wh
 RIPley is a hobby project with one maintainer. Reports are handled on a best-effort basis:
 
 - Reports are read and answered as time allows. There is no guaranteed response time.
-- Fixes ship in a new GitHub release. An advisory may be published once a fixed version is out.
+- Fixes ship in a new version. An advisory may be published once a fixed version is out.
 - There is no bug bounty.
 
 If you want credit in the advisory, say so in your report.
 
 ## Supported versions
 
-Only the latest release gets security fixes. Please check that a problem still happens on the latest release before reporting it.
+Only the newest version gets security fixes. Right now that is 1.0.2, in the Google Play closed test; the latest download on GitHub, 0.9.1, is older. If you can, check that a problem still happens in the newest version before reporting it. If you only have the GitHub download, report it anyway and say so.
 
 ## Scope
 
