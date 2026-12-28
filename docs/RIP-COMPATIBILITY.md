@@ -68,7 +68,7 @@ results disagree; `--write` brings them up to date.
 | 1 | `\|1P` | RIP_PUT_IMAGE | `1-put-image.rip` | the block appears at 200,100 | passed |  |
 | 1 | `\|1W` | RIP_WRITE_ICON | `1-write-icon.rip` | the saved icon loads under its name | passed | Kept in memory for the session, not in a file. |
 | 1 | `\|1I` | RIP_LOAD_ICON | `1-load-icon.rip` | the icon appears at 200,100 | passed | RIPley ships no original icon files, but you can add your own. Three WORLD icons have a stand-in in the app. A missing icon shows as an empty 32x32 box. |
-| 1 | `\|1B` | RIP_BUTTON_STYLE | `1-button-style.rip` | a red button, 100 by 50 as the style says | passed | Bevels are drawn inside the box; RIPterm draws them around it. |
+| 1 | `\|1B` | RIP_BUTTON_STYLE | `1-button-style.rip` | a red button, 100 by 50 as the style says | passed |  |
 | 1 | `\|1U` | RIP_BUTTON | `1-button.rip` | a button is drawn and can be tapped | passed |  |
 | 1 | `\|1D` | RIP_DEFINE | `1-define.rip` | none on the host | not tested | The variable needs the user's answer, which the host harness cannot give. |
 | 1 | `\|1<esc>` | RIP_QUERY | `1-query.rip` | a reply is sent | failed | No reply. RIPlib expects one argument digit more than the 1.54 text gives, and answers only for variables the stream defined itself. |
@@ -132,13 +132,16 @@ wrote and ran in RIPterm; "screens" are other RIP files compared privately, whic
 | Circles are 0.775 times as high as wide | Own documents: radius 40 is 31 high, radius 30 is 23 high; 10 of 11 screens with circles moved closer and the other did not change | Followed |
 | Shape of circles, ovals and arcs | Own documents: outlines of six shapes match pixel for pixel | Followed |
 | Button faces are solid whatever the fill style | Several screens | Followed |
+| Size and frame of buttons | Own documents: a button made from an icon or from the copied picture has the size of that picture, whatever the style and the corners say. Bevel and recess lie around the box, chisel and sunken edge inside it | Followed |
+| The last number of `\|c`, `\|S`, `\|X`, `\|C` and `\|F` one digit short | One login screen, run in RIPterm 1.54: `\|c1` is colour 1 | Followed |
 | Bottom edge of bars ends on its own row | Three screens | Followed |
 | Advance widths of the stroke fonts | Own documents: A to P and a to p measured, Q to Z and q to z follow the same rule but were not measured | Followed within 2 percent for Small, European and Bold. The other fonts keep approximate widths, mostly within 9 percent, so that our data does not repeat the original font files |
 
 ## Known differences
 
 - The stroke fonts are our own or free data, so letter shapes differ from RIPterm's, and some widths differ by a few percent.
-- Button bevels are drawn inside the button's box. RIPterm draws them around it.
+- A button whose icon is missing shows a grey box with its label. RIPterm shows a dashed box that names the file, and no label.
+- A copied picture that is put back at another height can be one row off.
 - Rectangles and polygons ignore the line thickness.
 - Coordinates are not relative to the viewport.
 - RIPterm stops some very complicated fills early because it runs out of memory. RIPley finishes them.
@@ -155,8 +158,8 @@ icons by name. Details that matter for compatibility:
 - `WORLD-1.ICN`, `WORLD-2.ICN` and `WORLD-3.ICN` have a stand-in: many MajorBBS and Worldgroup boards use them as one
   background picture. It is a world map of our own, drawn from Natural Earth data, and does not try to look like the
   original. A file of yours with the same name is used instead.
-- RIP 2.0 uses your icons for `|1I` and `|1b`, but only .ICN, .HIC and .MSK files, not BMP. Icons on `|1U` buttons and your
-  fonts are used in RIP 1.54 only.
+- RIP 2.0 uses your icons for `|1I`, `|1b` and `|1U`, but only .ICN, .HIC and .MSK files, not BMP. Your fonts are used in
+  RIP 1.54 only.
 - `|1F` (file query) answers as if the files were not there, so a board does not learn what you have.
 - `tests/native-host/check_user_files.py` tests the parser and the drawing with files made by the script.
   `tests/fuzz/user_files_fuzz.c` damages files at random under address and undefined-behaviour checks.

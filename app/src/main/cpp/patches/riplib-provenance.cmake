@@ -316,29 +316,6 @@ rp_join(_new
     "                                       vbuf, tlen, p[0] == '1', tc);\n")
 rp_replace_once("${_rs}" "${_old}" "${_new}" "region text call")
 
-# ---- RIP_BUTTON label (render-fidelity, 2026-12-06) -------------------------------------------------
-# A button label in font 0 is drawn with the 8x8 cell at the current font size, centred in the button
-# (RIPterm 1.54, own document Q4b: label ink rows 326 to 333 in a button 320 to 340, x from 176 =
-# 40 + (560 - 36 x 8) / 2). RIPlib used the 16-row Dominus cell at fixed size 1; that is the 1,205-pixel
-# difference in FIERO rows 373 to 386. Labels in stroke fonts keep the earlier path: not measured.
-rp_replace_once("${_rs}"
-    "int16_t label_y = (int16_t)(by0 + (bh - 16) / 2); /* default: label centered */"
-    "int16_t label_y = (int16_t)(by0 + (bh - (s->font_id == 0 ? 8 * ripley_f0_size(s->font_size) : 16)) / 2); /* default: label centered (RIPley patch: font 0 is an 8x8 cell) */"
-    "button label y")
-rp_join(_old
-    "                        int16_t tx = (int16_t)(bx0 + (bw - llen * 8) / 2);\n"
-    "                        draw_text(tx, label_y, lbuf, llen, cp437_8x16, 16u, tc, 0xFF);\n")
-rp_join(_new
-    "                        if (s->font_id == 0) {\n"
-    "                            int16_t f0n = ripley_f0_size(s->font_size);\n"
-    "                            int16_t tx0 = (int16_t)(bx0 + (bw - llen * 8 * f0n) / 2);\n"
-    "                            ripley_font0_text(tx0, label_y, lbuf, llen, s->font_size, tc);\n"
-    "                        } else {\n"
-    "                            int16_t tx = (int16_t)(bx0 + (bw - llen * 8) / 2);\n"
-    "                            draw_text(tx, label_y, lbuf, llen, cp437_8x16, 16u, tc, 0xFF);\n"
-    "                        }\n")
-rp_replace_once("${_rs}" "${_old}" "${_new}" "button label draw")
-
 # ---- line patterns (render-fidelity, 2026-12-06) ----------------------------------------------------
 # One pattern bit per pixel, bit 0 first. RIPterm 1.54, own document Q5 rows 262 to 298: dotted draws
 # at x offsets 2,3,6,7,... (0xCCCC), centre 3 to 6 and 10 to 15 (0xFC78), dashed 3 to 7 and 11 to 15
@@ -956,28 +933,6 @@ rp_join(_new
     "                mega2(p + 12), scale_y(mega2(p + 14)));\n")
 rp_replace_once("${_rs}" "${_old}" "${_new}" "bezier source rows")
 
-# 9. RIP_BUTTON labels use the current font (RIPterm 1.54 captures of MSG5, DRAGON02 W00 and BEAR,
-#    2026-12-12: hotkey letters and "Continue" / "Return to Main Menu" are drawn in the stroke font set by the
-#    last RIP_FONT_STYLE, centred on the button). RIPlib drew every non-default font label in the 8x16 bitmap
-#    font. Now a stroke font draws the label: x centred on the string width, the cap height centred on the
-#    face (baseline = top + (height + cap) / 2). The exact RIPterm vertical placement is not measured.
-rp_join(_old
-    "                            int16_t tx = (int16_t)(bx0 + (bw - llen * 8) / 2);\n"
-    "                            draw_text(tx, label_y, lbuf, llen, cp437_8x16, 16u, tc, 0xFF);\n")
-rp_join(_new
-    "                            uint8_t lfs = s->font_size ? s->font_size : 1;   /* RIPley patch: current stroke font */\n"
-    "                            if (s->font_id < BGI_FONT_COUNT && bgi_fonts_loaded && bgi_fonts[s->font_id].strokes) {\n"
-    "                                const bgi_font_t *lf = &bgi_fonts[s->font_id];\n"
-    "                                int16_t ltw = bgi_font_string_width(lf, lbuf, llen, lfs);\n"
-    "                                int16_t lth = (int16_t)ripley_cs(lf->top, lfs);\n"
-    "                                bgi_font_draw_string_ex(lf, (int16_t)(bx0 + (bw - ltw) / 2), (int16_t)(by0 + (bh + lth) / 2),\n"
-    "                                                        lbuf, llen, lfs, tc, 0, s->font_attrib);\n"
-    "                            } else {\n"
-    "                            int16_t tx = (int16_t)(bx0 + (bw - llen * 8) / 2);\n"
-    "                            draw_text(tx, label_y, lbuf, llen, cp437_8x16, 16u, tc, 0xFF);\n"
-    "                            }\n")
-rp_replace_once("${_rs}" "${_old}" "${_new}" "button label stroke font")
-
 # 10. Thick RIP_LINE (thickness 3) is three 1-pixel lines offset by -1, 0, +1 perpendicular to the major axis
 #    (techspecs 2.1-pattern-fill-rasterization.md, BGI behaviour), in 350-line source coordinates. RIPlib
 #    stamped a 3x3 square brush in frame rows, which also widened the line along its major axis and
@@ -1001,38 +956,6 @@ rp_join(_new
     "                }\n"
     "            }\n")
 rp_replace_once("${_rs}" "${_old}" "${_new}" "thick line BGI")
-
-# 11. RIP_BUTTON label orientation and hotkey highlight (1.54 spec 4.2-buttons.md: <orient> 0 above, 1 left,
-#    2 centre, 3 right, 4 beneath; flags2 bit 2 highlights the first occurrence of the hotkey character in
-#    <uline_col>). RIPlib parsed <orient> and drew every label centred, in <dfore>. RIPterm 1.54 (MAIN5 capture,
-#    style 1B..03..flags2 02, uline 0E): the hotkey letter "C" stands right of the button in yellow, ink from
-#    x 80 for a button ending at x 70; RL_GAP below is fitted to that (our Triplex size 3 'C' ink-left lands on
-#    80). Above/beneath use the same gap vertically; their RIPterm placement is not measured. Stroke fonts only.
-rp_join(_old
-    "                                bgi_font_draw_string_ex(lf, (int16_t)(bx0 + (bw - ltw) / 2), (int16_t)(by0 + (bh + lth) / 2),\n"
-    "                                                        lbuf, llen, lfs, tc, 0, s->font_attrib);\n")
-rp_join(_new
-    "                                const int16_t RL_GAP = 8;   /* RIPley patch: orientation, fitted to RIPterm MAIN5 */\n"
-    "                                int16_t lx = (int16_t)(bx0 + (bw - ltw) / 2), ly = (int16_t)(by0 + (bh + lth) / 2);\n"
-    "                                switch (bs->orient) {\n"
-    "                                case 0: ly = (int16_t)(by0 - RL_GAP); break;\n"
-    "                                case 1: lx = (int16_t)(bx0 - RL_GAP - ltw); break;\n"
-    "                                case 3: lx = (int16_t)(bx1 + RL_GAP); break;\n"
-    "                                case 4: ly = (int16_t)(by1 + RL_GAP + lth); break;\n"
-    "                                default: break;\n"
-    "                                }\n"
-    "                                bgi_font_draw_string_ex(lf, lx, ly, lbuf, llen, lfs, tc, 0, s->font_attrib);\n"
-    "                                int hk = (len >= 10) ? mega2(p + 8) : 0;\n"
-    "                                if ((bs->flags2 & 2) && hk > 32) {\n"
-    "                                    for (int hi = 0; hi < llen; hi++) {\n"
-    "                                        if ((uint8_t)lbuf[hi] == (uint8_t)hk || ((uint8_t)lbuf[hi] ^ 0x20) == (uint8_t)hk) {\n"
-    "                                            int16_t hx = (int16_t)(lx + (hi ? bgi_font_string_width(lf, lbuf, hi, lfs) : 0));\n"
-    "                                            bgi_font_draw_string_ex(lf, hx, ly, lbuf + hi, 1, lfs, s->palette[bs->uline_col & 0x0F], 0, s->font_attrib);\n"
-    "                                            break;\n"
-    "                                        }\n"
-    "                                    }\n"
-    "                                }\n")
-rp_replace_once("${_rs}" "${_old}" "${_new}" "button label orientation")
 
 # 12. RIP_BEZIER honours the line thickness (1.54 spec 2.2: "Each segment of the Bezier Curve will be drawn using
 #    the current line style pattern and thickness"): with thickness 3 each segment is three 1-pixel lines offset
@@ -1234,11 +1157,6 @@ rp_replace_once("${_rs}" "    /* Level 0 commands */\n    switch (s->cmd_char) {
 rp_replace_once("${_rs}" "        if (len >= 2) s->draw_color = mega2(p) & 0x0F;\n" "        if (len >= 2) { s->draw_color = mega2(p) & 0x0F; ripley_no_pen = false; }   /* RIPley patch 19 */\n" "colour ends no pen 19")
 rp_replace_once("${_rs}" "            if (wm > 4) wm = 0;\n" "            if (wm > 4 || wm == DRAW_MODE_XOR) wm = 0;   /* RIPley patch 19: RIPterm draws |W01 in copy mode */\n" "write mode 19")
 
-# 20. RIP_BUTTON faces are solid whatever fill style is set (RIPterm 1.54: grey faces under |S0809). RIPlib filled them
-#    with the current pattern.
-rp_replace_once("${_rs}" "                draw_set_color(surf);\n                draw_rect(bx0, by0, bw, bh, true);\n"
-    "                draw_set_color(surf);\n                draw_set_fill_style(0, surf);   /* RIPley patch 20: solid face */\n                draw_rect(bx0, by0, bw, bh, true);\n                apply_session_draw_state(s);\n" "button face 20")
-
 # 21. The bottom edge of a bar, rectangle or image. scale_y1() rounded up, so in six rows of seven the shape reached one
 #    frame row into the source row below it (JULY493, LTHOUSE and ZIGPARTY against RIPterm). It now ends on the last
 #    frame row its own source row owns; adjacent shapes still touch.
@@ -1349,19 +1267,6 @@ rp_replace_once("${_rs}" "            uint8_t bg = s->palette[s->back_color & 0x
             draw_set_color(fg);
 " "            ripley_blank(s, s->vp_x0, s->vp_y0, s->vp_x1, s->vp_y1);   /* RIPley patch 24: solid */\n" "erase view 24")
 
-# 25. A button style with a width and a height sets the size of its buttons; |1U then gives only the corner (1.54,
-#    RIP_BUTTON_STYLE, and one RIPterm screen). RIPlib read the size and dropped it, so such a button was neither drawn
-#    nor tappable.
-rp_replace_once("${_rs}" "                int16_t bx1 = mega2(p + 4), by1 = scale_y1(mega2(p + 6));
-                rip_button_style_t *bs = &s->button_style;
-                uint8_t surf" "                int16_t bx1 = mega2(p + 4), by1 = scale_y1(mega2(p + 6));
-                rip_button_style_t *bs = &s->button_style;
-                if (bs->width > 0 && bs->height > 0) {   /* RIPley patch 25 */
-                    bx1 = (int16_t)(bx0 + bs->width - 1);
-                    by1 = scale_y1((int16_t)(mega2(p + 2) + bs->height - 1));
-                }
-                uint8_t surf" "button size 25")
-
 # 26. Fonts and icons the user imported (issue #6, standin/ripley_user_files*.h). With nothing imported, ripley_font() is
 #    the stand-in and ripley_user_icon() is false, so every picture stays as it was. An icon the BBS saved in this session
 #    comes first, as it would have replaced the file. RIP_FILE_QUERY does not look here: a board is not told what the user
@@ -1372,12 +1277,32 @@ rp_replace_once("${_rs}" "? bgi_font_string_width(&bgi_fonts[fid], vbuf" "? bgi_
 rp_replace_once("${_rs}" "(int16_t)ripley_cs(bgi_fonts[fid].top, fscale)" "(int16_t)ripley_cs(ripley_font(fid)->top, fscale)" "user font 26c")
 rp_replace_once("${_rs}" "ripley_cs(bgi_fonts[fid].top - bgi_fonts[fid].bottom, fscale)" "ripley_cs(ripley_font(fid)->top - ripley_font(fid)->bottom, fscale)" "user font 26d")
 rp_replace_once("${_rs}" "adv = bgi_font_draw_string_ex(&bgi_fonts[fid], tx" "adv = bgi_font_draw_string_ex(ripley_font(fid), tx" "user font 26e")
-rp_replace_once("${_rs}" "bgi_fonts_loaded && bgi_fonts[s->font_id].strokes) {\n                                const bgi_font_t *lf = &bgi_fonts[s->font_id];"
-    "bgi_fonts_loaded && ripley_font(s->font_id)->strokes) {\n                                const bgi_font_t *lf = ripley_font(s->font_id);" "user font 26f")
 rp_replace_once("${_rs}" "                    if (rip_icon_lookup(&s->icon_state, path, fname_len, &icon)) {\n                        rip_draw_icon_pixels(s, ix, iy"
     "                    if (rip_icon_lookup(&s->icon_state, path, fname_len, &icon) || ripley_user_icon(s, path, fname_len, mega2(p + 2), &icon)) {   /* RIPley patch 26 */\n                        rip_draw_icon_pixels(s, ix, iy" "user icon 26g")
-rp_replace_once("${_rs}" "                    if (rip_icon_lookup(&s->icon_state, icon_name, nlen, &icon)) {\n"
-    "                    if (rip_icon_lookup(&s->icon_state, icon_name, nlen, &icon) || ripley_user_icon(s, icon_name, icon_len, mega2(p + 2), &icon)) {   /* RIPley patch 26 */\n" "user icon 26h")
+# 27. RIP_BUTTON is drawn by standin/ripley_button.h: icon, clipboard and plain buttons with their effects, the label on the
+#    side the style asks for, and a mouse field of the size of the button (1.54 text, RIPterm 1.54 screens of our own
+#    scenes, tests/native-host/check_buttons.py). It took the place of patches 9, 11, 20 and 25, each of which put one
+#    thing right in RIPlib's own drawing. MajorBBS boards write their title on a clipboard button without a size.
+rp_replace_once("${_rs}" "static void execute_rip_command(rip_state_t *s, void *ctx) {\n"
+    "#include \"ripley_button.h\"   /* RIPley patch 27 */\n\nstatic void execute_rip_command(rip_state_t *s, void *ctx) {\n" "button 27a")
+rp_cut("${_rs}" "                int16_t bx0 = mega2(p), by0 = scale_y(mega2(p + 2));\n                int16_t bx1 = mega2(p + 4), by1 = scale_y1(mega2(p + 6));\n                rip_button_style_t *bs"
+    "/* Register mouse region for button click." "                draw_set_color(s->palette[s->draw_color & 0x0F]);\n"
+    "                ripley_button(s, p, len);   /* RIPley patch 27 */\n" "button 27b")
+
+# 28. A last number that is one digit short counts, in RIP_COLOR, FILL_STYLE, PIXEL, CIRCLE and FILL: RIPterm 1.54 reads
+#    |c1 as colour 1 and |S024 as |S0204 (a real login screen). RIPlib left such a command out, and with it the planet on that
+#    screen. |W0| is not in it: RIPterm does something else there.
+rp_replace_once("${_rs}" "    /* Level 0 commands */\n    if (ripley_no_pen" "    /* Level 0 commands */
+    char ripley_full[8];   /* RIPley patch 28 */
+    if ((len == 1 && s->cmd_char == 'c') || (len == 3 && (s->cmd_char == 'S' || s->cmd_char == 'X')) ||
+        (len == 5 && (s->cmd_char == 'C' || s->cmd_char == 'F'))) {
+        memcpy(ripley_full, p, (size_t)len - 1);
+        ripley_full[len - 1] = '0';
+        ripley_full[len] = p[len - 1];
+        ripley_full[++len] = 0;
+        p = ripley_full;
+    }
+    if (ripley_no_pen" "short last number 28")
 
 # ---- src/rip_icons.c --------------------------------------------------------------------------
 rp_replace_once("${_rp_root}/src/rip_icons.c"
