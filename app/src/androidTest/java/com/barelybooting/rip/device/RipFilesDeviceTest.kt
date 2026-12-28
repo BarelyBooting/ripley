@@ -1,5 +1,6 @@
 package com.barelybooting.rip.device
 
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -61,7 +62,7 @@ class RipFilesDeviceTest {
         }
         assertEquals(listOf(RipFiles.Result.ADDED, RipFiles.Result.DAMAGED, RipFiles.Result.UNKNOWN_FONT), outcomes.map { it.result })
 
-        compose.onNodeWithText("About and licenses").performScrollTo().performClick()
+        compose.onHomeNode(hasText("About and licenses")).performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag(RIP_FILES_IN_USE_TAG).fetchSemanticsNodes().isNotEmpty() }
         assertNotEquals(without, corner())
         compose.onNodeWithTag(RIP_FILES_BUTTON_TAG).performScrollTo().performClick()

@@ -1,5 +1,6 @@
 package com.barelybooting.rip.device
 
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -58,7 +59,7 @@ class TrustedKeysDeviceTest {
         compose.awaitText("Connected ·", substring = true)
         disconnect()
 
-        compose.onNodeWithText("About and licenses").performScrollTo().performClick()
+        compose.onHomeNode(hasText("About and licenses")).performClick()
         compose.onNodeWithTag(TRUSTED_KEYS_BUTTON_TAG).performScrollTo().performClick()
         compose.awaitText(HostKeys.fingerprint(key))
         compose.awaitText("127.0.0.1, port $port")

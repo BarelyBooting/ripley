@@ -14,6 +14,9 @@ import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.onAllNodesWithText
@@ -312,9 +315,18 @@ internal fun ComposeTestRule.fillConnectForm(host: String, port: Int, user: Stri
 internal fun ComposeTestRule.openAddBbs() {
     if (onAllNodesWithText("BBS host or IP").fetchSemanticsNodes().isNotEmpty()) return
     awaitHome()
-    onNodeWithText(com.barelybooting.rip.ui.ADD_BBS_TEXT).performClick()
+    onHomeNode(hasText(com.barelybooting.rip.ui.ADD_BBS_TEXT)).performClick()
     waitForIdle()
     awaitText("BBS host or IP")
+}
+
+/**
+ * Scrolls the home list until [matcher] is composed and in view, and returns that node. The list is lazy, so
+ * performScrollTo alone cannot reach a row that is off screen.
+ */
+internal fun ComposeTestRule.onHomeNode(matcher: SemanticsMatcher): SemanticsNodeInteraction {
+    onNodeWithTag(com.barelybooting.rip.ui.HOME_LIST_TAG).performScrollToNode(matcher)
+    return onNode(matcher)
 }
 
 /** The home screen (saved-BBS list) is showing: where Back and Disconnect return to. */

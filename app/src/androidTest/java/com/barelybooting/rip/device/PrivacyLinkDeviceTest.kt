@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -45,7 +46,7 @@ class PrivacyLinkDeviceTest {
         }
         val monitor = instr.addMonitor(filter, null, true)
         try {
-            compose.onNodeWithText("About and licenses").performScrollTo().performClick()
+            compose.onHomeNode(hasText("About and licenses")).performClick()
             val link = compose.onNodeWithTag(PRIVACY_LINK_TAG).performScrollTo()
             val text = link.fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)?.firstOrNull()
             assertEquals(AboutText.PRIVACY_POLICY_LABEL, text?.text)

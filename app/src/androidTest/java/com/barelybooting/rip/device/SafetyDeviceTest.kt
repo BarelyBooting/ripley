@@ -2,6 +2,7 @@ package com.barelybooting.rip.device
 
 import android.app.Instrumentation
 import android.content.Intent
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -101,7 +102,7 @@ class SafetyDeviceTest {
     }
 
     private fun openReportFromList() {
-        compose.onNodeWithContentDescription("More for $name").performScrollTo().performClick()
+        compose.onHomeNode(hasContentDescription("More for $name")).performClick()
         compose.onNodeWithText("Report this board…").performClick()
         compose.awaitText(ReportText.TITLE)
     }
@@ -120,7 +121,7 @@ class SafetyDeviceTest {
         compose.awaitHome(acceptTerms = false)
         assertEquals(Safety.TERMS_VERSION, runBlocking { store.state.first().termsAccepted })
 
-        compose.onNodeWithText("About and licenses").performScrollTo().performClick()
+        compose.onHomeNode(hasText("About and licenses")).performClick()
         compose.onNodeWithTag(ABOUT_TERMS_TAG).performScrollTo().performClick()
         compose.awaitText(TermsText.paragraphs[1])
     }
@@ -159,12 +160,12 @@ class SafetyDeviceTest {
         compose.onNodeWithTag(REPORT_BLOCK_TAG).performScrollTo().performClick()
         compose.waitUntil(5_000) { runBlocking { Safety.isBlocked(store.state.first().blocked, host) } }
 
-        compose.onNodeWithContentDescription("Connect to $name").performScrollTo().performClick()
+        compose.onHomeNode(hasContentDescription("Connect to $name")).performClick()
         compose.awaitText(ReportText.BLOCKED_TITLE)
         assertFalse("the password question opened for a blocked board", compose.textVisible("Connect to $name"))
         compose.onNode(hasText(ReportText.CLOSE) and hasAnyAncestor(isDialog())).performClick()
 
-        compose.onNodeWithText("About and licenses").performScrollTo().performClick()
+        compose.onHomeNode(hasText("About and licenses")).performClick()
         compose.onNodeWithContentDescription("Unblock $host").performScrollTo().performClick()
         compose.waitUntil(5_000) { runBlocking { !Safety.isBlocked(store.state.first().blocked, host) } }
     }

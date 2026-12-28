@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +45,7 @@ fun RipleyApp(vm: SessionViewModel) {
     val profiles by profilesVm.profiles.collectAsStateWithLifecycle()
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    val homeList = rememberLazyListState() // here, not in HomeScreen: kept while another screen is up
     // The saved entry of the current session, for its own quick texts.
     var boardId by rememberSaveable { mutableStateOf<String?>(null) }
     // #22: terms before the first connection, the local block list, and "Report this board".
@@ -118,6 +120,7 @@ fun RipleyApp(vm: SessionViewModel) {
             onSettings = { showSettings = true },
             onReport = { report = it.host to it.port },
             canConnect = { mayConnect(it.host) },
+            listState = homeList,
         )
         screen == Screen.TERMINAL -> TerminalScreen(
             vm,
