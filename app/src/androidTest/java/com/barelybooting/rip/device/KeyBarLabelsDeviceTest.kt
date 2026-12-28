@@ -4,6 +4,7 @@ import android.app.UiAutomation
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -50,7 +51,7 @@ class KeyBarLabelsDeviceTest {
     }
 
     private fun openDemo() {
-        compose.onNodeWithText("Offline graphics demo").performScrollTo().performClick()
+        compose.onHomeNode(hasText("Offline graphics demo")).performClick()
         compose.awaitText("Offline demo", substring = true)
         compose.waitForIdle()
     }

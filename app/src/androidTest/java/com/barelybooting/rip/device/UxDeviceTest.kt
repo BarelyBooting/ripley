@@ -4,6 +4,7 @@ import android.app.UiAutomation
 import android.view.KeyEvent
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -48,7 +49,7 @@ class UxDeviceTest {
     }
 
     private fun openDemo() {
-        compose.onNodeWithText("Offline graphics demo").performScrollTo().performClick()
+        compose.onHomeNode(hasText("Offline graphics demo")).performClick()
         compose.awaitText("Offline demo", substring = true)
     }
 
@@ -125,7 +126,7 @@ class UxDeviceTest {
 
     @Test
     fun about_showsAttributionAndTheShippedNotices_andBackReturns() {
-        compose.onNodeWithText("About and licenses").performScrollTo().performClick()
+        compose.onHomeNode(hasText("About and licenses")).performClick()
         compose.awaitText(AboutText.NON_AFFILIATION, substring = true)
         assertTrue(compose.textVisible(AboutText.NO_OWNERSHIP, substring = true))
         assertTrue(compose.textVisible(AboutText.TELEGRAFIX_TRADEMARK, substring = true))

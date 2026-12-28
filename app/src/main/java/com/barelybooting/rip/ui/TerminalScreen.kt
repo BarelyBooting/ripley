@@ -1,6 +1,7 @@
 package com.barelybooting.rip.ui
 
 import android.app.Activity
+import android.content.res.Configuration
 import android.content.ContextWrapper
 import android.graphics.Paint
 import androidx.activity.compose.BackHandler
@@ -100,6 +101,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
@@ -179,8 +181,6 @@ private fun keyText(e: androidx.compose.ui.input.key.KeyEvent): String? {
     return named ?: e.nativeKeyEvent.unicodeChar.takeIf { it != 0 }?.let { Character.toString(it) }
 }
 
-/** Width at which the controls move to a side rail: landscape phones, tablets, unfolded foldables. */
-private val WIDE_MIN_WIDTH = 560.dp
 private val RAIL_WIDTH = 190.dp
 
 /** Test tags for the device tests. */
@@ -451,7 +451,12 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
 
     // Landscape is full screen: the system bars hide while the terminal is wide, and come back on leaving it.
     BoxWithConstraints(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-        val wide = maxWidth >= WIDE_MIN_WIDTH && maxWidth > maxHeight
+        // The side rail: landscape phones, tablets, unfolded foldables.
+        val panel = SessionControls.panel(
+            maxWidth.value, maxHeight.value,
+            LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
+        )
+        val wide = panel == SessionControls.Panel.RAIL
         val boxWidth = maxWidth
         val activity = view.context.findActivity()
         DisposableEffect(wide, activity) {
@@ -635,50 +640,63 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
         }
         // 1.0 portrait controls, the layout the owner asked for (2026-12-27): a session bar, and under it one strip of
         // keys that scrolls sideways, both right above the keyboard. Everything else is behind the grid button.
+        val keyboardButton: @Composable () -> Unit = {
+            BarButton(
+                ToolIcons.Keyboard, onKeyboard,
+                Modifier.testTag(KEYBOARD_BUTTON_TAG).semantics {
+                    contentDescription = "Keyboard"
+                    stateDescription = raise.describe()
+                },
+            )
+        }
+        val sessionExtras: @Composable () -> Unit = {
+            if (savingNow(vm)) {
+                val saving by vm.saving.collectAsStateWithLifecycle()
+                TextButton(onClick = { extras.file = true }, contentPadding = small) {
+                    Text(SessionLogText.button(saving), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
+            }
+            if (zoom.zoomed) fitButton()
+        }
+        // Reads "Close" once the session has ended; a cross while it runs, and it asks first.
+        val endButton: @Composable () -> Unit = {
+            val c = MaterialTheme.colorScheme
+            val end = SessionControls.endButtonLabel(status)
+            Box(
+                Modifier.heightIn(min = 40.dp).widthIn(min = BAR_HEIGHT).testTag(DISCONNECT_TAG)
+                    .clickable(role = Role.Button, onClick = onDisconnect).semantics { contentDescription = end },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (live) {
+                    Icon(ToolIcons.Close, contentDescription = null, tint = c.error, modifier = Modifier.size(22.dp))
+                } else {
+                    Text(end, color = c.primary, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp))
+                }
+            }
+        }
+        val toolsButton: @Composable () -> Unit = {
+            BarButton(
+                ToolIcons.More, { toolsOpen = !toolsOpen },
+                Modifier.testTag(TOOLS_BUTTON_TAG).semantics {
+                    contentDescription = "More controls"
+                    stateDescription = if (toolsOpen) "Shown" else "Hidden"
+                },
+                selected = toolsOpen,
+            )
+        }
         val sessionBar: @Composable () -> Unit = {
             val c = MaterialTheme.colorScheme
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                BarButton(
-                    ToolIcons.Keyboard, onKeyboard,
-                    Modifier.testTag(KEYBOARD_BUTTON_TAG).semantics {
-                        contentDescription = "Keyboard"
-                        stateDescription = raise.describe()
-                    },
-                )
+                keyboardButton()
                 Row(
                     Modifier.weight(1f).padding(vertical = 4.dp).clip(CAP).background(c.surfaceContainerHighest),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) { if (atPasswordPrompt) promptHint() else statusLine() }
-                    if (savingNow(vm)) {
-                        val saving by vm.saving.collectAsStateWithLifecycle()
-                        TextButton(onClick = { extras.file = true }, contentPadding = small) {
-                            Text(SessionLogText.button(saving), style = MaterialTheme.typography.labelMedium, maxLines = 1)
-                        }
-                    }
-                    if (zoom.zoomed) fitButton()
-                    // Reads "Close" once the session has ended; a cross while it runs, and it asks first.
-                    val end = SessionControls.endButtonLabel(status)
-                    Box(
-                        Modifier.heightIn(min = 40.dp).widthIn(min = BAR_HEIGHT).testTag(DISCONNECT_TAG)
-                            .clickable(role = Role.Button, onClick = onDisconnect).semantics { contentDescription = end },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (live) {
-                            Icon(ToolIcons.Close, contentDescription = null, tint = c.error, modifier = Modifier.size(22.dp))
-                        } else {
-                            Text(end, color = c.primary, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 12.dp))
-                        }
-                    }
+                    sessionExtras()
+                    endButton()
                 }
-                BarButton(
-                    ToolIcons.More, { toolsOpen = !toolsOpen },
-                    Modifier.testTag(TOOLS_BUTTON_TAG).semantics {
-                        contentDescription = "More controls"
-                        stateDescription = if (toolsOpen) "Shown" else "Hidden"
-                    },
-                    selected = toolsOpen,
-                )
+                toolsButton()
             }
         }
         // Part of the layout, not a popup: a popup would take the focus and lower the keyboard.
@@ -783,6 +801,20 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
             }
         }
 
+        // A short landscape screen: one row, the key strip between the buttons. A plain live connection needs no
+        // status line there; anything else it has to say goes above the row, and only while it lasts.
+        val oneRowBar: @Composable () -> Unit = {
+            if (atPasswordPrompt) promptHint()
+            else if (kind != StatusKind.CONNECTED || raise.phase == KeyboardPhase.UNAVAILABLE) statusLine()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                keyboardButton()
+                Box(Modifier.weight(1f)) { keyStrip() }
+                sessionExtras()
+                endButton()
+                toolsButton()
+            }
+        }
+
         if (wide) {
             Row(Modifier.fillMaxSize()) {
                 Box(Modifier.weight(1f).fillMaxHeight()) {
@@ -852,8 +884,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
                     terminal(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = slot))
                     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).testTag(SESSION_PANEL_TAG)) {
                         if (toolsOpen) toolsPanel()
-                        sessionBar()
-                        keyStrip()
+                        if (panel == SessionControls.Panel.ONE_ROW) oneRowBar() else { sessionBar(); keyStrip() }
                         composer()
                     }
                 }

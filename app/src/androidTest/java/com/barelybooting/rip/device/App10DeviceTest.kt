@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
@@ -108,7 +109,7 @@ class App10DeviceTest {
     @Test
     fun settings_areStoredAndSurviveLeavingTheScreen() {
         compose.awaitHome()
-        compose.onNodeWithTag(SETTINGS_BUTTON_TAG).performScrollTo().performClick()
+        compose.onHomeNode(hasTestTag(SETTINGS_BUTTON_TAG)).performClick()
         for (tag in listOf(SETTINGS_SOUND_TAG, settingsChoiceTag(AppTheme.GREEN), settingsChoiceTag(TerminalFont.CLASSIC))) {
             compose.onNodeWithTag(tag).performScrollTo().performClick()
         }
@@ -221,7 +222,7 @@ class App10DeviceTest {
         val boards = BbsProfileStore(appContext)
         runBlocking { boards.update { listOf(ssh) } }
         compose.awaitHome()
-        compose.onNodeWithTag(SETTINGS_BUTTON_TAG).performScrollTo().performClick()
+        compose.onHomeNode(hasTestTag(SETTINGS_BUTTON_TAG)).performClick()
         compose.waitForIdle()
         val vm = ViewModelProvider(compose.activity)[com.barelybooting.rip.session.BackupViewModel::class.java]
         val file = File(dir, "backup.txt")

@@ -2,6 +2,7 @@ package com.barelybooting.rip.device
 
 import android.app.UiAutomation
 import android.graphics.Bitmap
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -67,7 +68,7 @@ class ScreenshotDeviceTest {
             rotate(UiAutomation.ROTATION_FREEZE_90)
             shot("home-landscape")
             rotate(UiAutomation.ROTATION_FREEZE_0)
-            compose.onNodeWithText("Offline graphics demo").performScrollTo().performClick()
+            compose.onHomeNode(hasText("Offline graphics demo")).performClick()
             compose.awaitText("Offline demo", substring = true)
             shot("terminal-portrait")
             rotate(UiAutomation.ROTATION_FREEZE_90)

@@ -71,7 +71,7 @@ class Rc7ControlsDeviceTest {
     }
 
     private fun openDemo() {
-        compose.onNodeWithText("Offline graphics demo").performScrollTo().performClick()
+        compose.onHomeNode(hasText("Offline graphics demo")).performClick()
         compose.awaitText("Offline demo", substring = true)
         compose.waitForIdle()
     }
