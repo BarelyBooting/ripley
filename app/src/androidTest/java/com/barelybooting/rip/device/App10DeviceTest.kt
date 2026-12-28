@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.barelybooting.rip.MainActivity
 import com.barelybooting.rip.data.AppSettings
 import com.barelybooting.rip.data.AppSettingsStore
@@ -240,5 +241,22 @@ class App10DeviceTest {
         val now = runBlocking { boards.profiles.first() }
         assertEquals(ssh, now[0])
         assertFalse(now[1].ssh)
+    }
+
+    /** The real terminal view, drawn by the phone's graphics chip: art of solid blocks has no lines between its rows. */
+    @Test
+    fun blockArt_hasNoLinesBetweenItsRows() {
+        connect()
+        board("\u001b[0;34;40m\u001b[2J\u001b[H" + (1..20).joinToString("") { "\u001b[$it;1H" + "\u00DB".repeat(80) } + "\u001b[23;1Hready")
+        onScreen("ready")
+        compose.waitForIdle()
+        val shot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot().copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+        val b = compose.onNodeWithTag(TERMINAL_TAG).fetchSemanticsNode().boundsInWindow
+        val x = b.center.x.toInt()
+        val column = (b.top.toInt() until b.bottom.toInt()).map { shot.getPixel(x, it) }
+        val blue = column[6]
+        val end = column.indexOfLast { it == blue }
+        assertTrue("art is ${end + 1} pixels high", end > 200)
+        assertEquals("other colours inside the art", emptyList<Int>(), (3..end).filter { column[it] != blue })
     }
 }

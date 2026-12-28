@@ -102,15 +102,19 @@ class ClassicFont(glyphs: PcGlyphs) {
     }
 }
 
-/** The terminal's paint, with the bitmap font when the user chose it. */
-class TerminalPaint(val classic: ClassicFont?) : Paint()
+/**
+ * The terminal's paint, with the bitmap font when the user chose it. [lines] is the same font for the box-drawing and
+ * shade characters alone: they have to reach the cell's edges to join, and a phone's font does not promise that.
+ */
+class TerminalPaint(val classic: ClassicFont?, val lines: ClassicFont? = classic) : Paint()
 
 @Composable
 fun rememberTerminalPaint(): Paint {
     val context = LocalContext.current.applicationContext
     val font = LocalAppSettings.current.font
     return remember(font) {
-        TerminalPaint(if (font == TerminalFont.CLASSIC) ClassicFont.load(context) else null).apply {
+        val pc = ClassicFont.load(context)
+        TerminalPaint(if (font == TerminalFont.CLASSIC) pc else null, pc).apply {
             typeface = Typeface.MONOSPACE
             isAntiAlias = false
             isFilterBitmap = true
@@ -120,6 +124,8 @@ fun rememberTerminalPaint(): Paint {
 
 /** One character of the grid, in the cell at [x], [y]. The classic font fills the cell; the phone's font sits on its baseline. */
 fun drawTerminalChar(canvas: Canvas, chars: CharArray, i: Int, x: Float, y: Float, w: Float, h: Float, paint: Paint) {
-    if ((paint as? TerminalPaint)?.classic?.draw(canvas, chars[i], x, y, w, h, paint) == true) return
+    val terminal = paint as? TerminalPaint
+    val font = terminal?.classic ?: terminal?.lines?.takeIf { chars[i] in '\u2500'..'\u2593' }
+    if (font?.draw(canvas, chars[i], x, y, w, h, paint) == true) return
     canvas.drawText(chars, i, 1, x, y + h * 0.78f, paint)
 }
