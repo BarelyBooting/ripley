@@ -98,7 +98,7 @@ class SafetyDeviceTest {
         com.barelybooting.rip.device.lab.hideIme()
         compose.onNodeWithText("Save").performScrollTo().performClick()
         compose.awaitHome()
-        compose.awaitText(name)
+        compose.awaitBoard(name)
     }
 
     private fun openReportFromList() {

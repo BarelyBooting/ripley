@@ -329,6 +329,11 @@ internal fun ComposeTestRule.onHomeNode(matcher: SemanticsMatcher): SemanticsNod
     return onNode(matcher)
 }
 
+/** Waits until the home list holds a board named [name], scrolling to it: the list draws only the rows on screen. */
+internal fun ComposeTestRule.awaitBoard(name: String) = waitUntil(20_000) {
+    runCatching { onHomeNode(androidx.compose.ui.test.hasText(name)); true }.getOrDefault(false)
+}
+
 /** The home screen (saved-BBS list) is showing: where Back and Disconnect return to. */
 internal fun ComposeTestRule.homeVisible(): Boolean =
     onAllNodes(androidx.compose.ui.test.hasTestTag(com.barelybooting.rip.ui.HOME_TAG)).fetchSemanticsNodes().isNotEmpty()

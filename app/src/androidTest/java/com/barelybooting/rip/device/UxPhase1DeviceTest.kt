@@ -81,7 +81,7 @@ class UxPhase1DeviceTest {
         com.barelybooting.rip.device.lab.hideIme()
         compose.onNodeWithText("Save").performScrollTo().performClick()
         compose.awaitHome()
-        compose.awaitText(name)
+        compose.awaitBoard(name)
     }
 
     private fun connectAndTrust(): Int {
@@ -99,7 +99,7 @@ class UxPhase1DeviceTest {
     fun profileList_saveFavouriteAndDeleteWithConfirmation() {
         saveProfile("bbs.invalid", 2222)
         compose.onHomeNode(hasContentDescription("Pin $name to Favorites")).performClick()
-        compose.awaitText("Favorites")
+        compose.awaitBoard("Favorites") // the heading is above the row just pinned
         compose.onHomeNode(hasContentDescription("More for $name")).performClick()
         compose.onNodeWithText("Delete…").performClick()
         compose.awaitText("Delete $name?")
