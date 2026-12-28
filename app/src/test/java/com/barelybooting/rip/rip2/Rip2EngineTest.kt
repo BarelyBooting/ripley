@@ -343,6 +343,20 @@ class Rip2EngineTest {
     }
 
     @Test
+    fun featureQuery_answersForWhatRipleyDoes() {
+        fun ask(q: String) = bench().send("1\u001b0000\$IFS($q)\$^m").engine.drain()?.text()
+        assertEquals("0\r", ask("JPEG"), "a 1995 weather door waits for this answer")
+        assertEquals("1\r", ask("ZMODEM"))
+        assertEquals("1\r", ask("ansi"))
+        assertEquals("0\r", ask("NOPE"))
+        assertEquals("_EMULATIONS,_LANGUAGES,_PROTOCOLS\r", ask("LIST"))
+        assertEquals("ANSI,RIPSCRIP\r", ask("LIST, _EMULATIONS"))
+        assertEquals("ANSI,ENG,RIPSCRIP,XMODEM,XMODEM1K,XMODEMCRC,YMODEM,ZMODEM,ZMODEMCR\r", ask("LIST, ALL"))
+        assertEquals("\r", ask("LIST,_AUDIO"))
+        for (bad in listOf("", "LIST,ALL,X")) assertNull(ask(bad), bad)
+    }
+
+    @Test
     fun fileCommands_drawAPlaceholder_orNothing() {
         val b = bench().flat("1I" + megas(100, 100) + "00010" + "MISSING")
         assertEquals(100, b.box()!![0])

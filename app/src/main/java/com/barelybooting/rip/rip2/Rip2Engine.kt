@@ -227,7 +227,22 @@ class Rip2Engine(
         "CURPORT" -> digitOf(env.port)
         "CURSTYLE" -> digitOf(env.style)
         "CURWIN" -> digitOf(env.textWindow)
-        else -> null
+        else -> if (name.startsWith("IFS(", ignoreCase = true) && name.endsWith(")")) feature(name.substring(4, name.length - 1)) else null
+    }
+
+    /**
+     * "Is feature supported": 1 or 0 for a keyword, a sorted list for LIST. Boards wait for this answer (a 1995 weather
+     * door sends nothing more without it). Only what RIPley really does is in [FEATURES].
+     */
+    private fun feature(arguments: String): String? {
+        val a = arguments.uppercase().split(',').map { it.trim() }
+        if (a.size > 2 || a[0].isEmpty()) return null
+        if (a[0] != "LIST") return if (FEATURES.values.any { a[0] in it }) "1" else "0"
+        return when (val category = a.getOrElse(1) { "" }) {
+            "" -> FEATURES.keys.sorted()
+            "ALL" -> FEATURES.values.flatten().sorted()
+            else -> FEATURES[category].orEmpty().sorted()
+        }.joinToString(",")
     }
 
     private fun digitOf(v: Int) = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"[v].toString()
@@ -1550,6 +1565,13 @@ class Rip2Engine(
         const val RESET_WORK = 40_000L
         const val MAX_REGIONS = 128
         const val MAX_HOST = 1024
+
+        /** What $IFS$ answers for, by category. No JPEG, BMP or WAV: RIPley shows and plays none of them. */
+        val FEATURES = mapOf(
+            "_EMULATIONS" to listOf("ANSI", "RIPSCRIP"),
+            "_LANGUAGES" to listOf("ENG"),
+            "_PROTOCOLS" to listOf("XMODEM", "XMODEM1K", "XMODEMCRC", "YMODEM", "ZMODEM", "ZMODEMCR"),
+        )
         const val MAX_REPLY = 1024
         const val MAX_TEXT = 4096
         const val MAX_OFFSCREEN = 12_000_000L
