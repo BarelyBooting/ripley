@@ -1,6 +1,6 @@
 # RIPley user guide
 
-This guide covers RIPley 1.0.0. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
+This guide covers RIPley 1.0.1. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
 
 ## Terms of use
 
