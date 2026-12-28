@@ -1215,7 +1215,7 @@ private fun DrawScope.drawTextWindow(f: TerminalFrame, win: RipTextWindow.Window
     val ch = (win.y1 - win.y0 + 1) * sy / rows
     val last = if (f.cursorRow in 0 until f.rows) f.cursorRow else f.rows - 1
     val first = (last - rows + 1).coerceAtLeast(0)
-    drawGrid(f, left, top, cw, ch, first, last - first + 1, cols, paint)
+    paintGrid(drawContext.canvas.nativeCanvas, f, left, top, cw, ch, first, last - first + 1, cols, paint)
 }
 
 /**
@@ -1227,71 +1227,14 @@ private fun DrawScope.drawAnsi(f: TerminalFrame, left: Float, top: Float, w: Flo
     val (cw, ch) = Viewport.cell(w, h, f.cols, f.rows)
     if (cw <= 0f) return
     val x0 = left + (w - cw * f.cols) / 2
-    drawGrid(f, x0, top, cw, ch, 0, f.rows, f.cols, paint)
+    paintGrid(drawContext.canvas.nativeCanvas, f, x0, top, cw, ch, 0, f.rows, f.cols, paint)
     if (f.cursorVisible && f.cursorRow in 0 until f.rows && f.cursorCol in 0 until f.cols) {
         val line = ch * 0.12f
+        val left = cellEdge(x0, f.cursorCol, cw)
         drawRect(
             color = Color(Ansi.COLORS[7]),
-            topLeft = Offset(x0 + f.cursorCol * cw, top + (f.cursorRow + 1) * ch - line),
-            size = Size(cw, line),
+            topLeft = Offset(left, cellEdge(top, f.cursorRow + 1, ch) - line),
+            size = Size(cellEdge(x0, f.cursorCol + 1, cw) - left, line),
         )
-    }
-}
-
-/** Rows [firstRow] .. [firstRow]+[rowCount]-1 and the first [colCount] columns of the grid, in cells of [cw] x [ch]. */
-private fun DrawScope.drawGrid(
-    f: TerminalFrame,
-    x0: Float,
-    top: Float,
-    cw: Float,
-    ch: Float,
-    firstRow: Int,
-    rowCount: Int,
-    colCount: Int,
-    paint: Paint,
-) {
-    if (cw <= 0f || ch <= 0f) return
-    paint.textSize = ch * 0.8f
-    paint.textScaleX = 1f
-    val advance = paint.measureText("M")
-    // Taller cells than the font's own shape: narrow the glyphs to the cell instead of letting them overlap.
-    val narrow = if (advance > 0f) min(1.4f, cw * 0.98f / advance) else 1f
-    // Double-width characters come from other fonts, about as wide as they are high; emoji a little wider.
-    val wideAdvance by lazy(LazyThreadSafetyMode.NONE) {
-        paint.textScaleX = 1f
-        maxOf(paint.measureText("\u6f22"), paint.measureText("\ud83d\ude00"))
-    }
-    val cols = colCount.coerceAtMost(f.cols)
-    for (r in 0 until rowCount) {
-        val y = firstRow + r
-        if (y !in 0 until f.rows) continue
-        val yy = top + r * ch
-        // Backgrounds first, one rectangle per stretch of colour: a larger grid has over 6,000 cells, and a
-        // double-width character must not be covered by the background of its second cell.
-        var x = 0
-        while (x < cols) {
-            val from = x
-            val colour = f.bg[y * f.cols + x]
-            while (x < cols && f.bg[y * f.cols + x] == colour) x++
-            drawRect(
-                color = Color(Ansi.argb(colour)),
-                topLeft = Offset(x0 + from * cw, yy),
-                size = Size((x - from) * cw + 0.2f, ch + 0.2f),
-            )
-        }
-        for (c in 0 until cols) {
-            val i = y * f.cols + c
-            if (f.chars[i] == ' ' && f.ext?.get(i) == null || f.chars[i] == Cells.TAIL) continue
-            val wide = c + 1 < f.cols && f.chars[i + 1] == Cells.TAIL
-            paint.textScaleX = if (wide && wideAdvance > 0f) min(1.4f, 2 * cw * 0.98f / wideAdvance) else narrow
-            paint.color = Ansi.argb(f.fg[i])
-            val xx = x0 + c * cw
-            val text = f.ext?.get(i)
-            if (text != null) {
-                drawContext.canvas.nativeCanvas.drawText(text, xx, yy + ch * 0.78f, paint)
-            } else {
-                drawTerminalChar(drawContext.canvas.nativeCanvas, f.chars, i, xx, yy, cw, ch, paint)
-            }
-        }
     }
 }
