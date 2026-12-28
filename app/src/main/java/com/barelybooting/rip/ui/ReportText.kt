@@ -12,6 +12,10 @@ object ReportText {
     const val EMAIL_EXPLAIN =
         "You can also tell us. Your email app opens a draft to hello@barelybooting.com that contains only this " +
             "board's host name and port. You review it and send it yourself. RIPley sends nothing."
+
+    /** Whose desk a report about our own board lands on. The user must be able to know that before writing one. */
+    const val OWN_BOARD =
+        "Barely Booting BBS is run by the person who makes RIPley. A report about that board goes to that same person."
     const val EMAIL_BUTTON = "Email a report"
     const val ILLEGAL =
         "If the board shows illegal content, report it to the police. For child sexual abuse material, use the " +
