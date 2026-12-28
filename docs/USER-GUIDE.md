@@ -189,7 +189,7 @@ Tap a RIP button or clickable area to use it. RIPley sends the board the reply t
 
 The terminal bell and ANSI music play unless you turn sound off in Settings. Sound commands inside RIP content are ignored.
 
-Text in RIP pictures uses freely licensed stand-in fonts, so it looks different from the original RIPterm, and built-in RIP icons are not included. If you have original font (.CHR) or icon (.ICN) files, open **Your RIP fonts and icons** in About to add copies. They stay in the app until you remove them.
+Text in RIP pictures uses freely licensed stand-in fonts, so it looks different from the original RIPterm, and the original RIP icons are not included. One picture has a stand-in of our own: the world map that many MajorBBS and Worldgroup boards show behind their welcome screen. If you have original font (.CHR) or icon (.ICN) files, open **Your RIP fonts and icons** in About to add copies. They stay in the app until you remove them.
 
 ## What is not there yet
 

@@ -69,7 +69,7 @@ Each saved BBS has a graphics setting:
 
 During a session you can switch between the RIP picture and the plain ANSI text view of the same session. RIPley never recolors or stretches the board's artwork.
 
-Text inside RIP pictures is drawn with freely licensed stand-in fonts, because the original Borland and TeleGrafix font files cannot be redistributed. It will not look exactly like RIPterm did. Built-in RIP icons are not included for the same reason.
+Text inside RIP pictures is drawn with freely licensed stand-in fonts, because the original Borland and TeleGrafix font files cannot be redistributed. It will not look exactly like RIPterm did. The original RIP icons are not included for the same reason. For the world map that many MajorBBS and Worldgroup boards use, RIPley has one of its own.
 
 ## Typing
 

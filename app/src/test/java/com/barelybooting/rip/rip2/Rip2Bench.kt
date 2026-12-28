@@ -5,9 +5,9 @@ internal fun mega(v: Int, width: Int = 2): String = v.toString(36).uppercase().p
 
 internal fun megas(vararg v: Int): String = v.joinToString("") { mega(it) }
 
-internal class Rip2Bench(extras: Boolean = false) {
+internal class Rip2Bench(extras: Boolean = false, icons: Map<String, ByteArray> = emptyMap()) {
     var now = 1000L
-    val engine = Rip2Engine(extras = extras, clock = { now })
+    val engine = Rip2Engine(extras = extras, icons = { icons }, clock = { now })
     private val px = IntArray(engine.width * engine.height)
 
     /** Commands with one screen pixel for one unit, so that a test can say where a pixel is. */

@@ -16,6 +16,8 @@ class Rip2Engine(
     val height: Int = 480,
     /** Also takes the unofficial and 3.0 commands of docs/RIP-COMPATIBILITY.md, "RIP 2.0 with extras". */
     val extras: Boolean = false,
+    /** The .ICN files there are, by name in capitals. Asked each time, as the user may add some. */
+    private val icons: () -> Map<String, ByteArray> = { emptyMap() },
     /** Milliseconds, for |3D delays. The same clock as the caller's [tick]. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
@@ -924,12 +926,11 @@ class Rip2Engine(
             'I' -> {
                 val x = a.xy()
                 val y = a.xy()
-                if (!a.bad) placeholder(px(x), py(y), px(x) + MISSING_W, py(y) + MISSING_H)
-                clipboard = -1
+                if (!a.bad) loadIcon(a, x, y)
             }
             'b' -> {
                 val q = IntArray(4) { a.xy() }
-                if (a.bad) return
+                if (a.bad || loadBitmap(a, q)) return
                 if (q[2] == 0 && q[3] == 0) {
                     placeholder(px(q[0]), py(q[1]), px(q[0]) + MISSING_W, py(q[1]) + MISSING_H)
                 } else {
@@ -1043,8 +1044,63 @@ class Rip2Engine(
         return out
     }
 
-    /** Copies an area of the viewport to the clipboard port: the first off-screen port, or a new one. */
-    private fun getImage(ax: Int, ay: Int, bx: Int, by: Int) {
+    /** The icon a command names, or null: no such file, a damaged one, or no work left. */
+    private fun icon(name: String): Rip2Icon? {
+        val file = Rip2Icon.key(name)?.let { icons()[it] } ?: return null
+        painter.work -= file.size * 2L
+        return if (painter.work > 0) Rip2Icon.parse(file) else null
+    }
+
+    /** RIP_LOAD_ICON after its position. */
+    private fun loadIcon(a: Rip2Args, x: Int, y: Int) {
+        val mode = a.optional(2)
+        val keep = a.optional(1) == 1
+        val scaled = a.optional(1) == 1
+        a.skip(1)
+        val i = if (a.bad) null else icon(a.rest())
+        if (i == null) {
+            placeholder(px(x), py(y), px(x) + MISSING_W, py(y) + MISSING_H)
+            clipboard = -1
+            return
+        }
+        // Scaled is as on a 640x350 screen. Counted from the top of the picture, so that icons below each other join.
+        val top = far(y * 350L / env.worldH)
+        val left = far(x * 640L / env.worldW)
+        val w = if (scaled) (left + i.w) * width / 640 - left * width / 640 else i.w
+        val h = if (scaled) (top + i.h) * height / 350 - top * height / 350 else i.h
+        paste(i, sx(x), sy(y), w, h, mode, -1)
+        if (keep) keepImage(sx(x), sy(y), w, h, 0)
+    }
+
+    /** RIP_LOAD_BITMAP after its corners, for .ICN files only. False when there is none of that name. */
+    private fun loadBitmap(a: Rip2Args, q: IntArray): Boolean {
+        val dup = a.optional(1)
+        val mode = a.optional(1)
+        val flags = a.optional(2)
+        val clear = a.optional(2)
+        a.skip(4)
+        val i = (if (a.bad) null else icon(a.rest())) ?: return false
+        val own = q[2] == 0 && q[3] == 0
+        val x = sx(if (own) q[0] else min(q[0], q[2]))
+        val y = sy(if (own) q[1] else min(q[1], q[3]))
+        val w = if (own) i.w else sx(max(q[0], q[2])) - x + 1
+        val h = if (own) i.h else sy(max(q[1], q[3])) - y + 1
+        paste(i, x, y, w, h, mode, if (flags and 8 != 0) clear and 255 else -1)
+        if (flags and 1 != 0) keepImage(x, y, w, h, dup)
+        return true
+    }
+
+    private fun paste(i: Rip2Icon, x: Int, y: Int, w: Int, h: Int, mode: Int, clear: Int) {
+        if (aim(mode = Rip2Painter.COPY)) painter.image(i.px, i.w, i.h, ox() + x, oy() + y, w, h, mode, clear)
+    }
+
+    /** Copies what was just drawn, as far as it is in the viewport, to port [to], or for 0 to the clipboard. */
+    private fun keepImage(x: Int, y: Int, w: Int, h: Int, to: Int) {
+        if (x <= port.vx1 - port.vx0 && y <= port.vy1 - port.vy0) getImage(x, y, x + w - 1, y + h - 1, to)
+    }
+
+    /** Copies an area of the viewport to port [to], or for 0 to the clipboard port: the first off-screen port, or a new one. */
+    private fun getImage(ax: Int, ay: Int, bx: Int, by: Int, to: Int = 0) {
         val p = port
         if (!p.active || painter.work <= 0) return
         val x0 = ax.coerceIn(0, p.vx1 - p.vx0)
@@ -1052,6 +1108,14 @@ class Rip2Engine(
         val w = min(bx, p.vx1 - p.vx0) - x0 + 1
         val h = min(by, p.vy1 - p.vy0) - y0 + 1
         if (w < 1 || h < 1) return
+        if (to != 0) {
+            if (to >= TABLE || to == env.port || ports[to]?.protected == true) return
+            val image = grab(p.surface, p.x + p.vx0 + x0, p.y + p.vy0 + y0, w, h)
+            val s = newSurface(to, w, h) ?: return
+            image.copyInto(s.px)
+            ports[to] = Rip2Port(s, 0, 0, w, h, true)
+            return
+        }
         var n = (1 until TABLE).firstOrNull { ports[it]?.offscreen == true }
         if (n != null && ports[n] === p) return
         n = n ?: (1 until TABLE).firstOrNull { ports[it] == null }

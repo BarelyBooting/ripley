@@ -555,8 +555,8 @@ internal class Rip2Painter {
 
     // ---- images ----
 
-    /** Pastes [w] x [h] pixels at (dx, dy), stretched to [dw] x [dh]. */
-    fun image(src: ByteArray, w: Int, h: Int, dx: Int, dy: Int, dw: Int, dh: Int, how: Int) {
+    /** Pastes [w] x [h] pixels at (dx, dy), stretched to [dw] x [dh]. Pixels of colour [clear] are left out. */
+    fun image(src: ByteArray, w: Int, h: Int, dx: Int, dy: Int, dw: Int, dh: Int, how: Int, clear: Int = -1) {
         if (w <= 0 || h <= 0 || dw <= 0 || dh <= 0) return
         for (y in max(dy, y0)..min(dy + dh - 1, y1)) {
             val from = ((2L * (y - dy) + 1) * h / (2L * dh)).toInt() * w
@@ -567,6 +567,7 @@ internal class Rip2Painter {
             val row = y * s.w
             for (x in a..b) {
                 val v = src[from + if (dw == w) x - dx else ((2L * (x - dx) + 1) * w / (2L * dw)).toInt()].toInt()
+                if (v and 255 == clear) continue
                 val i = row + x
                 s.px[i] = when (how) {
                     XOR -> s.px[i].toInt() xor v

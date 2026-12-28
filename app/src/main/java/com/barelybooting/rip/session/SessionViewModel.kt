@@ -13,6 +13,7 @@ import com.barelybooting.rip.data.AppSettingsStore
 import com.barelybooting.rip.data.ProfileStore
 import com.barelybooting.rip.data.QuickText
 import com.barelybooting.rip.data.QuickTexts
+import com.barelybooting.rip.data.RipIcons
 import com.barelybooting.rip.NativeRip
 import com.barelybooting.rip.protocol.Ansi
 import com.barelybooting.rip.protocol.ManualProtocol
@@ -595,7 +596,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         synchronized(engine) {
             if (generation != gen) return
             NativeRip.reset()
-            val two = if (ripTwo) Rip2Engine(extras = ver == GraphicsMode.RIP_20X.probe, clock = android.os.SystemClock::elapsedRealtime) else null
+            val two = if (ripTwo) Rip2Engine(extras = ver == GraphicsMode.RIP_20X.probe, icons = { RipIcons.current }, clock = android.os.SystemClock::elapsedRealtime) else null
             two?.drainText() // the clear of a new engine; the grid is new too
             rip2 = two
             rip2Pixels = if (two != null) IntArray(two.width * two.height) else IntArray(0)

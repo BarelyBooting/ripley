@@ -67,7 +67,7 @@ results disagree; `--write` brings them up to date.
 | 1 | `\|1C` | RIP_GET_IMAGE | `1-get-image.rip` | the copied block can be put elsewhere | passed |  |
 | 1 | `\|1P` | RIP_PUT_IMAGE | `1-put-image.rip` | the block appears at 200,100 | passed |  |
 | 1 | `\|1W` | RIP_WRITE_ICON | `1-write-icon.rip` | the saved icon loads under its name | passed | Kept in memory for the session, not in a file. |
-| 1 | `\|1I` | RIP_LOAD_ICON | `1-load-icon.rip` | the icon appears at 200,100 | passed | RIPley ships no icon files, but you can add your own. A missing icon shows as an empty 32x32 box. |
+| 1 | `\|1I` | RIP_LOAD_ICON | `1-load-icon.rip` | the icon appears at 200,100 | passed | RIPley ships no original icon files, but you can add your own. Three WORLD icons have a stand-in in the app. A missing icon shows as an empty 32x32 box. |
 | 1 | `\|1B` | RIP_BUTTON_STYLE | `1-button-style.rip` | a red button, 100 by 50 as the style says | passed | Bevels are drawn inside the box; RIPterm draws them around it. |
 | 1 | `\|1U` | RIP_BUTTON | `1-button.rip` | a button is drawn and can be tapped | passed |  |
 | 1 | `\|1D` | RIP_DEFINE | `1-define.rip` | none on the host | not tested | The variable needs the user's answer, which the host harness cannot give. |
@@ -152,6 +152,11 @@ icons by name. Details that matter for compatibility:
 - Fonts are recognised by their original names: TRIP, LITT, SANS, GOTH, SCRI, SIMP, TSCR, LCOM, EURO and BOLD (.CHR).
 - Icons are found by name. Without an extension the name means .ICN. A .HIC or .MSK file is used only when a screen asks for
   it with its extension: RIPley shows no pressed state, so it does not switch to the .HIC picture by itself.
+- `WORLD-1.ICN`, `WORLD-2.ICN` and `WORLD-3.ICN` have a stand-in: many MajorBBS and Worldgroup boards use them as one
+  background picture. It is a world map of our own, drawn from Natural Earth data, and does not try to look like the
+  original. A file of yours with the same name is used instead.
+- RIP 2.0 uses your icons for `|1I` and `|1b`, but only .ICN, .HIC and .MSK files, not BMP. Icons on `|1U` buttons and your
+  fonts are used in RIP 1.54 only.
 - `|1F` (file query) answers as if the files were not there, so a board does not learn what you have.
 - `tests/native-host/check_user_files.py` tests the parser and the drawing with files made by the script.
   `tests/fuzz/user_files_fuzz.c` damages files at random under address and undefined-behaviour checks.
