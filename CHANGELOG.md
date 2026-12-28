@@ -8,6 +8,7 @@
 - RIP 1.54 now accepts a colour, fill style, pixel, circle or fill whose last number is one digit short, as RIPterm does. One login screen was missing its planet because of it.
 - Icons you added in About now also show in RIP 2.0 pictures and on RIP 2.0 buttons.
 - Many MajorBBS and Worldgroup boards open with a world map that was missing. RIPley now draws one of its own, made from Natural Earth data. If you added the original files, those are used.
+- RIP 2.0 boards can ask what RIPley supports (`$IFS$`) and get an answer. A weather door from 1995 waited for it and never went on.
 
 ## 1.0.0-rc1 (version code 1000001, closed test only)
 
