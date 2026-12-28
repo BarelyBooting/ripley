@@ -63,7 +63,7 @@ The form has these fields:
 - **SSH username** (SSH only). This is the name for the SSH server, which is often different from your BBS handle. The board's sysop usually says what to use.
 - **Log in with my SSH key** (SSH only) and **Manage SSH key**. See "Logging in with an SSH key" below.
 - **BBS handle** (optional). A reminder of your login name on the board. RIPley shows it to you; it never types it for you.
-- **Graphics compatibility**: RIP 1.54 (the default), RIP 2.0 (experimental) or ANSI only. See below.
+- **Graphics compatibility**: RIP 1.54 (the default), RIP 2.0, RIP 2.0 with extras (unofficial) or ANSI only. See below.
 - **Screen size**: 80 x 25 (the default), 80 x 50, 132 x 25 or 132 x 50. The board is told the size when you connect. The larger sizes need ANSI only, because RIP screens are made for 80 x 25. Pinch to zoom if the text is too small.
 - **Text encoding**: Classic BBS (CP437, the default) or UTF-8. Choose UTF-8 if accents or line drawings show as odd letters.
 - **Pin to Favorites**.
@@ -189,7 +189,7 @@ Tap a RIP button or clickable area to use it. RIPley sends the board the reply t
 
 The terminal bell and ANSI music play unless you turn sound off in Settings. Sound commands inside RIP content are ignored.
 
-Text in RIP pictures uses freely licensed stand-in fonts, so it looks different from the original RIPterm, and built-in RIP icons are not included. If you have original font (.CHR) or icon (.ICN) files, open **Your RIP fonts and icons** in About to add copies. They stay in the app until you remove them.
+Text in RIP pictures uses freely licensed stand-in fonts, so it looks different from the original RIPterm, and the original RIP icons are not included. One picture has a stand-in of our own: the world map that many MajorBBS and Worldgroup boards show behind their welcome screen. If you have original font (.CHR) or icon (.ICN) files, open **Your RIP fonts and icons** in About to add copies. They stay in the app until you remove them.
 
 ## What is not there yet
 

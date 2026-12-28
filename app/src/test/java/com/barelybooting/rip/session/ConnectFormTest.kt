@@ -83,7 +83,8 @@ class ConnectFormTest {
     fun advancedSummary_namesGraphicsAndHandle() {
         assertEquals("RIP 1.54 graphics", ConnectForm.advancedSummary(GraphicsMode.RIP_154, ""))
         assertEquals("ANSI only, handle reminder set", ConnectForm.advancedSummary(GraphicsMode.ANSI_ONLY, "sysop"))
-        assertTrue(ConnectForm.advancedSummary(GraphicsMode.RIP_20, " ").contains("experimental"))
+        assertEquals("RIP 2.0 graphics", ConnectForm.advancedSummary(GraphicsMode.RIP_20, " "))
+        assertEquals("RIP 2.0 graphics with extras (unofficial)", ConnectForm.advancedSummary(GraphicsMode.RIP_20X, " "))
     }
 
     @Test

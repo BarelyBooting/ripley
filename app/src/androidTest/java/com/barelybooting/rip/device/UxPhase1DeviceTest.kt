@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -80,7 +81,7 @@ class UxPhase1DeviceTest {
         com.barelybooting.rip.device.lab.hideIme()
         compose.onNodeWithText("Save").performScrollTo().performClick()
         compose.awaitHome()
-        compose.awaitText(name)
+        compose.awaitBoard(name)
     }
 
     private fun connectAndTrust(): Int {
@@ -97,9 +98,9 @@ class UxPhase1DeviceTest {
     @Test
     fun profileList_saveFavouriteAndDeleteWithConfirmation() {
         saveProfile("bbs.invalid", 2222)
-        compose.onNodeWithContentDescription("Pin $name to Favorites").performScrollTo().performClick()
-        compose.awaitText("Favorites")
-        compose.onNodeWithContentDescription("More for $name").performScrollTo().performClick()
+        compose.onHomeNode(hasContentDescription("Pin $name to Favorites")).performClick()
+        compose.awaitBoard("Favorites") // the heading is above the row just pinned
+        compose.onHomeNode(hasContentDescription("More for $name")).performClick()
         compose.onNodeWithText("Delete…").performClick()
         compose.awaitText("Delete $name?")
         compose.onNode(hasText("Delete") and hasAnyAncestor(isDialog())).performClick()
@@ -111,7 +112,7 @@ class UxPhase1DeviceTest {
         val port = freePort()
         val server = DeviceSshServer(port, HostKeys.pair("A")).start().also { servers += it }
         saveProfile("127.0.0.1", port)
-        compose.onNodeWithContentDescription("Connect to $name").performScrollTo().performClick()
+        compose.onHomeNode(hasContentDescription("Connect to $name")).performClick()
         compose.awaitText("Connect to $name")
         compose.onNodeWithTag(MASKED_FIELD_TAG).performTextInput(PASSWORD)
         // FLAG_SECURE on the dialog window while the masked field is up.

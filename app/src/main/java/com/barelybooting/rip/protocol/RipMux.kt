@@ -12,6 +12,8 @@ class RipMux(
     private val ansi: (Int) -> Unit,
     private val rip: (ByteArray) -> Unit,
     private val reply: (ByteArray) -> Unit,
+    /** RIPscrip 2.0 also starts a line at STX. Off for 1.54, where STX is a character like any other. */
+    private val stx: Boolean = false,
 ) {
     private var pending = 0
     private var probe = 0
@@ -135,7 +137,7 @@ class RipMux(
             probe = 1
             return
         }
-        if (version.isNotEmpty() && ((b == 33 && lineStart) || b == 1)) {
+        if (version.isNotEmpty() && ((b == 33 && lineStart) || b == 1 || (stx && b == 2))) {
             pending = b
             return
         }

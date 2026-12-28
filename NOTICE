@@ -28,6 +28,9 @@ Hershey vector fonts (nine .jhf files, converted at build time to BGI stroke dat
 Atlas 286 8x8 font (codes 00h-7Fh of RIPley's font 0)
   Copyright (c) 2026 Tony Atkins. MIT License.
 
+Natural Earth land, 1:110m, version 5.1.2 (naturalearthdata.com)
+  Public domain. RIPley's own world map is drawn from it. Made with Natural Earth.
+
 Pixel Operator stroke fonts, converted to BGI format by DosWorld dwbgi
   CC0 1.0 Universal. Kept in the source tree; not built into the current app.
 

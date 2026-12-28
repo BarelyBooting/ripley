@@ -62,6 +62,18 @@ class SavedBbsTest {
         assertFalse(SavedBbsCodec.decode(forged).single().appIdentity)
     }
 
+    /** The last connection is kept by position, the list and the backup by name: neither may change for an older record. */
+    @Test
+    fun graphicsModes_keepTheirPlacesAndNames() {
+        assertEquals(listOf("RIP_154", "RIP_20", "ANSI_ONLY", "RIP_20X"), GraphicsMode.entries.map { it.name })
+        assertEquals(listOf("RIPSCRIP015410", "RIPSCRIP020000", "", "RIPSCRIP020091"), GraphicsMode.entries.map { it.probe })
+        assertEquals(GraphicsMode.entries.toSet(), GraphicsMode.choices.toSet())
+        for (g in GraphicsMode.entries) {
+            val b = bbs("a").copy(graphics = g)
+            assertEquals(listOf(b), SavedBbsCodec.decode(SavedBbsCodec.encode(listOf(b))))
+        }
+    }
+
     @Test
     fun codec_unknownGraphicsName_fallsBackToTheDefault() {
         val text = SavedBbsCodec.encode(listOf(bbs("a"))).replace("RIP_154", "RIP_99")

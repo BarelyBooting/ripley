@@ -1,8 +1,7 @@
 # RIPscrip compatibility
 
 What RIPley does with each command of RIPscrip 1.54, and where its drawing follows RIPterm 1.54 (the DOS program most RIP
-art was made for). RIPscrip 2.0 commands are experimental: there is no reference program to compare them with, and they are
-not in this table.
+art was made for). The RIP 2.0 modes have a renderer of their own; see "RIP 2.0" and "RIP 2.0 with extras" below.
 
 If a screen looks wrong in RIPley, please open an issue and name the command letters that misbehave if you can find them.
 
@@ -68,8 +67,8 @@ results disagree; `--write` brings them up to date.
 | 1 | `\|1C` | RIP_GET_IMAGE | `1-get-image.rip` | the copied block can be put elsewhere | passed |  |
 | 1 | `\|1P` | RIP_PUT_IMAGE | `1-put-image.rip` | the block appears at 200,100 | passed |  |
 | 1 | `\|1W` | RIP_WRITE_ICON | `1-write-icon.rip` | the saved icon loads under its name | passed | Kept in memory for the session, not in a file. |
-| 1 | `\|1I` | RIP_LOAD_ICON | `1-load-icon.rip` | the icon appears at 200,100 | passed | RIPley ships no icon files, but you can add your own. A missing icon shows as an empty 32x32 box. |
-| 1 | `\|1B` | RIP_BUTTON_STYLE | `1-button-style.rip` | a red button, 100 by 50 as the style says | passed | Bevels are drawn inside the box; RIPterm draws them around it. |
+| 1 | `\|1I` | RIP_LOAD_ICON | `1-load-icon.rip` | the icon appears at 200,100 | passed | RIPley ships no original icon files, but you can add your own. Three WORLD icons have a stand-in in the app. A missing icon shows as an empty 32x32 box. |
+| 1 | `\|1B` | RIP_BUTTON_STYLE | `1-button-style.rip` | a red button, 100 by 50 as the style says | passed |  |
 | 1 | `\|1U` | RIP_BUTTON | `1-button.rip` | a button is drawn and can be tapped | passed |  |
 | 1 | `\|1D` | RIP_DEFINE | `1-define.rip` | none on the host | not tested | The variable needs the user's answer, which the host harness cannot give. |
 | 1 | `\|1<esc>` | RIP_QUERY | `1-query.rip` | a reply is sent | failed | No reply. RIPlib expects one argument digit more than the 1.54 text gives, and answers only for variables the stream defined itself. |
@@ -81,6 +80,37 @@ results disagree; `--write` brings them up to date.
 53 commands: 47 passed, 1 failed, 3 not tested, 2 not supported.
 
 <!-- command table: end -->
+
+## RIP 2.0
+
+Made from the 2.00 draft text and from measured pictures of RIPterm 2.30, using scenes of our own (`tests/rip2/`). Where the
+two differ, RIPley mostly follows the program. RIPley answers the board's question with `RIPSCRIP020000`. There is no
+table for each command yet.
+
+## RIP 2.0 with extras (unofficial)
+
+A separate choice for each board. It is RIP 2.0 plus the commands below, and it answers `RIPSCRIP020091`. That answer is our
+own: no original program is known to send it. The extras are off in the other modes, where these commands do nothing.
+
+| Command | What it draws | Where it comes from |
+|---|---|---|
+| `\|28` | gradient from one colour to another: across, down or from the centre | unofficial, from RIPlib |
+| `\|29` | see-through fill in 36 strengths | unofficial, from RIPlib |
+| `\|^` `\|~` | save and restore colours, styles, viewport and text position, 8 deep | unofficial, from RIPlib |
+| `\|&` `\|-` | rotated oval, outline and filled | RIPscrip 3.0, reconstructed |
+| `\|]` `\|[` `\|+` | rotated arc, pie slice and chord | RIPscrip 3.0, reconstructed |
+| `\|_` | filled chord, not rotated | RIPscrip 3.0, reconstructed |
+| `\|<` | polygon with holes | RIPscrip 3.0, reconstructed |
+| `\|j` | one point | RIPscrip 3.0, reconstructed |
+
+"Reconstructed" means that no text of RIPscrip 3.0 was published. The arguments were worked out by others from demo files, and
+we could not compare our pictures with the original program. Details that are our own choice:
+
+- Colours are mixed with 8 bits for red, green and blue, and each pixel then takes the nearest colour of the 256 in use. A
+  long gradient in the standard palette shows bands; a board can load a palette for it.
+- The see-through fill is a fixed pattern of 8 by 8 dots, not a mix of colours.
+- Angles are degrees, counterclockwise. A rotated arc's angles are counted from the oval's own axis.
+- Limits: a polygon with holes has at most 4096 points, and saving a ninth state does nothing.
 
 ## Where RIPley follows RIPterm, and why
 
@@ -102,13 +132,16 @@ wrote and ran in RIPterm; "screens" are other RIP files compared privately, whic
 | Circles are 0.775 times as high as wide | Own documents: radius 40 is 31 high, radius 30 is 23 high; 10 of 11 screens with circles moved closer and the other did not change | Followed |
 | Shape of circles, ovals and arcs | Own documents: outlines of six shapes match pixel for pixel | Followed |
 | Button faces are solid whatever the fill style | Several screens | Followed |
+| Size and frame of buttons | Own documents: a button made from an icon or from the copied picture has the size of that picture, whatever the style and the corners say. Bevel and recess lie around the box, chisel and sunken edge inside it | Followed |
+| The last number of `\|c`, `\|S`, `\|X`, `\|C` and `\|F` one digit short | One login screen, run in RIPterm 1.54: `\|c1` is colour 1 | Followed |
 | Bottom edge of bars ends on its own row | Three screens | Followed |
 | Advance widths of the stroke fonts | Own documents: A to P and a to p measured, Q to Z and q to z follow the same rule but were not measured | Followed within 2 percent for Small, European and Bold. The other fonts keep approximate widths, mostly within 9 percent, so that our data does not repeat the original font files |
 
 ## Known differences
 
 - The stroke fonts are our own or free data, so letter shapes differ from RIPterm's, and some widths differ by a few percent.
-- Button bevels are drawn inside the button's box. RIPterm draws them around it.
+- A button whose icon is missing shows a grey box with its label. RIPterm shows a dashed box that names the file, and no label.
+- A copied picture that is put back at another height can be one row off.
 - Rectangles and polygons ignore the line thickness.
 - Coordinates are not relative to the viewport.
 - RIPterm stops some very complicated fills early because it runs out of memory. RIPley finishes them.
@@ -122,6 +155,11 @@ icons by name. Details that matter for compatibility:
 - Fonts are recognised by their original names: TRIP, LITT, SANS, GOTH, SCRI, SIMP, TSCR, LCOM, EURO and BOLD (.CHR).
 - Icons are found by name. Without an extension the name means .ICN. A .HIC or .MSK file is used only when a screen asks for
   it with its extension: RIPley shows no pressed state, so it does not switch to the .HIC picture by itself.
+- `WORLD-1.ICN`, `WORLD-2.ICN` and `WORLD-3.ICN` have a stand-in: many MajorBBS and Worldgroup boards use them as one
+  background picture. It is a world map of our own, drawn from Natural Earth data, and does not try to look like the
+  original. A file of yours with the same name is used instead.
+- RIP 2.0 uses your icons for `|1I`, `|1b` and `|1U`, but only .ICN, .HIC and .MSK files, not BMP. Your fonts are used in
+  RIP 1.54 only.
 - `|1F` (file query) answers as if the files were not there, so a board does not learn what you have.
 - `tests/native-host/check_user_files.py` tests the parser and the drawing with files made by the script.
   `tests/fuzz/user_files_fuzz.c` damages files at random under address and undefined-behaviour checks.

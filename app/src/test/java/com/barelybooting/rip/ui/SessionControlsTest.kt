@@ -8,6 +8,15 @@ import org.junit.jupiter.api.Test
 /** rc7 session-control rules: disconnect confirmation, the aspect-fitted slot, the arrows, the Ctrl latch label. */
 class SessionControlsTest {
 
+    @Test fun panel_isTheRailWhenWide_oneRowInNarrowLandscape_andStackedInPortrait() {
+        assertEquals(SessionControls.Panel.RAIL, SessionControls.panel(780f, 360f, landscape = true))
+        assertEquals(SessionControls.Panel.RAIL, SessionControls.panel(560f, 320f, landscape = true))
+        assertEquals(SessionControls.Panel.ONE_ROW, SessionControls.panel(533f, 320f, landscape = true))
+        assertEquals(SessionControls.Panel.STACK, SessionControls.panel(360f, 780f, landscape = false))
+        // Portrait with the keyboard up: the window is wider than tall, the device is not.
+        assertEquals(SessionControls.Panel.STACK, SessionControls.panel(360f, 340f, landscape = false))
+    }
+
     @Test fun liveSession_asksBeforeDisconnect() =
         assertTrue(SessionControls.confirmsDisconnect("Connected · bbs.example.org:22"))
 

@@ -1,5 +1,6 @@
 package com.barelybooting.rip.device
 
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
@@ -63,7 +64,7 @@ class ConnectionDataDeviceTest {
     }
 
     private fun openAbout() {
-        compose.onNodeWithText("About and licenses").performScrollTo().performClick()
+        compose.onHomeNode(hasText("About and licenses")).performClick()
         compose.onNodeWithTag(CLEAR_DATA_BUTTON_TAG).performScrollTo()
     }
 
@@ -87,7 +88,7 @@ class ConnectionDataDeviceTest {
         compose.awaitHome()
         compose.awaitText(name)
         seedRecord()
-        compose.onNodeWithContentDescription("More for $name").performScrollTo().performClick()
+        compose.onHomeNode(hasContentDescription("More for $name")).performClick()
         compose.onNodeWithText("Delete…").performClick()
         compose.awaitText("Delete $name?")
         compose.onNode(hasText("Delete") and hasAnyAncestor(isDialog())).performClick()

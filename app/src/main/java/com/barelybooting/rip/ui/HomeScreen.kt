@@ -11,8 +11,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -38,19 +41,41 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.barelybooting.rip.data.BbsSection
 import com.barelybooting.rip.data.SavedBbs
 import com.barelybooting.rip.data.SavedBbsList
 import com.barelybooting.rip.session.GraphicsMode
 
 const val HOME_TAG = "home-screen"
+/** The home screen's lazy list: tests scroll it to a node, since rows off screen are not composed. */
+const val HOME_LIST_TAG = "home-list"
 const val BBS_CARD_TAG = "bbs-card"
 const val SETTINGS_BUTTON_TAG = "home-settings"
 const val ADD_BBS_TEXT = "Add BBS"
 
 private fun GraphicsMode.short() = when (this) {
     GraphicsMode.RIP_154 -> "RIP 1.54"
-    GraphicsMode.RIP_20 -> "RIP 2.0 (experimental)"
+    GraphicsMode.RIP_20 -> "RIP 2.0"
+    GraphicsMode.RIP_20X -> "RIP 2.0 with extras"
     GraphicsMode.ANSI_ONLY -> "ANSI only"
+}
+
+/** One row of the saved list, a section title or a board, with its stable lazy-list key. */
+internal sealed interface HomeRow {
+    val key: String
+    data class Title(val section: BbsSection) : HomeRow { override val key: String get() = "section-${section.name}" }
+    data class Board(val bbs: SavedBbs, override val key: String) : HomeRow
+}
+
+/** The sections of [profiles] as one flat list. Keys are unique even if a stored list repeats an id. */
+internal fun homeRows(profiles: List<SavedBbs>): List<HomeRow> {
+    val seen = HashMap<String, Int>()
+    return SavedBbsList.sections(profiles).flatMap { (section, boards) ->
+        listOf<HomeRow>(HomeRow.Title(section)) + boards.map { b ->
+            val n = seen.merge(b.id, 1, Int::plus)!!
+            HomeRow.Board(b, if (n == 1) "bbs-${b.id}" else "bbs-${b.id}#$n")
+        }
+    }
 }
 
 /**
@@ -72,6 +97,8 @@ fun HomeScreen(
     onReport: (SavedBbs) -> Unit = {},
     /** #22: false for a blocked host; the caller then says so instead of connecting. */
     canConnect: (SavedBbs) -> Boolean = { true },
+    /** Held by the caller so the scroll position is still there on return. */
+    listState: LazyListState = rememberLazyListState(),
 ) {
     var askPassword by remember { mutableStateOf<SavedBbs?>(null) }
     var askTelnet by remember { mutableStateOf<SavedBbs?>(null) }
@@ -87,53 +114,69 @@ fun HomeScreen(
     }
 
     Box(Modifier.fillMaxSize().safeDrawingPadding().testTag(HOME_TAG), contentAlignment = Alignment.TopCenter) {
-        Column(
-            modifier = Modifier
-                .widthIn(max = 640.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 16.dp),
+        val rows = remember(profiles) { profiles?.let(::homeRows).orEmpty() }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().testTag(HOME_LIST_TAG),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("RIPley", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-            Text(
-                "A modern Android terminal for classic bulletin board systems.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(ADD_BBS_TEXT) }
+            item(key = "title") {
+                Text("RIPley", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+            }
+            item(key = "tagline") {
+                Text(
+                    "A modern Android terminal for classic bulletin board systems.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            item(key = "add") {
+                Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(ADD_BBS_TEXT) }
+            }
 
             when {
-                profiles == null -> Text("Loading saved BBSes…", style = MaterialTheme.typography.bodyMedium)
-                profiles.isEmpty() -> Text(
-                    "No saved BBSes yet. Tap Add BBS and enter its host and port. It stays here for one-tap " +
-                        "connects. Passwords are never saved.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                else -> SavedBbsList.sections(profiles).forEach { (section, items) ->
+                profiles == null -> item(key = "loading") {
+                    Text("Loading saved BBSes…", style = MaterialTheme.typography.bodyMedium)
+                }
+                profiles.isEmpty() -> item(key = "empty") {
                     Text(
-                        section.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 8.dp).semantics { heading() },
+                        "No saved BBSes yet. Tap Add BBS and enter its host and port. It stays here for one-tap " +
+                            "connects. Passwords are never saved.",
+                        style = MaterialTheme.typography.bodyMedium,
                     )
-                    items.forEach { b ->
-                        BbsCard(b, onTap = { tap(b) }, onEdit = { onEdit(b) }, onDelete = { askDelete = b },
-                            onToggleFavourite = { onToggleFavourite(b) }, onReport = { onReport(b) })
+                }
+                else -> items(rows, key = { it.key }, contentType = { it is HomeRow.Board }) { row ->
+                    when (row) {
+                        is HomeRow.Title -> Text(
+                            row.section.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 8.dp).semantics { heading() },
+                        )
+                        is HomeRow.Board -> {
+                            val b = row.bbs
+                            BbsCard(b, onTap = { tap(b) }, onEdit = { onEdit(b) }, onDelete = { askDelete = b },
+                                onToggleFavourite = { onToggleFavourite(b) }, onReport = { onReport(b) })
+                        }
                     }
                 }
             }
 
-            TextButton(onClick = onSettings, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(SETTINGS_BUTTON_TAG)) {
-                Text(SettingsText.TITLE)
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                // Kept low-key (0.9.0): text buttons, so Add BBS and the saved list stay the main things on screen.
-                TextButton(onClick = onDemo, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                    Text("Offline graphics demo")
+            item(key = "settings") {
+                TextButton(onClick = onSettings, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(SETTINGS_BUTTON_TAG)) {
+                    Text(SettingsText.TITLE)
                 }
-                TextButton(onClick = onAbout, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                    Text("About and licenses")
+            }
+            item(key = "demo-about") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Kept low-key (0.9.0): text buttons, so Add BBS and the saved list stay the main things on screen.
+                    TextButton(onClick = onDemo, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                        Text("Offline graphics demo")
+                    }
+                    TextButton(onClick = onAbout, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                        Text("About and licenses")
+                    }
                 }
             }
         }

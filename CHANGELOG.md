@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.0-rc2 (version code 1000002, closed test only)
+
+- RIP 2.0 has a renderer of its own, made from the draft 2.0 text and from pictures of RIPterm 2.30, with drawing ports, palettes and 2.0 buttons. RIP 1.54 stays the default.
+- A new graphics choice, **RIP 2.0 with extras (unofficial)**: gradients, see-through fills and saved drawing states (unofficial, from RIPlib), and rotated ovals, polygons with holes and points (RIPscrip 3.0, reconstructed). The [table](docs/RIP-COMPATIBILITY.md) lists them.
+- RIP 1.54 buttons are drawn as RIPterm 1.54 draws them: size, bevels, chisel, shadow and label place. The board's name on many MajorBBS and Worldgroup login screens is now in its box at the top; before, it was cut off in the corner.
+- RIP 1.54 now accepts a colour, fill style, pixel, circle or fill whose last number is one digit short, as RIPterm does. One login screen was missing its planet because of it.
+- Icons you added in About now also show in RIP 2.0 pictures and on RIP 2.0 buttons.
+- Many MajorBBS and Worldgroup boards open with a world map that was missing. RIPley now draws one of its own, made from Natural Earth data. If you added the original files, those are used.
+- RIP 2.0 boards can ask what RIPley supports (`$IFS$`) and get an answer. A weather door from 1995 waited for it and never went on.
+
 ## 1.0.0-rc1 (version code 1000001, closed test only)
 
 Everything listed under 0.9.2-rc1 below, and:

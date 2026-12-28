@@ -13,6 +13,7 @@ import com.barelybooting.rip.data.AppSettingsStore
 import com.barelybooting.rip.data.ProfileStore
 import com.barelybooting.rip.data.QuickText
 import com.barelybooting.rip.data.QuickTexts
+import com.barelybooting.rip.data.RipIcons
 import com.barelybooting.rip.NativeRip
 import com.barelybooting.rip.protocol.Ansi
 import com.barelybooting.rip.protocol.ManualProtocol
@@ -21,6 +22,8 @@ import com.barelybooting.rip.protocol.ScrollbackCopy
 import com.barelybooting.rip.protocol.SoundStream
 import com.barelybooting.rip.protocol.TransferFault
 import com.barelybooting.rip.protocol.encodeText
+import com.barelybooting.rip.rip2.Rip2Engine
+import com.barelybooting.rip.rip2.Rip2TextWindow
 import com.barelybooting.rip.sshkey.SshKeyVault
 import com.barelybooting.rip.transport.Connection
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -86,6 +89,11 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private val actions = ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, ArrayBlockingQueue(64))
     private val main = Handler(Looper.getMainLooper())
     private val pixels = IntArray(640 * 400)
+
+    /** The RIPscrip 2.0 engine and its picture, only when [GraphicsMode.ripTwo]; RIPlib is not used then. Guarded by [engine]. */
+    @Volatile private var rip2: Rip2Engine? = null
+    private var rip2Pixels = IntArray(0)
+    private val rip2Wake = Runnable { wakeRip2() }
 
     @Volatile private var conn: Connection? = null
     @Volatile private var generation = 0
@@ -231,7 +239,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         SessionService.start(getApplication())
         actions.execute {
             try {
-                init(gen, ver, profile.grid, profile.charset)
+                init(gen, ver, profile.grid, profile.charset, profile.graphics.ripTwo)
                 synchronized(engine) { files = newTransfer(gen, c, "${if (profile.ssh) "ssh" else "telnet"}:${profile.host.trim()}:${profile.port}") }
                 if (gen == generation) c.start() else c.close()
             } catch (e: Exception) {
@@ -354,11 +362,21 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         val gen = generation
         val watch = regionWatch
         val touched = watch.revision
+        val two = rip2
+        val touched2 = two?.regionRevision
         try {
             actions.execute {
                 synchronized(engine) {
                     if (gen != generation || !seenRip || watch !== regionWatch || watch.revision != touched) return@execute
                     try {
+                        if (two != null) {
+                            if (two !== rip2 || two.regionRevision != touched2) return@execute
+                            sendBytes(gen, two.tap(x, y))
+                            ripRevision++ // a button may clear the screen
+                            afterRip2(gen, two)
+                            publish()
+                            return@execute
+                        }
                         NativeRip.tap(x, y)
                         sendBytes(gen, NativeRip.drain())
                         publish()
@@ -574,10 +592,14 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         actions.shutdownNow()
     }
 
-    private fun init(gen: Int, ver: String, grid: TermSize = TermSize.S80X25, charset: Charset = Charset.CP437) {
+    private fun init(gen: Int, ver: String, grid: TermSize = TermSize.S80X25, charset: Charset = Charset.CP437, ripTwo: Boolean = false) {
         synchronized(engine) {
             if (generation != gen) return
             NativeRip.reset()
+            val two = if (ripTwo) Rip2Engine(extras = ver == GraphicsMode.RIP_20X.probe, icons = { RipIcons.current }, clock = android.os.SystemClock::elapsedRealtime) else null
+            two?.drainText() // the clear of a new engine; the grid is new too
+            rip2 = two
+            rip2Pixels = if (two != null) IntArray(two.width * two.height) else IntArray(0)
             seenRip = false
             sceneRevision = -1L
             sceneDrawn = false
@@ -606,6 +628,11 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                     music.release() // text held back came before this RIP line
                     seenRip = true
                     ripRevision++
+                    if (two != null) {
+                        two.feed(b)
+                        afterRip2(gen, two)
+                        return@RipMux
+                    }
                     regions.feed(b)
                     tw.feed(b)
                     NativeRip.feed(b)
@@ -613,15 +640,54 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                     if (NativeRip.unsupported()) throw IllegalStateException("Unsupported RIP coordinate mode")
                 },
                 { sendReply(gen, it) },
+                stx = ripTwo,
             )
             publish()
+        }
+    }
+
+    /** What the 2.0 engine has for the host, for the text grid and for later. Call with [engine] held. */
+    private fun afterRip2(gen: Int, two: Rip2Engine) {
+        sendReply(gen, two.drain())
+        val a = ansi
+        if (a != null) two.drainText()?.forEach { a.accept(it.code) }
+        main.removeCallbacks(rip2Wake)
+        val at = two.nextWakeMillis()
+        if (at >= 0) main.postDelayed(rip2Wake, (at - android.os.SystemClock.elapsedRealtime()).coerceAtLeast(1))
+    }
+
+    /** A |3D delay has passed, or a heavy picture goes on after a pause for other work. */
+    private fun wakeRip2() {
+        val gen = generation
+        try {
+            actions.execute {
+                synchronized(engine) {
+                    val two = rip2
+                    if (gen != generation || two == null) return@execute
+                    two.tick(android.os.SystemClock.elapsedRealtime())
+                    ripRevision++
+                    afterRip2(gen, two)
+                    publish()
+                }
+            }
+        } catch (ignored: RejectedExecutionException) {
+            // The queue of taps is full; the picture must still go on.
+            if (!destroyed) main.postDelayed(rip2Wake, 100)
         }
     }
 
     /** Copies the engine state into a frame for the UI. Call with [engine] held. */
     private fun publish() {
         val a = ansi ?: return
-        val bitmap = if (seenRip) {
+        val two = rip2
+        val bitmap = if (seenRip && two != null) {
+            two.snapshot(rip2Pixels)
+            if (sceneRevision != ripRevision) {
+                sceneRevision = ripRevision
+                sceneDrawn = SceneCheck.drawn(rip2Pixels)
+            }
+            Bitmap.createBitmap(rip2Pixels, two.width, two.height, Bitmap.Config.ARGB_8888)
+        } else if (seenRip) {
             NativeRip.snapshot(pixels)
             if (sceneRevision != ripRevision) {
                 sceneRevision = ripRevision
@@ -635,10 +701,14 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         _frame.value = TerminalFrame(
             a.chars.clone(), a.fg.clone(), a.bg.clone(), bitmap, seenRip, a.y,
             ripScene = seenRip && sceneDrawn,
-            textWindow = tw?.window,
+            textWindow = if (two != null) two.textWindow?.takeIf { it.active }?.toEga(two.height) else tw?.window,
             cols = a.cols, rows = a.rows, ext = a.ext?.clone(), cursorCol = a.x, cursorVisible = a.cursorVisible,
         )
     }
+
+    /** The view places text windows in 640x350 lines, as RIPscrip 1.54 counts them. */
+    private fun Rip2TextWindow.toEga(height: Int) =
+        RipTextWindow.Window(x0, y0 * 350 / height, x1, ((y1 + 1) * 350 / height - 1).coerceAtLeast(y0 * 350 / height), cols, rows)
 
     private fun sendReply(gen: Int, b: ByteArray?) {
         val c = conn
@@ -727,6 +797,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private fun stop() {
         generation++
         main.removeCallbacks(releaseHeld)
+        main.removeCallbacks(rip2Wake)
         sound.silence()
         // Pending host-key questions belong to the session being stopped: refuse them and clear their dialogs.
         _trust.value?.decide(false)

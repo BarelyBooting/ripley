@@ -8,6 +8,7 @@ import com.barelybooting.rip.data.PickedRipFile
 import com.barelybooting.rip.data.RipFileOutcome
 import com.barelybooting.rip.data.RipFiles
 import com.barelybooting.rip.data.RipFilesStore
+import com.barelybooting.rip.data.RipIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,7 +46,9 @@ class RipFilesViewModel(application: Application) : AndroidViewModel(application
     init {
         viewModelScope.launch(Dispatchers.IO) {
             store.files.collect { files ->
-                NativeRip.setUserFiles(files.keys.toTypedArray(), files.values.toTypedArray())
+                val used = RipIcons.withStandIns(files)
+                NativeRip.setUserFiles(used.keys.toTypedArray(), used.values.toTypedArray())
+                RipIcons.current = used.filterKeys { !RipFiles.isFont(it) }
                 val (fonts, icons) = files.keys.partition(RipFiles::isFont)
                 _state.value = RipFilesState(true, fonts, icons)
             }

@@ -25,6 +25,7 @@
  *
  *       With --probe "x,y/x,y/...", the line also reports the framebuffer index at each point
  *       (probe=x,y:index/... ; "oob" for a point outside the screen).
+ *       With --rects it ends with the mouse fields, rect=x0,y0,x1,y1 in frame rows.
  *
  *   rip_harness --dump DIR <file.rip> ...
  *       After a whole-input feed, writes DIR/<basename>.fb (the raw framebuffer, one palette index
@@ -58,6 +59,7 @@ static comp_context_t ctx;
 static unsigned char tx[65536];
 static int txlen, overflow;
 static const char *probe_spec;   /* --probe "x,y/x,y/...", or NULL */
+static bool show_rects;          /* --rects */
 
 /* Glue required by RIPlib, as in bridge.c. */
 void palette_write_rgb565(uint8_t i, uint16_t v) { palette[i] = v; }
@@ -273,6 +275,7 @@ int main(int argc, char **argv) {
         if (strcmp(argv[a], "--plans") == 0 && a + 1 < argc) { plans = argv[a + 1]; a += 2; }
         else if (strcmp(argv[a], "--dump") == 0 && a + 1 < argc) { dump_dir = argv[a + 1]; a += 2; }
         else if (strcmp(argv[a], "--probe") == 0 && a + 1 < argc) { probe_spec = argv[a + 1]; a += 2; }
+        else if (strcmp(argv[a], "--rects") == 0) { show_rects = true; a++; }
         else if (strcmp(argv[a], "--user") == 0 && a + 1 < argc) {
             size_t n = 0;
             uint8_t *d = read_all(argv[a + 1], &n);
@@ -319,6 +322,8 @@ int main(int argc, char **argv) {
                        state.coord_size_unsupported ? 1 : 0, nonzero_pixels(), state.vp_x0, state.vp_y0,
                        state.vp_x1, state.vp_y1, (unsigned)state.num_mouse_regions);
                 print_probes();
+                for (int r = 0; show_rects && r < state.num_mouse_regions; r++)
+                    printf(" rect=%d,%d,%d,%d", state.mouse_regions[r].x0, state.mouse_regions[r].y0, state.mouse_regions[r].x1, state.mouse_regions[r].y1);
                 printf("\n");
             }
             free(data);

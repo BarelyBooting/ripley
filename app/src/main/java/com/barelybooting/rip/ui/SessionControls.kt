@@ -4,6 +4,24 @@ package com.barelybooting.rip.ui
  * rc7 rules for the session controls, pure so the JVM tests can drive them (SessionControlsTest).
  */
 internal object SessionControls {
+    /** Where the terminal's controls go: a side rail, one row under the terminal, or the portrait stack. */
+    enum class Panel { RAIL, ONE_ROW, STACK }
+
+    /**
+     * A window wide enough, and wider than tall, takes the rail. A device in [landscape] too narrow for it (small
+     * phone, split screen) gets the session bar and the keys on one row, leaving the height to the terminal.
+     * [landscape] is the device's orientation, not the window's shape: a portrait window with the keyboard up can be
+     * wider than tall, and portrait must not change.
+     */
+    fun panel(width: Float, height: Float, landscape: Boolean): Panel = when {
+        width >= WIDE_MIN_WIDTH && width > height -> Panel.RAIL
+        landscape -> Panel.ONE_ROW
+        else -> Panel.STACK
+    }
+
+    /** dp: the width at which the controls move to the side rail. */
+    const val WIDE_MIN_WIDTH = 560f
+
     /**
      * Whether ending the session asks first (Disconnect button and Back). Only a live connection to a BBS asks: a
      * session that already ended or failed (network loss is shown as a state, not confirmed), a connection attempt

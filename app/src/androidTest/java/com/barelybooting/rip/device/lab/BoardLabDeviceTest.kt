@@ -310,6 +310,51 @@ class BoardLabDeviceTest {
 
     private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
 
+    private fun shot(name: String) {
+        val b = vm.frame.value?.bitmap ?: throw AssertionError("no picture at $name; screen:\n${screen()}")
+        File(appContext.getExternalFilesDir(null), "$name.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        compose.waitForIdle()
+        InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { whole ->
+            File(appContext.getExternalFilesDir(null), "$name-phone.png").outputStream().use { whole.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        assertEquals("$name: the picture is the 2.0 canvas", 640 to 480, b.width to b.height)
+        val px = IntArray(640 * 480).also { b.getPixels(it, 0, 640, 0, 0, 640, 480) }
+        assertTrue("$name: only ${px.toSet().size} colours", px.toSet().size > 24)
+        log("BOARDLAB rip2 $name ${px.toSet().size} colours")
+    }
+
+    private fun tapPicture(x: Int, y: Int) = compose.runOnUiThread { vm.tap(x, y) }
+
+    /** The board's RIPscrip 2.0 screens, drawn by the app over a real call, and every box of its test page touched. */
+    @Test
+    fun rip2_menusAndTestPageOverARealCall() {
+        connect(GraphicsMode.RIP_20, TermSize.S80X25, Charset.CP437)
+        type("V\r"); await("graphics menu") { atPrompt("Graphics") }
+        type("D\r"); await("display options") { atPrompt("Display") }
+        for (i in 0 until 6) {
+            if (rows().any { "Mode (now: RIP" in it }) break
+            type("M\r"); Thread.sleep(1_500)
+        }
+        log("BOARDLAB rip2 display:\n${screen()}")
+        try {
+            type("Q\r"); Thread.sleep(3_000); shot("graphics")
+            type("K\r"); await("terminal lab") { atPrompt("Terminal lab") } // a text menu
+            type("2\r"); await("the test page") { "boxes. Touch one" in screen() }
+            Thread.sleep(1_500); shot("lab")
+            for ((x, y, word) in listOf(Triple(356, 308, "CORNER"), Triple(447, 308, "SMALL"), Triple(240, 311, "BUTTON"), Triple(400, 366, "ROUND"))) {
+                tapPicture(x, y); await("the answer to $word") { "Received $word." in screen() }
+            }
+            assertTrue(screen(), "4 of 4 boxes" in screen())
+            shot("lab-touched")
+            tapPicture(240, 366); await("the page ends") { "boxes. Touch one" !in lastLine() }
+            Thread.sleep(2_000)
+            type("Q\r"); Thread.sleep(2_500); type("M\r"); Thread.sleep(3_000); shot("main")
+            log("BOARDLAB rip2 main text:\n${screen()}")
+        } finally {
+            log("BOARDLAB rip2 last:\n${screen()}")
+        }
+    }
+
     private companion object {
         const val ONE_SHA = "452ba1ddef80246c48be7690193c76c1d61185906be9401014fe14f1be64b74f"
         const val TEXT_SHA = "7be30fe2f474180d1771af695837f251a6187f2f13dc0b6537d2f919bdcf03a5"

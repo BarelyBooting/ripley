@@ -12,6 +12,7 @@ also packaged in the APK under `app/src/main/assets/licences/`.
 | `dominus/` | `d16cp437.fnt`, 16-row CP437, unmodified, from mos-8502/Dominus commit `3000baf80ed701eac407207d2fda48369cd1af48`. Also `d08cp437.fnt` (8x8, unmodified, not built) | SIL Open Font License 1.1 (`LICENSE-OFL-1.1.txt`) | the bitmap font 0 cell (`cp437_8x16`, all 256 glyphs) |
 | `atlas-font8x8/` | `font8x8-atlas.txt`, the Atlas 286 original 8x8 font (00h-7Fh). **Built again 2026-12-06** through `fonts/font0/font0-cp437-8x8.bin` (graphics-text font 0). Earlier text: not built from 2026-11-30 | MIT, Tony Atkins (`LICENSE-ATLAS-MIT.txt`) | graphics-text font 0 (`cp437_8x8`), codes 00h-7Fh |
 | `font0/` | `font0-cp437-8x8.bin`, built from the two files above by `tools/font/build_font0.py`. Not built since the 16-row font replaced it (kept for reference) | Atlas MIT and SIL OFL 1.1 (see the parts above) | none in the current build |
+| `naturalearth/` | `ne_110m_land.geojson`, unmodified, Natural Earth 5.1.2 (fetched 2026-12-27; URL and SHA-256 in its `README.md`) | Public domain | RIPley's own world map, drawn by `tools/world-map/make_world_map.py` |
 
 Note 2026-12-06: the font 0 data in the build is `fonts/font0/font0-cp437-8x8.bin` (SHA-256 `6820ec4b...20b5`, `fonts/font0/README.md`), not `third_party/font0/font0-cp437-8x8.bin` above (the interim Atlas + Dominus file, SHA-256 `8229f2a7...cc77b`, which stays unbuilt).
 
@@ -33,6 +34,10 @@ same CC0 family, unshipped before) were added. See internal engineering record, 
   summary. It is not copied from any binary.
 - `app/src/main/cpp/standin/ripley_standin_icons.h` is hand-written and empty. No independently
   licensed icon set in the RIPscrip `.ICN` layout has been verified for this build.
+
+- `app/src/main/resources/com/barelybooting/rip/data/world-map.bin` is drawn from `naturalearth/` by
+  `tools/world-map/make_world_map.py`. It stands in for the icons `WORLD-1.ICN` to `WORLD-3.ICN`, whose names, positions and
+  sizes it takes over and nothing else.
 
 ## Not included
 

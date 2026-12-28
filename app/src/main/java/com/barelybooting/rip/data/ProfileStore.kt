@@ -91,7 +91,8 @@ class ProfileStore(private val store: DataStore<Preferences>) {
                     port = p[PORT] ?: "22",
                     user = p[USER].orEmpty(),
                     ssh = (p[PROTO] ?: 0) == 0,
-                    graphics = GraphicsMode.entries[(p[GRAPHICS] ?: 0).coerceIn(0, GraphicsMode.entries.lastIndex)],
+                    // A number no version wrote means ANSI only, as it did before there was a fourth mode.
+                    graphics = GraphicsMode.entries.getOrElse((p[GRAPHICS] ?: 0).coerceAtLeast(0)) { GraphicsMode.ANSI_ONLY },
                 )
             }
     }

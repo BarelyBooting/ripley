@@ -58,5 +58,6 @@ class ScreenLayoutTest {
         val small = 500f
         val bs = RipGeometry.box(w, small, ScreenLayout.pictureSplit(ScreenMode.PICTURE, w, small))
         assertEquals(639 to 399, RipGeometry.viewToFrameIn(bs.right - 0.01f, bs.bottom - 0.01f, w, small, false))
+        assertEquals(639 to 479, RipGeometry.viewToFrameIn(bs.right - 0.01f, bs.bottom - 0.01f, w, small, false, 480))
     }
 }

@@ -87,4 +87,18 @@ class RipMuxBoardCaptureTest {
         val off = run(ascii("\r\u001b[K!|c0F\r\n"), version = "")
         assertEquals(0, off.rip.size(), "text-only profile: no RIP at all")
     }
+
+    /** STX starts a RIP line for 2.0 only; for 1.54 it stays a character like any other. */
+    @Test
+    fun stx_startsALine_onlyWhenAskedFor() {
+        fun rip(stx: Boolean): String {
+            val o = Out()
+            val m = RipMux("RIPSCRIP020000", { o.text.write(it) }, { o.rip.writeBytes(it) }, { }, stx)
+            for (b in ascii("text\u0002|*\r\nmore")) m.accept(b.toInt() and 255)
+            m.finish()
+            return o.rip.toString("ISO-8859-1")
+        }
+        assertEquals("", rip(false))
+        assertTrue("|*" in rip(true))
+    }
 }

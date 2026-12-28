@@ -17,9 +17,11 @@ These are the things we know about in RIPley 1.0.0. If you hit something that is
 ## Graphics
 
 - **Fonts and icons are stand-ins.** The historical Borland BGI fonts and TeleGrafix icons cannot be redistributed, so RIPley uses freely licensed replacement fonts. The letter shapes differ from RIPterm 1.54, and some fonts come out a few percent wider or narrower. If you have the original files, you can add them in About, under your RIP fonts and icons.
-- **No full reference comparison.** Rendering is checked against stored hashes from our own test renders, plus spot comparisons with RIPterm 1.54 for fonts, line patterns and a few other features. A few fills still leak, button bevels differ, and Script capitals have other shapes than in RIPterm. RIPley does not show the pressed picture of an icon button.
-- **RIP 2.0 is experimental.** Support is based on a draft 2.0 text ("ALPHA 4") and has not been checked against a shipping 2.0 terminal.
-- **Coordinate sizes.** Streams that change the RIP coordinate size are converted to the default size. Commands that cannot be represented are dropped, not clamped: values above 1295, poly-bezier layouts, commands outside the RIP 2.0 table and base-64 numbers that are not coordinates. Such a picture draws without those commands, so it may be missing parts.
+- **Icons.** Of the original icons only the three WORLD pieces have a stand-in, a world map of our own that looks different from the original. Other icons you have not added show as an empty box. Your fonts are not used in RIP 2.0.
+- **No full reference comparison.** Rendering is checked against stored hashes from our own test renders, plus spot comparisons with RIPterm 1.54 for fonts, line patterns and a few other features. A few fills still leak, and Script capitals have other shapes than in RIPterm. RIPley does not show the pressed picture of an icon button.
+- **RIP 2.0 is incomplete.** It is based on a draft 2.0 text ("ALPHA 4") and on measured pictures of RIPterm 2.30. Outline fonts are drawn with our stroke fonts, and JPEG and BMP pictures and sound files are not supported.
+- **The RIP 2.0 extras are unofficial.** The rotated ovals, the polygon with holes and the point are RIPscrip 3.0 commands reconstructed by others from demo files, and have not been compared with the original program. Gradient, see-through fill and saved states come from RIPlib. Gradients show bands in the standard palette. See [RIP compatibility](docs/RIP-COMPATIBILITY.md).
+- **Coordinate sizes in RIP 1.54.** Streams that change the RIP coordinate size are converted to the default size. Commands that cannot be represented are dropped, not clamped: values above 1295, poly-bezier layouts, commands outside the RIP 2.0 table and base-64 numbers that are not coordinates. Such a picture draws without those commands, so it may be missing parts.
 - **No mouse hover.** RIP buttons and clickable areas respond to taps only.
 
 ## Security and connections

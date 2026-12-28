@@ -33,7 +33,7 @@ If you want credit in the advisory, say so in your report.
 
 ## Supported versions
 
-Only the latest release gets security fixes. RIPley is in public beta (0.9.x), so please check that a problem still happens on the latest release before reporting it.
+Only the latest release gets security fixes. Please check that a problem still happens on the latest release before reporting it.
 
 ## Scope
 

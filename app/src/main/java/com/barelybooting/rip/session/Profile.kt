@@ -3,8 +3,19 @@ package com.barelybooting.rip.session
 /** RIP graphics mode chosen on the connect screen. */
 enum class GraphicsMode(val label: String, val probe: String) {
     RIP_154("RIP 1.54 compatibility (default)", "RIPSCRIP015410"),
-    RIP_20("RIP 2.0 experimental", "RIPSCRIP020000"),
+    RIP_20("RIP 2.0", "RIPSCRIP020000"),
     ANSI_ONLY("ANSI only", ""),
+
+    /** Last, because ProfileStore keeps the position. Vendor 9 is ours: no original program is known to send it. */
+    RIP_20X("RIP 2.0 with extras (unofficial)", "RIPSCRIP020091");
+
+    /** Drawn by the 2.0 engine, not by RIPlib. */
+    val ripTwo: Boolean get() = this == RIP_20 || this == RIP_20X
+
+    companion object {
+        /** The order on screen. */
+        val choices = listOf(RIP_154, RIP_20, RIP_20X, ANSI_ONLY)
+    }
 }
 
 /** Text grid of a session. It is told to the board (Telnet NAWS, SSH pty) and fixed while connected. */

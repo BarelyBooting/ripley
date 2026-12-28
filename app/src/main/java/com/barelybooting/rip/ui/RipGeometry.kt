@@ -8,7 +8,7 @@ import kotlin.math.min
  * Pure functions on floats and ints so a JVM test can drive them without Android or Compose
  * (see RipGeometryTest and docs/RENDER-FIDELITY-STATUS.md, "Touch to RIP transform").
  *
- * The picture is always the 640x400 RIPlib frame. It is drawn stretched into a 640x480 (4:3) box, so a
+ * A RIPscrip 1.54 picture is always the 640x400 RIPlib frame (a 2.0 picture is 640x480 and passes its height). It is drawn stretched into a 640x480 (4:3) box, so a
  * picture pixel is 1.0 wide and 1.2 tall on screen, and the box is anchored at the top of the view and
  * centred horizontally. RIPlib scales a 350-line RIPscrip y by 8/7 into the 400-line frame and stores its
  * mouse regions in frame pixels, so a tap in frame pixels is what rip_mouse_event_state wants; nothing
@@ -49,12 +49,16 @@ internal object RipGeometry {
         viewToFrameIn(x, y, viewW, viewH, isSplit(viewW, viewH, manualGraphics))
 
     /** As [viewToFrame], for a box already decided by [ScreenLayout.pictureSplit]: the same rule draws and maps. */
-    fun viewToFrameIn(x: Float, y: Float, viewW: Float, viewH: Float, split: Boolean): Pair<Int, Int>? {
+    fun viewToFrameIn(
+        x: Float, y: Float, viewW: Float, viewH: Float, split: Boolean,
+        /** Lines of the picture that is shown. */
+        frameH: Int = FRAME_H,
+    ): Pair<Int, Int>? {
         if (viewW <= 0f || viewH <= 0f) return null
         val b = box(viewW, viewH, split)
         if (b.width <= 0f || b.height <= 0f || !b.contains(x, y)) return null
         val fx = ((x - b.left) * FRAME_W / b.width).toInt().coerceIn(0, FRAME_W - 1)
-        val fy = ((y - b.top) * FRAME_H / b.height).toInt().coerceIn(0, FRAME_H - 1)
+        val fy = ((y - b.top) * frameH / b.height).toInt().coerceIn(0, frameH - 1)
         return fx to fy
     }
 }

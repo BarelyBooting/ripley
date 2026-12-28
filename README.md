@@ -6,7 +6,7 @@ RIPley: Retro BBS Terminal connects to BBSes over SSH or Telnet. It shows ANSI t
 
 It is free software. RIPley's own code is under the MIT License.
 
-**Status: 1.0.0-rc1 is in closed testing on Google Play.** The latest download on GitHub is the public beta 0.9.1. [CHANGELOG.md](CHANGELOG.md) lists what 1.0.0 adds, and the user guide and known limitations describe 1.0.0. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
+**Status: 1.0.0-rc2 is in closed testing on Google Play.** The latest download on GitHub is the public beta 0.9.1. [CHANGELOG.md](CHANGELOG.md) lists what 1.0.0 adds, and the user guide and known limitations describe 1.0.0. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
 
 | | |
 |---|---|
@@ -63,12 +63,13 @@ SSH login is by password (or keyboard-interactive). Public-key login is not supp
 Each saved BBS has a graphics setting:
 
 - **RIP 1.54** (default). The RIPscrip version most boards expect.
-- **RIP 2.0 (experimental).** Based on a draft 2.0 text and not checked against a shipping 2.0 terminal. Use it only if a board asks for it.
+- **RIP 2.0.** Based on the draft 2.0 text and on measured pictures of RIPterm 2.30. Incomplete. Use it if a board offers RIP 2.0.
+- **RIP 2.0 with extras (unofficial).** RIP 2.0 plus gradients, see-through fills, rotated ovals and a few more commands. Not part of any RIP standard, and only useful on boards that were made for it.
 - **ANSI only.** No RIP probe is sent. Use this if a board's graphics look wrong.
 
 During a session you can switch between the RIP picture and the plain ANSI text view of the same session. RIPley never recolors or stretches the board's artwork.
 
-Text inside RIP pictures is drawn with freely licensed stand-in fonts, because the original Borland and TeleGrafix font files cannot be redistributed. It will not look exactly like RIPterm did. Built-in RIP icons are not included for the same reason.
+Text inside RIP pictures is drawn with freely licensed stand-in fonts, because the original Borland and TeleGrafix font files cannot be redistributed. It will not look exactly like RIPterm did. The original RIP icons are not included for the same reason. For the world map that many MajorBBS and Worldgroup boards use, RIPley has one of its own.
 
 ## Typing
 

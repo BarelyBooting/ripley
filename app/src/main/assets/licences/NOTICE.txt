@@ -23,6 +23,10 @@ HERSHEY-NOTICE.txt
     data from the Hershey vector fonts (Dr. A. V. Hershey, U. S. National Bureau of Standards; data format by
     James Hurt, Cognition, Inc.). Use restriction and acknowledgements reproduced unchanged. From 2026-12-06.
 
+Natural Earth land, 1:110m, version 5.1.2 (naturalearthdata.com)
+    Public domain. RIPley's own world map, shown when a board asks for the icons WORLD-1.ICN to WORLD-3.ICN,
+    is drawn from it. Made with Natural Earth.
+
 DWBGI-PO-CC0-1.0.txt
     Stroke-font data converted from the PO (Pixel Operator) family in DosWorld dwbgi. CC0 1.0
     Universal. Not built into the stroke fonts from 2026-12-06 (replaced by the Hershey data above); the
