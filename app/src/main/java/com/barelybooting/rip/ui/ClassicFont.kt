@@ -38,21 +38,17 @@ class PcGlyphs(private val data: ByteArray) {
         const val COUNT = 256
         const val ASSET = "fonts/d16cp437.fnt"
 
-        /**
-         * What the PC showed for bytes 1 to 31 and 127. The CP437 grid never prints those bytes, but a UTF-8 board can
-         * send the same pictures as Unicode.
-         */
-        private const val LOW = "\u263A\u263B\u2665\u2666\u2663\u2660\u2022\u25D8\u25CB\u25D9\u2642\u2640\u266A\u266B\u263C" +
-            "\u25BA\u25C4\u2195\u203C\u00B6\u00A7\u25AC\u21A8\u2191\u2193\u2192\u2190\u221F\u2194\u25B2\u25BC"
-
         private val INDEX: Map<Char, Int> = HashMap<Char, Int>().apply {
-            LOW.forEachIndexed { i, c -> put(c, i + 1) }
+            Ansi.LOW.forEachIndexed { i, c -> put(c, i + 1) }
             put('\u2302', 127)
             for (b in 32..255) if (b != 127) put(Ansi.CP[b], b)
         }
 
         /** The glyph for [c], or -1 when CP437 has none and the phone's font draws it. */
         fun index(c: Char): Int = INDEX[c] ?: -1
+
+        /** The symbols below 32, which a phone's font may draw as a wide colour emoji. */
+        fun isSymbol(c: Char): Boolean = c >= '\u00A7' && index(c) in 1..31
     }
 }
 
@@ -104,7 +100,7 @@ class ClassicFont(glyphs: PcGlyphs) {
 
 /**
  * The terminal's paint, with the bitmap font when the user chose it. [lines] is the same font for the box-drawing and
- * shade characters alone: they have to reach the cell's edges to join, and a phone's font does not promise that.
+ * shade characters and the old symbols: lines have to reach the cell's edges to join, and a symbol has to fit one cell.
  */
 class TerminalPaint(val classic: ClassicFont?, val lines: ClassicFont? = classic) : Paint()
 
@@ -125,7 +121,7 @@ fun rememberTerminalPaint(): Paint {
 /** One character of the grid, in the cell at [x], [y]. The classic font fills the cell; the phone's font sits on its baseline. */
 fun drawTerminalChar(canvas: Canvas, chars: CharArray, i: Int, x: Float, y: Float, w: Float, h: Float, paint: Paint) {
     val terminal = paint as? TerminalPaint
-    val font = terminal?.classic ?: terminal?.lines?.takeIf { chars[i] in '\u2500'..'\u2593' }
+    val font = terminal?.classic ?: terminal?.lines?.takeIf { chars[i] in '\u2500'..'\u2593' || PcGlyphs.isSymbol(chars[i]) }
     if (font?.draw(canvas, chars[i], x, y, w, h, paint) == true) return
     canvas.drawText(chars, i, 1, x, y + h * 0.78f, paint)
 }

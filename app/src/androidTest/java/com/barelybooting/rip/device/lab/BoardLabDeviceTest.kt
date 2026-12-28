@@ -298,6 +298,59 @@ class BoardLabDeviceTest {
         log("BOARDLAB resume ok, kept $kept, second call sent $sent of ${whole.length()}")
     }
 
+    /** A cell as it is seen: blocks and blanks are only their two halves' colours. */
+    private fun seen(row: Int, col: Int): String {
+        val f = vm.frame.value!!
+        val i = row * f.cols + col
+        val fg = Ansi.argb(f.fg[i])
+        val bg = Ansi.argb(f.bg[i])
+        return when {
+            fg == bg || f.chars[i] == ' ' -> "$bg/$bg"
+            f.chars[i] == '\u2588' -> "$fg/$fg"
+            f.chars[i] == '\u2580' -> "$fg/$bg"
+            f.chars[i] == '\u2584' -> "$bg/$fg"
+            else -> "${f.chars[i]} $fg $bg"
+        }
+    }
+
+    /** The board's ANSI cards draw every picture twice, 11 rows apart: the two must look the same. */
+    private fun ansiCards(tag: String) {
+        type("G\r")
+        val wrong = ArrayList<String>()
+        var of = 1
+        var n = 1
+        while (n <= of) {
+            await("card $n", 30_000) { rows()[0].startsWith("$n of ") && rows().any { "Press any key" in it || "any key" in it.lowercase() } }
+            Thread.sleep(400)
+            of = rows()[0].substringAfter(" of ").substringBefore(":").toInt()
+            val bad = (2..10).flatMap { r -> (0 until 80).filter { seen(r, it) != seen(r + 11, it) }.map { r to it } }
+            if (bad.isNotEmpty()) wrong += "${rows()[0]}: ${bad.size} cells, first ${bad.first()}\n${screen()}"
+            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { b ->
+                File(appContext.getExternalFilesDir(null), "card-$tag-%02d.png".format(n)).outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            type(" ")
+            n++
+        }
+        await("lab again") { atPrompt("Terminal lab") }
+        assertEquals("", wrong.joinToString("\n"))
+        assertTrue("only $of cards", of >= 18)
+        log("BOARDLAB $of ansi cards ok, $tag")
+    }
+
+    @Test
+    fun ansiCards_cp437() {
+        connect(GraphicsMode.ANSI_ONLY, TermSize.S80X25, Charset.CP437)
+        lab()
+        ansiCards("cp437")
+    }
+
+    @Test
+    fun ansiCards_utf8() {
+        connect(GraphicsMode.ANSI_ONLY, TermSize.S80X25, Charset.UTF_8)
+        lab()
+        ansiCards("utf8")
+    }
+
     private fun ended(what: String) {
         await("$what ends", 90_000) { vm.transfer.value is TransferState.Ended }
         val e = vm.transfer.value as TransferState.Ended

@@ -52,6 +52,10 @@ class Ansi(
             for (i in points.indices) table[i] = points[i].toChar()
         }
 
+        /** What the PC showed for bytes 1 to 31, which BBS art and prompts use: hearts, triangles, arrows. */
+        const val LOW = "\u263A\u263B\u2665\u2666\u2663\u2660\u2022\u25D8\u25CB\u25D9\u2642\u2640\u266A\u266B\u263C" +
+            "\u25BA\u25C4\u2195\u203C\u00B6\u00A7\u25AC\u21A8\u2191\u2193\u2192\u2190\u221F\u2194\u25B2\u25BC"
+
         /** A cell colour as ARGB: 0..15 is the DOS palette, anything else is already opaque ARGB. */
         fun argb(c: Int): Int = if (c in 0..15) COLORS[c] else c or (0xff shl 24)
 
@@ -99,6 +103,9 @@ class Ansi(
     private var reverse = false
     private var blink = false
 
+    /** SGR 8: what the board asks to hide is stored as blanks, so it is in no copy, scrollback or screen reader either. */
+    private var hidden = false
+
     /** ?33: a blinking cell on black is dark grey too, not only one on a colour. */
     private var ice = false
 
@@ -120,7 +127,7 @@ class Ansi(
     /** Lines that left the grid, for the scrollback view. Lives and dies with this grid (one session). */
     val scrollback = Scrollback(cols, rows)
 
-    private class Attributes(val fore: Int, val back: Int, val bright: Boolean, val reverse: Boolean, val blink: Boolean)
+    private class Attributes(val fore: Int, val back: Int, val bright: Boolean, val reverse: Boolean, val blink: Boolean, val hidden: Boolean)
 
     init {
         clear(0, cols * rows)
@@ -235,7 +242,7 @@ class Ansi(
 
     private fun print(cp: Int, width: Int) {
         if (width < 0) return
-        if (width == 0) return combine(cp)
+        if (width == 0) return if (hidden) Unit else combine(cp)
         if (wrap) { x = 0; newline() }
         if (width == 2 && x == cols - 1) {
             // No room for both halves: the next line, or without autowrap the last two columns.
@@ -244,10 +251,10 @@ class Ansi(
         val i = y * cols + x
         cut(i)
         if (width == 2) cut(i + 1)
-        put(i, cp)
+        put(i, if (hidden) ' '.code else cp)
         if (width == 2) {
-            wideUsed = true
-            put(i + 1, Cells.TAIL.code)
+            if (!hidden) wideUsed = true
+            put(i + 1, if (hidden) ' '.code else Cells.TAIL.code)
         }
         x += width
         if (x >= cols) { x = cols - 1; wrap = autowrap }
@@ -318,16 +325,20 @@ class Ansi(
         if (b == 8) { x = max(0, x - 1); wrap = false; return }
         if (b == 9) { x = min(cols - 1, (x / 8 + 1) * 8); wrap = false; return }
         if (b == 12) { x = 0; y = 0; wrap = false; clearScreen(); return }
-        if (b < 32 || b == 127) return
+        if (b < 32 || b == 127) {
+            // The bell is not a picture, and 14 and 15 choose a character set on Unix.
+            if (decoder == null && b in 1..31 && b != 7 && b != 14 && b != 15) print(LOW[b - 1].code, 1)
+            return
+        }
         if (decoder == null) print(CP[b and 255].code, 1) else print(b, CharWidth.of(b))
     }
 
     private fun esc(b: Int) {
         when (b.toChar().takeIf { b < 128 }) {
-            '7' -> { sx = x; sy = y; saved = Attributes(fore, back, bright, reverse, blink) }
+            '7' -> { sx = x; sy = y; saved = Attributes(fore, back, bright, reverse, blink, hidden) }
             '8' -> {
                 x = sx; y = sy; wrap = false
-                saved?.let { fore = it.fore; back = it.back; bright = it.bright; reverse = it.reverse; blink = it.blink }
+                saved?.let { fore = it.fore; back = it.back; bright = it.bright; reverse = it.reverse; blink = it.blink; hidden = it.hidden }
             }
             'D' -> newline()
             'E' -> { x = 0; newline() }
@@ -345,7 +356,7 @@ class Ansi(
     }
 
     private fun plain() {
-        fore = 7; back = 0; bright = false; reverse = false; blink = false
+        fore = 7; back = 0; bright = false; reverse = false; blink = false; hidden = false
     }
 
     private fun value(a: List<String>, i: Int, d: Int): Int {
@@ -367,6 +378,8 @@ class Ansi(
         val rowEnd = (y + 1) * cols
         val inRegion = y in top..bottom
         // Only what moves the cursor or changes cells ends the wait at the edge. A colour change after a full line does not.
+        // DOS art fills a row and then skips right on the next one, so a move right takes the wrap first.
+        if (cmd == 'C' && wrap) { x = 0; newline() }
         if (cmd in "ABCDEFGHJKLMPSTXdfru@") wrap = false
         when (cmd) {
             'A' -> up(n)
@@ -467,6 +480,8 @@ class Ansi(
                 z == 25 -> blink = false
                 z == 7 -> reverse = true
                 z == 27 -> reverse = false
+                z == 8 -> hidden = true
+                z == 28 -> hidden = false
                 z in 30..37 -> fore = z - 30
                 z in 40..47 -> back = z - 40
                 z in 90..97 -> fore = z - 90 + 8
