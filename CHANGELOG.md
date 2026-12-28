@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.1 (version code 1000199, closed test on Google Play)
+
+- ANSI art no longer shows thin dark lines where its rows and columns meet, zoomed or not.
+
 ## 1.0.0 (version code 1000099, closed test on Google Play)
 
 The same app as the test build 1.0.0-rc2 (1000002). From here on, every build has a plain version number.
