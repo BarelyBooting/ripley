@@ -121,6 +121,8 @@ This product uses RIPscrip, a graphics protocol language published by TeleGrafix
 
 RIPley is an independent implementation and is not affiliated with or endorsed by TeleGrafix Communications, Inc. RIPley claims no current ownership of RIPscrip, RIPaint, RIPdraw, RIPterm, or any other TeleGrafix mark.
 
+Thank you to the contributors to the [Remote Imaging Protocol project](https://github.com/bbs-land/remote-imaging-protocol), who gathered and organized the old RIPscrip documents. Their copies of the 1.54 and 2.0 texts were references for RIPley's graphics.
+
 ## How it was made
 
 RIPley was built with AI coding agents working under a human owner who makes the decisions and approves releases. [AI-DEVELOPMENT.md](AI-DEVELOPMENT.md) explains how.
