@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.0.0-rc1 (version code 1000001, closed test only)
+## 1.0.0 (version code 1000099)
 
-Everything listed under 0.9.2-rc1 below, and:
+The same app as 1.0.0-rc1 (version code 1000001, closed test only). Everything listed under 0.9.2-rc1 below, and:
 
 - Sound: the terminal bell and ANSI music. Sound can be turned off in Settings and is silent while RIPley is off screen.
 - Choose the screen size (80x25, 80x50, 132x25, 132x50) and text encoding (classic CP437 or UTF-8) for each board.

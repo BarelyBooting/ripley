@@ -6,7 +6,7 @@ RIPley: Retro BBS Terminal connects to BBSes over SSH or Telnet. It shows ANSI t
 
 It is free software. RIPley's own code is under the MIT License.
 
-**Status: 1.0.0-rc1 is in closed testing on Google Play.** The latest download on GitHub is the public beta 0.9.1. [CHANGELOG.md](CHANGELOG.md) lists what 1.0.0 adds, and the user guide and known limitations describe 1.0.0. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
+**Status: 1.0.0 is in closed testing on Google Play.** The latest download on GitHub is the public beta 0.9.1. [CHANGELOG.md](CHANGELOG.md) lists what 1.0.0 adds, and the user guide and known limitations describe 1.0.0. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
 
 | | |
 |---|---|
