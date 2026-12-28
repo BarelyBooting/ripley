@@ -29,6 +29,9 @@ most like feedback on:
   and alignment look right?
 - **RIP graphics.** Boards with RIPscrip menus: do the pictures draw, and do the buttons respond when you tap them? Try
   switching between the RIP view and the text view.
+- **RIP 2.0.** The board's graphics setting also offers RIP 2.0 and "RIP 2.0 with extras (unofficial)". Few boards send it, so
+  if you find one, tell us which and send a screenshot.
+- **File transfers and keys.** Download or upload a file with ZMODEM, and log in with an SSH key if your board takes one.
 - **Typing and touch.** Instant and Compose modes, the key bar (Ctrl, Esc, arrows, function keys), the on-screen keyboard,
   and a hardware or Bluetooth keyboard if you have one.
 - **Saved boards.** Add, edit, favourite and delete boards. Check they're still there after closing the app and after an
@@ -46,25 +49,15 @@ offers an update when its build has a higher version code than the one on your p
 device are eligible for the test (Play signed in with the account that joined the test, on a supported phone).
 Android itself is less strict: it will also accept a reinstall of the same version over the top.
 
-| Installed from GitHub | Version code | Play test build 0.9.1 (version code 90199) |
-|---|---|---|
-| 0.9.0 | 90099 | Higher version on Play, so Play may offer **Update**. This is the upgrade we'd like reports on. |
-| 0.9.1 | 90199 | Same version, so Play shows **Open**, not Update. That's expected; nothing is wrong. |
+Both GitHub versions, 0.9.0 (version code 90099) and 0.9.1 (90199), are lower than the 1.0.0 test builds (1000001 and up), so Play
+may offer **Update**. If it does, tap it. Afterwards, check that About shows the new version and that your saved boards,
+favourites and trusted host keys are still there. Tell us what happened either way.
 
-If you have GitHub 0.9.0 and Play offers **Update**, tap it. Afterwards, check that About shows 0.9.1 and that your saved
-boards, favourites and trusted host keys are still there. Tell us what happened either way.
-
-If you have GitHub 0.9.0 and Play doesn't offer Update, please report that too. Include:
+If Play doesn't offer Update, please report that too. Include:
 
 - what Play's RIPley page shows instead (Install, Open, "not available", or something else);
 - whether the testing page says you're a tester, and that the Play Store is signed in with that same account;
 - the version on RIPley's About screen, your phone model and Android version.
-
-If you have GitHub 0.9.1, keep it. It's the same build as the Play test, and you can test everything else in this guide
-with it. Later Play releases will have higher version codes, so Play should offer them as updates. You don't need to
-uninstall or go back to an older version for the test.
-
-We haven't confirmed the GitHub-to-Play update on a real phone yet. That's one of the things this test is for.
 
 ## Reporting problems
 
