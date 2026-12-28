@@ -118,6 +118,36 @@ class AnsiSequencesTest {
         assertEquals("x".repeat(78) + "aZ", screen("x".repeat(79) + "Z^[[Da").row(0))
     }
 
+    /** DOS art fills a row, then skips blanks on the next one: the cursor has already wrapped by then. */
+    @Test
+    fun moveRightAfterAFullLine_countsFromTheNextLine() {
+        val full = "x".repeat(80)
+        assertEquals(listOf(full, "   ab"), screen("$full^[[3Cab").rows(2))
+        assertEquals(listOf(full, "   ab"), screen("$full^[[0m^[[3Cab").rows(2), "with a colour change between")
+        assertEquals(listOf("x".repeat(79) + "b", ""), screen("^[[?7l$full^[[3Cb").rows(2), "autowrap off")
+        assertEquals(listOf(full, "b"), screen("$full\r\nb").rows(2), "no blank line after a full one")
+        assertEquals(3 to 24, screen("^[[25;1H$full^[[3C").let { it.x to it.y }, "on the bottom line it scrolls")
+    }
+
+    @Test
+    fun hiddenText_isStoredAsBlanks_untilRevealedOrReset() {
+        assertEquals("a    b", screen("a^[[8mGONE^[[28mb").row(0))
+        assertEquals("a    b", screen("a^[[1;8;33mGONE^[[0mb").row(0))
+        assertEquals("a   c", screen("a^[[8m^[7^[[0mb^[8zzz^[[mc").row(0), "ESC 7 saves it")
+        val u = Ansi(utf8 = true) { }
+        "a\u001b[8m日e\u0301\u001b[0mb".toByteArray().forEach { u.accept(it.toInt() and 255) }
+        assertEquals("a   b", String(u.chars, 0, 80).trimEnd())
+    }
+
+    @Test
+    fun oldSymbols_arePrintedInCp437Only() {
+        assertEquals("\u2665 \u25BA\u2191\u2193", screen("\u0003 \u0010\u0018\u0019").row(0))
+        assertEquals("ab", screen("a\u000e\u000f\u0007\u0000b").row(0), "character set, bell and filler")
+        val u = Ansi(utf8 = true) { }
+        "a\u0003\u0010b".forEach { u.accept(it.code) }
+        assertEquals("ab", String(u.chars, 0, 80).trimEnd())
+    }
+
     @Test
     fun saveAndRestore_keepPosition_andTheEscFormColoursToo() {
         val a = screen("^[[1;31m^[[3;4H^[7^[[0m^[[9;9H^[8X")
