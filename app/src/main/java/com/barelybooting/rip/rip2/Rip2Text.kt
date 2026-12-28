@@ -52,6 +52,13 @@ internal class Rip2Text(private val painter: Rip2Painter) {
         return Metrics(w, tall(base), tall(base + Rip2Fonts.scaled(f.descender, st.size)), tall(Rip2Fonts.scaled(f.descender, st.size)))
     }
 
+    /** Twice the way from the top of the cell to the middle of the capitals of a button's label, or with [tail] of capitals and descender. */
+    fun middle(st: Rip2Style, m: Metrics, tail: Boolean): Int = when {
+        st.font != 0 -> m.cap + (if (tail) m.drop else m.base) + 1
+        tail -> m.base
+        else -> tall((11 * st.size + 1) / 2) // font 0 stands lower than its middle, the more the bigger it is
+    }
+
     /** Draws [s] at the base point (x, y) by the justification flags. True when a following RIP_TEXT goes on after it. */
     fun draw(st: Rip2Style, s: String, x: Int, y: Int): Boolean {
         val m = measure(st, s)
@@ -132,7 +139,7 @@ internal class Rip2Text(private val painter: Rip2Painter) {
     private fun bitmap(st: Rip2Style, c: Int, left: Int, top: Int, at: Int, along: Int, color: Int) {
         val n = st.size
         for (row in 0 until 8) {
-            val bits = Rip2Fonts.rows8[c * 8 + row].toInt() and 255
+            val bits = Rip2Fonts.bold8[c * 8 + row].toInt() and 255
             if (bits == 0) continue
             for (col in 0 until 8) {
                 if (bits and (0x80 ushr col) == 0) continue
