@@ -1051,6 +1051,12 @@ class Rip2Engine(
         return if (painter.work > 0) Rip2Icon.parse(file) else null
     }
 
+    // The size an icon at x,y has when it is scaled as on a 640x350 screen. Counted from the edge of the screen, so that
+    // icons beside or below each other join.
+    private fun screenWidth(x: Int, w: Int): Int = far(x * 640L / env.worldW).let { (it + w) * width / 640 - it * width / 640 }
+
+    private fun screenHeight(y: Int, h: Int): Int = far(y * 350L / env.worldH).let { (it + h) * height / 350 - it * height / 350 }
+
     /** RIP_LOAD_ICON after its position. */
     private fun loadIcon(a: Rip2Args, x: Int, y: Int) {
         val mode = a.optional(2)
@@ -1063,11 +1069,8 @@ class Rip2Engine(
             clipboard = -1
             return
         }
-        // Scaled is as on a 640x350 screen. Counted from the top of the picture, so that icons below each other join.
-        val top = far(y * 350L / env.worldH)
-        val left = far(x * 640L / env.worldW)
-        val w = if (scaled) (left + i.w) * width / 640 - left * width / 640 else i.w
-        val h = if (scaled) (top + i.h) * height / 350 - top * height / 350 else i.h
+        val w = if (scaled) screenWidth(x, i.w) else i.w
+        val h = if (scaled) screenHeight(y, i.h) else i.h
         paste(i, sx(x), sy(y), w, h, mode, -1)
         if (keep) keepImage(sx(x), sy(y), w, h, 0)
     }
@@ -1279,18 +1282,28 @@ class Rip2Engine(
         val label = labelText(parts.getOrElse(1) { "" })
         val b = buttonStyles[env.button] ?: Rip2ButtonStyle()
         val mouse = b.flags and 1024 != 0
-        val x0 = sx(q[0])
-        val y0 = sy(q[1])
-        var x1 = if (b.w > 0 && b.h > 0) x0 + b.w - 1 else sx(q[2]) - 1
-        var y1 = if (b.w > 0 && b.h > 0) y0 + b.h - 1 else sy(q[3]) - 1
-        val source = if (b.flags and 1 != 0) ports.getOrNull(if (b.port in 1 until TABLE) b.port else clipboard) else null
-        if (b.flags and 1 != 0) {
-            if (source == null || !source.active) return
-            x1 = x0 + source.vx1 - source.vx0
-            y1 = y0 + source.vy1 - source.vy0
-        } else if (b.flags and 128 != 0) {
-            x1 = max(x1, x0 + ICON - 1)
-            y1 = max(y1, y0 + ICON - 1)
+        var x0 = sx(q[0])
+        var y0 = sy(q[1])
+        val styled = b.w > 0 && b.h > 0
+        var x1 = if (styled) x0 + b.w - 1 else sx(q[2]) - 1
+        var y1 = if (styled) y0 + b.h - 1 else sy(q[3]) - 1
+        val fromPort = b.flags and 1 != 0
+        val fromFile = !fromPort && b.flags and 128 != 0
+        val source = if (fromPort) ports.getOrNull(if (b.port in 1 until TABLE) b.port else clipboard) else null
+        if (fromPort && (source == null || !source.active)) return
+        val picture = if (fromFile) icon(parts[0]) else null
+        if (fromPort || fromFile) {
+            // A picture fills the size the style or x1,y1 gives, and has its own when neither does.
+            if (!styled && q[2] == 0 && q[3] == 0) {
+                x1 = x0 + if (source != null) source.vx1 - source.vx0 else if (picture != null) screenWidth(q[0], picture.w) - 1 else MISSING_W
+                y1 = y0 + if (source != null) source.vy1 - source.vy0 else if (picture != null) screenHeight(q[1], picture.h) - 1 else MISSING_H
+            } else if (!styled) {
+                // RIPterm 2.30 takes these corners in any order, and draws an icon up to and including the second.
+                x0 = sx(min(q[0], q[2]))
+                y0 = sy(min(q[1], q[3]))
+                x1 = sx(max(q[0], q[2])) - if (fromFile) 0 else 1
+                y1 = sy(max(q[1], q[3])) - if (fromFile) 0 else 1
+            }
         }
         if (x1 < x0 || y1 < y0) return
         val bevel = if (b.flags and 512 != 0 && b.bevel > 0) sx(b.bevel).coerceIn(1, MAX_BEVEL) else 0
@@ -1300,10 +1313,13 @@ class Rip2Engine(
             val r = ox() + x1
             val m = oy() + y1
             if (source != null && painter.work > 0) {
-                val w = x1 - x0 + 1
-                val h = y1 - y0 + 1
-                painter.image(grab(source.surface, source.x + source.vx0, source.y + source.vy0, w, h), w, h, l, t, w, h, Rip2Painter.COPY)
-            } else if (b.flags and 128 != 0) {
+                val w = source.vx1 - source.vx0 + 1
+                val h = source.vy1 - source.vy0 + 1
+                painter.image(grab(source.surface, source.x + source.vx0, source.y + source.vy0, w, h), w, h, l, t, x1 - x0 + 1, y1 - y0 + 1, Rip2Painter.COPY)
+            } else if (picture != null) {
+                painter.image(picture.px, picture.w, picture.h, l, t, x1 - x0 + 1, y1 - y0 + 1, Rip2Painter.COPY)
+            } else if (fromFile) {
+                // RIPterm 2.30 draws its "not found" box here and no label. We keep the label: it says what to tap.
                 placeholder(l, t, r, m)
             } else if (b.flags2 and 32 == 0) {
                 painter.bar(l, t, r, m, if (b.flags2 and 64 != 0) ink() else Rip2Ink(b.surface))
@@ -1548,7 +1564,6 @@ class Rip2Engine(
         const val STEPS_WORK = 65_536L
         const val MAX_BEVEL = 64
         const val MAX_POINTS = 400
-        const val ICON = 32
         const val MISSING_W = 106
         const val MISSING_H = 45
         const val LABEL_GAP = 7

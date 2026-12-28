@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** |1I and |1b with icon files. All icons here are made here. */
+/** |1I, |1b and |1U with icon files. All icons here are made here. */
 class Rip2IconTest {
     private fun icon(w: Int, h: Int, extra: Int = 2, colour: (Int, Int) -> Int): ByteArray {
         val stride = (w + 7) / 8
@@ -101,6 +101,53 @@ class Rip2IconTest {
         assertNotEquals(300, bench().flat(at(0, 0)).count())
     }
 
+    private fun button(flags: Int, x: Int, y: Int, x1: Int = 0, y1: Int = 0, w: Int = 0, h: Int = 0, text: String) = arrayOf(
+        "1B" + megas(w, h, 2) + mega(flags, 4) + megas(0, 15, 0, 15, 8, 7, 0, 0, 14, 7) + "000000", "1U" + megas(x, y, x1, y1, 0) + "00" + text,
+    )
+
+    /** The sizes are RIPterm 2.30's: its own when none is given (as on a 350-line screen), or stretched. */
+    @Test
+    fun anIconButton_hasTheIcon_andTheMouseFieldFits() {
+        val flags = 128 or 1024
+        for (name in listOf("OWN", "own.icn")) {
+            val b = bench("OWN.ICN" to four).flat(*button(flags, 100, 100, text = "$name<><>GO"))
+            assertEquals(listOf(100, 100, 114, 127), b.box(), "20 rows of 350 are 28 of 480 here")
+            assertEquals(listOf(12, 9, 2, 5).map(b::entry), listOf(b.at(107, 100), b.at(108, 100), b.at(107, 127), b.at(108, 127)))
+            assertEquals("GO", b.engine.tap(114, 127)?.toString(Charsets.ISO_8859_1))
+            assertNull(b.engine.tap(115, 127))
+            assertNull(b.engine.tap(114, 128))
+        }
+        val files = "OWN.ICN" to four
+        assertEquals(listOf(100, 100, 140, 150), bench(files).flat(*button(flags, 100, 100, 140, 150, text = "OWN<><>")).box())
+        assertEquals(listOf(100, 100, 140, 150), bench(files).flat(*button(flags, 140, 150, 100, 100, text = "OWN<><>")).box(), "corners the other way")
+        assertEquals(listOf(100, 100, 129, 109), bench(files).flat(*button(flags, 100, 100, w = 30, h = 10, text = "OWN<><>")).box())
+        val plain = bench(files).flat(*button(256, 100, 100, 140, 150, text = "OWN<><>"))
+        assertEquals(plain.entry(7), plain.at(120, 120), "a plain button has no icon")
+        val label = bench(files).flat(*button(flags, 100, 100, 140, 150, text = "OWN<>HI<>"))
+        assertEquals(listOf(100, 100, 140, 150), label.box(), "the label is on the icon")
+        assertNotEquals(bench(files).flat(*button(flags, 100, 100, 140, 150, text = "OWN<><>")).picture(), label.picture())
+    }
+
+    /** RIPterm 2.30 draws its box for a missing icon also when there is a label; the label is our addition. */
+    @Test
+    fun anIconButtonWithoutItsFile_hasTheBoxAndTheLabel() {
+        val none = bench().flat(*button(128 or 1024, 100, 100, text = "OWN<><>GO"))
+        assertEquals(missing, none.picture())
+        val label = bench().flat(*button(128 or 1024, 100, 100, text = "OWN<>HI<>GO"))
+        assertEquals(none.box(), label.box())
+        assertTrue(label.count() > none.count())
+        assertEquals("GO", label.engine.tap(150, 120)?.toString(Charsets.ISO_8859_1))
+    }
+
+    @Test
+    fun aClipboardButton_hasTheSizeOfThePicture_orIsStretched() {
+        val copy = arrayOf(load("OWN", tail = "00100"), "E")
+        val files = "OWN.ICN" to four
+        assertEquals(listOf(200, 200, 214, 219), bench(files).flat(*copy, *button(1, 200, 200, text = "<><>")).box())
+        assertEquals(listOf(200, 200, 239, 229), bench(files).flat(*copy, *button(1, 200, 200, 240, 230, text = "<><>")).box())
+        assertEquals(listOf(200, 200, 259, 209), bench(files).flat(*copy, *button(1, 200, 200, w = 60, h = 10, text = "<><>")).box())
+    }
+
     @Test
     fun theUsersFile_comesBeforeOurMap() {
         assertEquals(listOf("WORLD-1.ICN", "WORLD-2.ICN", "WORLD-3.ICN"), RipIcons.standIns.keys.toList())
@@ -131,6 +178,9 @@ class Rip2IconTest {
         }
         assertEquals(b.entry(9), b.at(320, 300), "sea")
         assertEquals(0xFFFFFF, b.at(320, 200), "land")
-        assertEquals(0, b.at(2, 2), "outside")
+        // The sea goes to all four edges: along them black is only where a coast meets the edge.
+        val edges = rows.map { it[0] } + rows.map { it[639] }
+        assertTrue(edges.count { it == 0 } < 40 && edges.count { it == b.entry(9) } > 800, "left and right")
+        for (y in listOf(0, 479)) assertTrue(rows[y].all { it == b.entry(9) }, "row $y")
     }
 }

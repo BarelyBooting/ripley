@@ -2,7 +2,7 @@
 
 Many MajorBBS and Worldgroup boards open with these three icons, one below the other, as a 640x350 background. Only their
 names, places and total size are taken over. The picture comes from Natural Earth's 1:110m land (public domain) in the
-Miller projection, whose shape fills a 4:3 screen; the original files were not looked at.
+Miller projection, whose shape fills a 4:3 screen from edge to edge; the original files were not looked at.
 
 Input:  third_party/naturalearth/ne_110m_land.geojson (SHA-256 below)
 Output: app/src/main/resources/com/barelybooting/rip/data/world-map.bin: the pixels of all 350 rows as runs, a byte
@@ -17,7 +17,7 @@ import sys
 
 SHA256 = "9e0729ee253ca7d7a5c4ae9395fb1902264c5377c52e224d13dd85010e2835d9"
 W, H = 640, 350
-LEFT, TOP, RIGHT, BOTTOM = 8, 8, 632, 342     # the map; black outside
+SOUTH = -75     # the last row; Antarctica is left out, because the boards paint a bar of sea over rows 320 to 333
 BLACK, SEA, LAND = 0, 1, 2
 
 
@@ -26,13 +26,13 @@ def miller(lat):
 
 
 def project(lon, lat):
-    top = miller(90)
-    return LEFT + (lon + 180) / 360 * (RIGHT - LEFT), TOP + (top - miller(lat)) / (2 * top) * (BOTTOM - TOP)
+    top, bottom = miller(90), miller(SOUTH)
+    return (lon + 180) / 360 * W, (top - miller(lat)) / (top - bottom) * H
 
 
 def draw(rings):
     land = [[False] * W for _ in range(H)]
-    for y in range(TOP, BOTTOM):
+    for y in range(H):
         cross = []
         for ring in rings:
             for (ax, ay), (bx, by) in zip(ring, ring[1:]):
@@ -40,15 +40,14 @@ def draw(rings):
                     cross.append(ax + (y + 0.5 - ay) * (bx - ax) / (by - ay))
         cross.sort()
         for a, b in zip(cross[::2], cross[1::2]):
-            for x in range(max(LEFT, math.ceil(a - 0.5)), min(RIGHT, math.ceil(b - 0.5))):
+            for x in range(max(0, math.ceil(a - 0.5)), min(W, math.ceil(b - 0.5))):
                 land[y][x] = True
 
     def colour(x, y):
-        if not (LEFT <= x < RIGHT and TOP <= y < BOTTOM):
-            return BLACK
         if land[y][x]:
             return LAND
-        return BLACK if land[y - 1][x] or land[y + 1][x] or land[y][x - 1] or land[y][x + 1] else SEA   # the coast line
+        beside = ((x, y - 1), (x, y + 1), (x - 1, y), (x + 1, y))
+        return BLACK if any(0 <= i < W and 0 <= j < H and land[j][i] for i, j in beside) else SEA   # the coast line
 
     return [colour(x, y) for y in range(H) for x in range(W)]
 
@@ -74,7 +73,8 @@ def main():
     for feature in json.loads(data)["features"]:
         g = feature["geometry"]
         for polygon in [g["coordinates"]] if g["type"] == "Polygon" else g["coordinates"]:
-            rings += [[project(*p[:2]) for p in ring] for ring in polygon]
+            if max(p[1] for p in polygon[0]) > -60:
+                rings += [[project(*p[:2]) for p in ring] for ring in polygon]
     out = pack(draw(rings))
     path = os.path.join(root, "app/src/main/resources/com/barelybooting/rip/data/world-map.bin")
     if "--check" in sys.argv:
