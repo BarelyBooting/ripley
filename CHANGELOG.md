@@ -1,6 +1,8 @@
 # Changelog
 
-## 1.0.0-rc2 (version code 1000002, closed test only)
+## 1.0.0 (version code 1000099, closed test on Google Play)
+
+The same app as the test build 1.0.0-rc2 (1000002). From here on, every build has a plain version number.
 
 - RIP 2.0 has a renderer of its own, made from the draft 2.0 text and from pictures of RIPterm 2.30, with drawing ports, palettes and 2.0 buttons. RIP 1.54 stays the default.
 - A new graphics choice, **RIP 2.0 with extras (unofficial)**: gradients, see-through fills and saved drawing states (unofficial, from RIPlib), and rotated ovals, polygons with holes and points (RIPscrip 3.0, reconstructed). The [table](docs/RIP-COMPATIBILITY.md) lists them.
@@ -10,7 +12,7 @@
 - Many MajorBBS and Worldgroup boards open with a world map that was missing. RIPley now draws one of its own, made from Natural Earth data. If you added the original files, those are used.
 - RIP 2.0 boards can ask what RIPley supports (`$IFS$`) and get an answer. A weather door from 1995 waited for it and never went on.
 
-## 1.0.0-rc1 (version code 1000001, closed test only)
+### Also in 1.0.0, first in the test build 1.0.0-rc1 (1000001)
 
 Everything listed under 0.9.2-rc1 below, and:
 
