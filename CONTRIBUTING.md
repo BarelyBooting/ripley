@@ -25,7 +25,7 @@ Issues, comments and pull requests are public. Do not post:
 
 - RIPley version (shown under About) and how you installed it.
 - Phone model and Android version.
-- SSH or Telnet, graphics setting (RIP 1.54, RIP 2.0 or ANSI only), typing mode (Instant or Compose), and keyboard (on-screen, USB or Bluetooth).
+- SSH or Telnet, graphics setting (RIP 1.54, RIP 2.0, RIP 2.0 with extras or ANSI only), typing mode (Instant or Compose), and keyboard (on-screen, USB or Bluetooth).
 - Steps to reproduce, starting from the home screen.
 - What you expected and what happened.
 - Sanitized evidence: a screenshot with private details blurred, or a small RIP file that shows the problem, if you have the right to share it.

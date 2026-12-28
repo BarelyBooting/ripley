@@ -12,10 +12,12 @@ internal object Rip2Fuzz {
         "1T", "1t", "1E", "1C", "1P", "1W", "1I", "1b", "1g", "1G", "1p", "1i", "1M", "1K", "1k", "1c", "1B", "1U", "1w", "1\u001b", "1D", "1R", "1F",
         "2P", "2s", "2p", "2C", "2W", "2A", "2T", "2Y", "2B", "2E", "2R", "3D", "3e", "9\u001b", "9U",
     )
+    private val EXTRA_HEADS = listOf("28", "29", "&", "-", "]", "[", "+", "_", "<", "<02", "<0304", "^", "~", "j")
     private const val DIGITS = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#&"
 
-    fun command(r: Random): String {
-        val s = StringBuilder(HEADS[r.nextInt(HEADS.size)])
+    fun command(r: Random, extras: Boolean = false): String {
+        val heads = if (extras && r.nextBoolean()) EXTRA_HEADS else HEADS
+        val s = StringBuilder(heads[r.nextInt(heads.size)])
         val high = if (r.nextInt(4) == 0) 64 else 36
         val zeros = r.nextInt(3)
         repeat(r.nextInt(if (r.nextInt(20) == 0) 600 else 45)) { s.append(if (r.nextInt(3) < zeros) '0' else DIGITS[r.nextInt(high)]) }
@@ -23,11 +25,11 @@ internal object Rip2Fuzz {
         return s.toString()
     }
 
-    fun stream(r: Random, commands: Int): ByteArray {
+    fun stream(r: Random, commands: Int, extras: Boolean = false): ByteArray {
         val s = StringBuilder()
         while (s.length < commands * 25) {
             s.append("!|")
-            repeat(r.nextInt(1, 8)) { s.append(command(r)).append('|') }
+            repeat(r.nextInt(1, 8)) { s.append(command(r, extras)).append('|') }
             s.append(if (r.nextInt(5) == 0) "\\\r\n" else "\r\n")
         }
         val b = s.toString().toByteArray(Charsets.ISO_8859_1)

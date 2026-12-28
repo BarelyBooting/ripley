@@ -73,6 +73,7 @@ class TermSizeTest {
             assertEquals(s, grid(GraphicsMode.ANSI_ONLY))
             assertEquals(TermSize.S80X25, grid(GraphicsMode.RIP_154))
             assertEquals(TermSize.S80X25, grid(GraphicsMode.RIP_20))
+            assertEquals(TermSize.S80X25, grid(GraphicsMode.RIP_20X))
         }
     }
 

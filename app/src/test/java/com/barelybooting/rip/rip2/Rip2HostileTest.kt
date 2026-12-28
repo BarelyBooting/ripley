@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test
 class Rip2HostileTest {
     private var now = 0L
     private var slowest = 0L to "none"
-    private fun engine() = Rip2Engine(clock = { now })
+    private fun engine(extras: Boolean = false) = Rip2Engine(extras = extras, clock = { now })
 
     /** Feeds in network-sized pieces and lets no single step take long. */
     private fun survive(e: Rip2Engine, bytes: ByteArray, what: String, piece: Int = 8192) {
@@ -39,14 +39,19 @@ class Rip2HostileTest {
     }
 
     @Test
-    fun randomStreams() = assertTimeoutPreemptively(Duration.ofSeconds(60)) {
+    fun randomStreams() = random(false)
+
+    @Test
+    fun randomStreams_withExtras() = random(true)
+
+    private fun random(extras: Boolean) = assertTimeoutPreemptively(Duration.ofSeconds(60)) {
         val end = System.nanoTime() + 15_000_000_000
         var seed = 0
         while (seed < 4000 && System.nanoTime() < end) {
             val r = Random(seed)
-            val e = engine()
+            val e = engine(extras)
             repeat(3) {
-                val b = if (r.nextInt(8) == 0) r.nextBytes(4000) else Rip2Fuzz.stream(r, 60)
+                val b = if (r.nextInt(8) == 0) r.nextBytes(4000) else Rip2Fuzz.stream(r, 60, extras)
                 e.feed(b)
                 repeat(5) { e.tap(r.nextInt(-10, 700), r.nextInt(-10, 500)) }
                 now += 5000
@@ -74,6 +79,19 @@ class Rip2HostileTest {
         )
         for (c in cases) survive(engine(), many(c), c.take(20))
         println("Rip2HostileTest: slowest step ${slowest.first} ms, ${slowest.second}")
+    }
+
+    @Test
+    fun heavyExtras_overAndOver() = assertTimeoutPreemptively(Duration.ofSeconds(120)) {
+        val zz = "ZZ".repeat(4)
+        val star = (0 until 512).joinToString("") { megas(if (it % 2 == 0) 0 else 639, it * 349 / 511) }
+        val cases = listOf(
+            "280000${zz}02", "280000HR9P010F02", "2800000101010F02", "290000${zz}", "290000HR9P0F0H", "-8C4U${zz}ZZ", "&${zz}ZZ", "W01|-8C4UZZZZ0A",
+            "[8C4UZZZZ005A0A", "+8C4UZZZZ005A0A", "_8C4U005AZZZZ", "]8C4UZZZZ009Z0A", "=00000" + "0ZZ|&8C4U8C4U0A",
+            "<01" + mega(512) + star, "<08" + (mega(512) + star).repeat(8), "^", "~", "^|~", "j8C4U",
+        )
+        for (c in cases) survive(engine(true), many(c), c.take(20))
+        println("Rip2HostileTest: slowest step with extras ${slowest.first} ms, ${slowest.second}")
     }
 
     @Test

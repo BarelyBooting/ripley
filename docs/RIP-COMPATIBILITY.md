@@ -1,8 +1,7 @@
 # RIPscrip compatibility
 
 What RIPley does with each command of RIPscrip 1.54, and where its drawing follows RIPterm 1.54 (the DOS program most RIP
-art was made for). RIPscrip 2.0 commands are experimental: there is no reference program to compare them with, and they are
-not in this table.
+art was made for). The RIP 2.0 modes have a renderer of their own; see "RIP 2.0" and "RIP 2.0 with extras" below.
 
 If a screen looks wrong in RIPley, please open an issue and name the command letters that misbehave if you can find them.
 
@@ -81,6 +80,37 @@ results disagree; `--write` brings them up to date.
 53 commands: 47 passed, 1 failed, 3 not tested, 2 not supported.
 
 <!-- command table: end -->
+
+## RIP 2.0
+
+Made from the 2.00 draft text and from measured pictures of RIPterm 2.30, using scenes of our own (`tests/rip2/`). Where the
+two differ, RIPley mostly follows the program. RIPley answers the board's question with `RIPSCRIP020000`. There is no
+table for each command yet.
+
+## RIP 2.0 with extras (unofficial)
+
+A separate choice for each board. It is RIP 2.0 plus the commands below, and it answers `RIPSCRIP020091`. That answer is our
+own: no original program is known to send it. The extras are off in the other modes, where these commands do nothing.
+
+| Command | What it draws | Where it comes from |
+|---|---|---|
+| `\|28` | gradient from one colour to another: across, down or from the centre | unofficial, from RIPlib |
+| `\|29` | see-through fill in 36 strengths | unofficial, from RIPlib |
+| `\|^` `\|~` | save and restore colours, styles, viewport and text position, 8 deep | unofficial, from RIPlib |
+| `\|&` `\|-` | rotated oval, outline and filled | RIPscrip 3.0, reconstructed |
+| `\|]` `\|[` `\|+` | rotated arc, pie slice and chord | RIPscrip 3.0, reconstructed |
+| `\|_` | filled chord, not rotated | RIPscrip 3.0, reconstructed |
+| `\|<` | polygon with holes | RIPscrip 3.0, reconstructed |
+| `\|j` | one point | RIPscrip 3.0, reconstructed |
+
+"Reconstructed" means that no text of RIPscrip 3.0 was published. The arguments were worked out by others from demo files, and
+we could not compare our pictures with the original program. Details that are our own choice:
+
+- Colours are mixed with 8 bits for red, green and blue, and each pixel then takes the nearest colour of the 256 in use. A
+  long gradient in the standard palette shows bands; a board can load a palette for it.
+- The see-through fill is a fixed pattern of 8 by 8 dots, not a mix of colours.
+- Angles are degrees, counterclockwise. A rotated arc's angles are counted from the oval's own axis.
+- Limits: a polygon with holes has at most 4096 points, and saving a ninth state does nothing.
 
 ## Where RIPley follows RIPterm, and why
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-rc2 (version code 1000002, closed test only)
+
+- RIP 2.0 has a renderer of its own, made from the draft 2.0 text and from pictures of RIPterm 2.30, with drawing ports, palettes and 2.0 buttons. RIP 1.54 stays the default and is drawn as before.
+- A new graphics choice, **RIP 2.0 with extras (unofficial)**: gradients, see-through fills and saved drawing states (unofficial, from RIPlib), and rotated ovals, polygons with holes and points (RIPscrip 3.0, reconstructed). The [table](docs/RIP-COMPATIBILITY.md) lists them.
+
 ## 1.0.0-rc1 (version code 1000001, closed test only)
 
 Everything listed under 0.9.2-rc1 below, and:

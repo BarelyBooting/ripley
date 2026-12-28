@@ -275,7 +275,7 @@ fun ConnectScreen(
             }
             if (advanced) {
                 Text("Graphics compatibility", style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
-                GraphicsMode.entries.forEach { mode ->
+                GraphicsMode.choices.forEach { mode ->
                     Row(
                         Modifier
                             .fillMaxWidth()
@@ -288,7 +288,7 @@ fun ConnectScreen(
                     }
                 }
                 Text(
-                    "RIP 2.0 support is experimental and incomplete. If a board's art looks wrong, try ANSI only.",
+                    "RIP 2.0 support is incomplete. The extras are not part of any RIP standard; few boards use them. If a board's art looks wrong, try ANSI only.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 // The chosen size is kept while RIP is selected, so trying RIP and going back loses nothing.

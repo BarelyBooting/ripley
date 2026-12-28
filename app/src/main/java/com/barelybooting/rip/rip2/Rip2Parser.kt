@@ -7,7 +7,7 @@ internal class Rip2Command(val level: String, val type: Char, val body: String)
  * Splits a stream into RIPscrip commands (reference 1.1, rules 1 to 15). Takes one byte at a time, so a stream may be
  * cut anywhere. A command is handed over when the next bar or the end of its line arrives.
  */
-internal class Rip2Parser {
+internal class Rip2Parser(private val extras: Boolean = false) {
     private enum class At { LINE_START, TEXT, BANG, FRAME }
 
     private var at = At.LINE_START
@@ -98,8 +98,10 @@ internal class Rip2Parser {
             cmd.setLength(0)
             return null
         }
+        // |28 and |29 of the extras come before the level split: "|281E" is not level 281.
         var n = 0
-        while (n < cmd.length && n < 9 && cmd[n] in '1'..'9') n++
+        if (extras && cmd.length > 1 && cmd[0] == '2' && (cmd[1] == '8' || cmd[1] == '9')) n = 1
+        else while (n < cmd.length && n < 9 && cmd[n] in '1'..'9') n++
         val r = if (n < cmd.length) Rip2Command(cmd.substring(0, n), cmd[n], cmd.substring(n + 1)) else null
         cmd.setLength(0)
         if (cmd.capacity() > 8192) cmd.trimToSize()

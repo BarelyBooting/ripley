@@ -37,7 +37,8 @@ body:
       label: Graphics mode
       options:
         - RIP 1.54
-        - RIP 2.0 (experimental)
+        - RIP 2.0
+        - RIP 2.0 with extras (unofficial)
         - ANSI only
         - Not sure
     validations:

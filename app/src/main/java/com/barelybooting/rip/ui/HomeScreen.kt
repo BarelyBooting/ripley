@@ -49,7 +49,8 @@ const val ADD_BBS_TEXT = "Add BBS"
 
 private fun GraphicsMode.short() = when (this) {
     GraphicsMode.RIP_154 -> "RIP 1.54"
-    GraphicsMode.RIP_20 -> "RIP 2.0 (experimental)"
+    GraphicsMode.RIP_20 -> "RIP 2.0"
+    GraphicsMode.RIP_20X -> "RIP 2.0 with extras"
     GraphicsMode.ANSI_ONLY -> "ANSI only"
 }
 

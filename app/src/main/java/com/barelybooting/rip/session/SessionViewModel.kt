@@ -89,7 +89,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private val main = Handler(Looper.getMainLooper())
     private val pixels = IntArray(640 * 400)
 
-    /** The RIPscrip 2.0 engine and its picture, only in GraphicsMode.RIP_20; RIPlib is not used then. Guarded by [engine]. */
+    /** The RIPscrip 2.0 engine and its picture, only when [GraphicsMode.ripTwo]; RIPlib is not used then. Guarded by [engine]. */
     @Volatile private var rip2: Rip2Engine? = null
     private var rip2Pixels = IntArray(0)
     private val rip2Wake = Runnable { wakeRip2() }
@@ -238,7 +238,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         SessionService.start(getApplication())
         actions.execute {
             try {
-                init(gen, ver, profile.grid, profile.charset, profile.graphics == GraphicsMode.RIP_20)
+                init(gen, ver, profile.grid, profile.charset, profile.graphics.ripTwo)
                 synchronized(engine) { files = newTransfer(gen, c, "${if (profile.ssh) "ssh" else "telnet"}:${profile.host.trim()}:${profile.port}") }
                 if (gen == generation) c.start() else c.close()
             } catch (e: Exception) {
@@ -595,7 +595,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         synchronized(engine) {
             if (generation != gen) return
             NativeRip.reset()
-            val two = if (ripTwo) Rip2Engine(clock = android.os.SystemClock::elapsedRealtime) else null
+            val two = if (ripTwo) Rip2Engine(extras = ver == GraphicsMode.RIP_20X.probe, clock = android.os.SystemClock::elapsedRealtime) else null
             two?.drainText() // the clear of a new engine; the grid is new too
             rip2 = two
             rip2Pixels = if (two != null) IntArray(two.width * two.height) else IntArray(0)

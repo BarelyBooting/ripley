@@ -14,6 +14,8 @@ import kotlin.math.min
 class Rip2Engine(
     val width: Int = 640,
     val height: Int = 480,
+    /** Also takes the unofficial and 3.0 commands of docs/RIP-COMPATIBILITY.md, "RIP 2.0 with extras". */
+    val extras: Boolean = false,
     /** Milliseconds, for |3D delays. The same clock as the caller's [tick]. */
     private val clock: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
@@ -21,7 +23,7 @@ class Rip2Engine(
         require(width in 1..Rip2Painter.MAX_SIDE && height in 1..Rip2Painter.MAX_SIDE)
     }
 
-    private val parser = Rip2Parser()
+    private val parser = Rip2Parser(extras)
     private val painter = Rip2Painter()
     private val text = Rip2Text(painter)
     private val screen = Rip2Surface(width, height)
@@ -33,6 +35,7 @@ class Rip2Engine(
     private val textWindows = arrayOfNulls<TextSlot>(TABLE)
     private val environments = arrayOfNulls<Rip2Environment>(TABLE)
     private val regions = ArrayList<Rip2Region>()
+    private val saved = ArrayDeque<Rip2Saved>()
     private var env = Rip2Environment()
     private var envNumber = 0
     private var clipboard = -1
@@ -210,7 +213,7 @@ class Rip2Engine(
     }
 
     private fun variable(name: String): String? = when (name.uppercase()) {
-        "RIPVER" -> "RIPSCRIP020000"
+        "RIPVER" -> if (extras) "RIPSCRIP020091" else "RIPSCRIP020000"
         "BASEMATH" -> if (env.base64) "64" else "36"
         "COORDSIZE" -> env.coordSize.toString()
         "RESX", "SMX" -> width.toString()
@@ -409,7 +412,7 @@ class Rip2Engine(
                 port.penY = sy(y)
                 drawText(a.rest())
             }
-            else -> shape(type, a)
+            else -> if (extras && type in EXTRAS) extra(type, a) else shape(type, a)
         }
     }
 
@@ -527,6 +530,110 @@ class Rip2Engine(
         }
     }
 
+    // ---- extras (never reached in plain 2.0) ----
+
+    /** Rotated ovals, holes and the point are RIPscrip 3.0, reconstructed; |^ and |~ are RIPlib's. */
+    private fun extra(type: Char, a: Rip2Args) {
+        when (type) {
+            'j' -> shape('X', a)
+            '^' -> if (saved.size < MAX_SAVED) {
+                val p = port
+                saved.addLast(Rip2Saved(style, p.key, intArrayOf(p.vx0, p.vy0, p.vx1, p.vy1), p.active, p.penX, p.penY))
+            }
+            '~' -> saved.removeLastOrNull()?.let { r ->
+                style = r.style
+                val p = port
+                if (p.key !== r.key) return
+                p.penX = r.penX
+                p.penY = r.penY
+                if (p.protected) return
+                p.vx0 = r.view[0]
+                p.vy0 = r.view[1]
+                p.vx1 = r.view[2]
+                p.vy1 = r.view[3]
+                p.active = r.active
+            }
+            '<' -> holes(a)
+            else -> turnedOval(type, a)
+        }
+    }
+
+    /** Fields of two digits, whatever |n says: that is how the 3.0 scenes on record send them. */
+    private fun turnedOval(type: Char, a: Rip2Args) {
+        val v = IntArray(if (type == '&' || type == '-') 5 else if (type == '_') 6 else 7) { a.num(2) }
+        if (a.bad || !aim()) return
+        val whole = v.size == 5
+        // The chord that is not turned has its angles before its radii.
+        val angles = if (type == '_') 2 else 4
+        val radii = if (type == '_') 4 else 2
+        val start = if (whole) 0 else v[angles]
+        val turned = if (whole) 360 else v[angles + 1] - start
+        if (turned == 0) return
+        val sweep = if (turned >= 360 || turned <= -360) 360 else Math.floorMod(turned, 360)
+        val p = Rip2Points()
+        val x = px(v[0])
+        val y = py(v[1])
+        if (type == '[' && sweep < 360) p.add(x, y)
+        painter.turnedArc(p, x, y, sx(v[radii]), sy(v[radii + 1]), start % 360, sweep, if (type == '_') 0 else v.last() % 360)
+        if (type == '&' || type == ']') {
+            painter.lines(p, pen(), closed = sweep == 360)
+            return
+        }
+        painter.fillPolygon(p, ink())
+        border { painter.lines(p, pen(), closed = true) }
+    }
+
+    private fun holes(a: Rip2Args) {
+        val count = a.num(2)
+        if (a.bad || count !in 1..MAX_POINTS_IN || !aim()) return
+        // For the fill all contours are one line that goes out to each hole and back the same way, which cancels out.
+        val all = Rip2Points()
+        val contours = ArrayList<Rip2Points>()
+        var total = 0
+        repeat(count) {
+            val n = a.num(2)
+            total += n
+            if (a.bad || n !in 1..MAX_POINTS_IN || total > MAX_HOLE_POINTS) return
+            val p = Rip2Points()
+            repeat(n) {
+                p.add(px(a.num(2)), py(a.num(2)))
+                if (a.bad) return
+                all.add(p.xs[p.n - 1], p.ys[p.n - 1])
+            }
+            all.add(p.xs[0], p.ys[0])
+            if (contours.isNotEmpty()) all.add(all.xs[0], all.ys[0])
+            contours.add(p)
+        }
+        painter.fillPolygon(all, ink())
+        border { for (p in contours) painter.lines(p, pen(), closed = true) }
+    }
+
+    /** RIPlib's |28 gradient and |29 see-through fill. */
+    private fun extraBox(type: Char, a: Rip2Args) {
+        val v = IntArray(if (type == '8') 7 else 6) { a.num(2) }
+        if (a.bad || !aim()) return
+        val x = px(v[0])
+        val y = py(v[1])
+        val w = px(v[0] + v[2]) - x
+        val h = py(v[1] + v[3]) - y
+        if (w < 1 || h < 1 || painter.work <= 0) return
+        if (type == '8') {
+            if (v[6] > 2) return
+            painter.work -= STEPS_WORK
+            painter.gradient(x, y, w, h, Rip2Palette.steps(palette, v[4] and 255, v[5] and 255), v[6])
+        } else if (v[5] <= SOLID_ALPHA) {
+            val dots = (v[5] * 64 + SOLID_ALPHA / 2) / SOLID_ALPHA
+            painter.bar(x, y, x + w - 1, y + h - 1, Rip2Ink(v[4] and 255, -1, IntArray(8) { r ->
+                (0 until 8).sumOf { c -> if (dotOrder(c, r) < dots) 0x80 ushr c else 0 }
+            }))
+        }
+    }
+
+    /** Place 0 to 63 of a pixel in the usual 8x8 ordered dither: the bits of x xor y and of y, lowest first. */
+    private fun dotOrder(x: Int, y: Int): Int = (0..2).sumOf { b ->
+        ((((x xor y) shr b) and 1) * 2 + ((y shr b) and 1)) shl (2 * (2 - b))
+    }
+
     /** Borders of filled shapes are always drawn in COPY mode. */
     private inline fun border(draw: () -> Unit) {
         if (!style.borders) return
@@ -630,6 +737,7 @@ class Rip2Engine(
         palettes.fill(null)
         textWindows.fill(null)
         clearRegions()
+        saved.clear()
         region = null
         clipboard = -1
         for (i in 1 until TABLE) if (ports[i]?.protected != true) ports[i] = null
@@ -1265,6 +1373,7 @@ class Rip2Engine(
                 env = environments[it] ?: env
                 if (ports[env.port] == null) env = env.copy(port = 0)
             }
+            '8', '9' -> if (extras) extraBox(type, a)
             // R (refresh text) and W (write a port to a file): nothing to do here.
         }
     }
@@ -1366,6 +1475,13 @@ class Rip2Engine(
         const val MAX_OFFSCREEN = 12_000_000L
         const val MAX_POINTS_IN = 1295
         const val MAX_CURVE_POINTS = 16_384
+
+        /** Extras. */
+        const val EXTRAS = "&-][+_<j^~"
+        const val MAX_SAVED = 8
+        const val MAX_HOLE_POINTS = 4096
+        const val SOLID_ALPHA = 35
+        const val STEPS_WORK = 65_536L
         const val MAX_BEVEL = 64
         const val MAX_POINTS = 400
         const val ICON = 32

@@ -38,7 +38,8 @@ Emulator results and manual phone use are different kinds of evidence. Neither s
 |---|---|
 | ANSI text (80x25, CP437) | supported |
 | RIPscrip 1.54 | supported, with the font and icon differences in [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) |
-| RIPscrip 2.0 | experimental, based on a draft specification |
+| RIPscrip 2.0 | incomplete, based on a draft specification and on RIPterm 2.30's pictures |
+| RIP 2.0 with extras | unofficial additions, see [RIP compatibility](docs/RIP-COMPATIBILITY.md) |
 
 RIPley does not yet publish a per-command compatibility matrix for RIPscrip. If a picture draws wrongly, a compatibility report is the most useful thing you can send.
 
@@ -51,7 +52,7 @@ The on-screen keyboard and the app's key bar work everywhere. USB and Bluetooth 
 Use the **Compatibility report** form in [GitHub Issues](https://github.com/BarelyBooting/ripley/issues/new/choose). Reports of boards that work are as welcome as reports of ones that don't. Useful details:
 
 - the RIPley version, phone model and Android version;
-- SSH or Telnet, and the graphics setting (RIP 1.54, RIP 2.0 or ANSI only);
+- SSH or Telnet, and the graphics setting (RIP 1.54, RIP 2.0, RIP 2.0 with extras or ANSI only);
 - the BBS software, if you know it;
 - what happened and what you expected;
 - a screenshot with your handle and any private details blurred.

@@ -17,7 +17,7 @@ internal class Rip2Surface(val w: Int, val h: Int) {
     var dirty = false
 }
 
-/** What an area is painted with: [fg] where [pattern] has a bit, [bg] elsewhere. No pattern is solid. */
+/** What an area is painted with: [fg] where [pattern] has a bit, [bg] elsewhere, or nothing if [bg] is -1. No pattern is solid. */
 internal class Rip2Ink(val fg: Int, val bg: Int = 0, val pattern: IntArray? = null)
 
 /** What a line is drawn with. [off] is the colour of the gaps of a dashed line, or -1 to leave them alone. */
@@ -103,15 +103,19 @@ internal class Rip2Painter {
         val bits = pattern?.get(y and 7) ?: 0xFF
         for (i in row + a..row + b) {
             val src = if (bits and (0x80 ushr ((i - row) and 7)) != 0) fg else bg
-            when (mode) {
-                COPY -> px[i] = src.toByte()
-                OR -> px[i] = (px[i].toInt() or src).toByte()
-                AND -> px[i] = (px[i].toInt() and src).toByte()
-                NOT -> px[i] = src.inv().toByte()
-                else -> if (seen[i] != turn) {
-                    seen[i] = turn
-                    px[i] = (px[i].toInt() xor src).toByte()
-                }
+            if (src >= 0) plot(px, i, src)
+        }
+    }
+
+    private fun plot(px: ByteArray, i: Int, src: Int) {
+        when (mode) {
+            COPY -> px[i] = src.toByte()
+            OR -> px[i] = (px[i].toInt() or src).toByte()
+            AND -> px[i] = (px[i].toInt() and src).toByte()
+            NOT -> px[i] = src.inv().toByte()
+            else -> if (seen[i] != turn) {
+                seen[i] = turn
+                px[i] = (px[i].toInt() xor src).toByte()
             }
         }
     }
@@ -127,6 +131,34 @@ internal class Rip2Painter {
     fun bar(ax: Int, ay: Int, bx: Int, by: Int, ink: Rip2Ink) {
         begin()
         for (y in max(ay, y0)..min(by, y1)) span(y, ax, bx, ink)
+    }
+
+    /**
+     * Extras: a box of [w] x [h] in the 256 steps of [colors]. [how] is 0 across, 1 down, 2 from the centre to the corners
+     * by the squared distance.
+     */
+    fun gradient(ax: Int, ay: Int, w: Int, h: Int, colors: IntArray, how: Int) {
+        begin()
+        val a = max(ax, x0)
+        val b = min(ax + w - 1, x1)
+        if (b < a) return
+        val far = max(1L, (w.toLong() * w + h.toLong() * h) / 4)
+        fun step(i: Int, n: Int) = if (n < 2) 0 else ((i * 255L + (n - 1) / 2) / (n - 1)).toInt()
+        for (y in max(ay, y0)..min(ay + h - 1, y1)) {
+            work -= 3L * (b - a + 1) + 4
+            if (work < 0) return
+            val down = if (how == 1) step(y - ay, h) else 0
+            val dy = (y - ay - h / 2).toLong()
+            for (x in a..b) {
+                val dx = (x - ax - w / 2).toLong()
+                val k = when (how) {
+                    0 -> step(x - ax, w)
+                    1 -> down
+                    else -> min(255L, (dx * dx + dy * dy) * 255 / far).toInt()
+                }
+                plot(s.px, y * s.w + x, colors[k])
+            }
+        }
     }
 
     // ---- lines ----
@@ -390,6 +422,20 @@ internal class Rip2Painter {
         begin()
         roundRows(ax, ay, bx, by, rx, ry, 1)
         fillRows(by, ink)
+    }
+
+    /** Extras: one point per degree of an arc that starts at [start] and is then turned by [turn] degrees. */
+    fun turnedArc(p: Rip2Points, cx: Int, cy: Int, rx: Int, ry: Int, start: Int, sweep: Int, turn: Int) {
+        val c = cos(Math.toRadians(turn.toDouble()))
+        val s = sin(Math.toRadians(turn.toDouble()))
+        for (i in 0..if (sweep == 360) 359 else sweep) {
+            val angle = Math.toRadians((start + i).toDouble())
+            val a = atan2(sin(angle) * max(1, rx), cos(angle) * max(1, ry))
+            val x = cos(a) * rx
+            val y = sin(a) * ry
+            p.add(cx + Math.round(x * c - y * s).toInt(), cy - Math.round(x * s + y * c).toInt())
+        }
+        work -= 40L * sweep
     }
 
     /** Points on the arc, for a pie slice. */

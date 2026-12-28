@@ -63,7 +63,7 @@ The form has these fields:
 - **SSH username** (SSH only). This is the name for the SSH server, which is often different from your BBS handle. The board's sysop usually says what to use.
 - **Log in with my SSH key** (SSH only) and **Manage SSH key**. See "Logging in with an SSH key" below.
 - **BBS handle** (optional). A reminder of your login name on the board. RIPley shows it to you; it never types it for you.
-- **Graphics compatibility**: RIP 1.54 (the default), RIP 2.0 (experimental) or ANSI only. See below.
+- **Graphics compatibility**: RIP 1.54 (the default), RIP 2.0, RIP 2.0 with extras (unofficial) or ANSI only. See below.
 - **Screen size**: 80 x 25 (the default), 80 x 50, 132 x 25 or 132 x 50. The board is told the size when you connect. The larger sizes need ANSI only, because RIP screens are made for 80 x 25. Pinch to zoom if the text is too small.
 - **Text encoding**: Classic BBS (CP437, the default) or UTF-8. Choose UTF-8 if accents or line drawings show as odd letters.
 - **Pin to Favorites**.

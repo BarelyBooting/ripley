@@ -33,6 +33,16 @@ internal object Rip2Palette {
     /** A direct colour. RIPterm 2.30 reads 8 bits for each part whatever number of bits was announced. */
     fun direct(value: Int): Int = rgb6((value shr 18) and 63, (value shr 10) and 63, (value shr 2) and 63)
 
+    /** Extras: the nearest entries to 256 steps from entry [a] to entry [b], mixed with 8 bits per part. */
+    fun steps(palette: IntArray, a: Int, b: Int): IntArray {
+        fun part(shift: Int, k: Int): Int {
+            val from = (palette[a] shr shift) and 255
+            val to = (palette[b] shr shift) and 255
+            return ((from * (255 - k) + to * k + 127) / 255) shl shift
+        }
+        return IntArray(256) { nearest(palette, part(16, it) or part(8, it) or part(0, it)) }
+    }
+
     /** The nearest entry, as RIPterm 2.30 picks it: the first exact one, else the last of the closest. */
     fun nearest(palette: IntArray, rgb: Int): Int {
         var best = 0

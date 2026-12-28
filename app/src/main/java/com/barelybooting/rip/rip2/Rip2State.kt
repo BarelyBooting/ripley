@@ -45,6 +45,9 @@ internal class Rip2Port(val surface: Rip2Surface, val x: Int, val y: Int, val w:
     var active = true
     var protected = false
 
+    /** Tells this port from a later one with the same number, without holding on to its pixels. */
+    val key = Any()
+
     // Where RIP_TEXT goes on, in pixels of the viewport.
     var penX = 0
     var penY = 0
@@ -60,6 +63,9 @@ internal class Rip2Port(val surface: Rip2Surface, val x: Int, val y: Int, val w:
         active = true
     }
 }
+
+/** What |^ keeps for |~ (extras): the style, and the viewport and text position of the port with [key]. */
+internal class Rip2Saved(val style: Rip2Style, val key: Any, val view: IntArray, val active: Boolean, val penX: Int, val penY: Int)
 
 /** A text window in pixels of the 640x480 picture. Null in its table means the full screen. */
 data class Rip2TextWindow(val x0: Int, val y0: Int, val x1: Int, val y1: Int, val cols: Int, val rows: Int, val active: Boolean = true)
