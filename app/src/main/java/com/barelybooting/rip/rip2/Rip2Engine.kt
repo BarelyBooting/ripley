@@ -116,15 +116,23 @@ class Rip2Engine(
     /** When [tick] should be called next, or -1 when nothing waits. */
     fun nextWakeMillis(): Long = if (queueAt < queue.size) wake else -1L
 
+    /** Input is held back by a delay or for the next turn. */
+    val waiting: Boolean get() = queueAt < queue.size
+
+    /** Runs all input that waits now, without its delays. */
+    fun hurry() {
+        if (waiting) run(clock(), true)
+    }
+
     /** Goes on with input that a delay held back. */
     fun tick(now: Long) {
         if (queueAt < queue.size) run(now)
     }
 
-    private fun run(now: Long) {
+    private fun run(now: Long, all: Boolean = false) {
         // Too much piled up behind delays: stop waiting for them. If it still piles up, stop drawing until it is gone.
         val waiting = queue.size - queueAt
-        val hurry = waiting > MAX_QUEUE
+        val hurry = all || waiting > MAX_QUEUE
         if (!hurry && wake > now) return
         wake = -1L
         var budget = WORK_PER_TURN

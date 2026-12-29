@@ -217,7 +217,7 @@ class Ansi(
         System.arraycopy(chars, from, chars, to, n)
         System.arraycopy(fg, from, fg, to, n)
         System.arraycopy(bg, from, bg, to, n)
-        if (extUsed && extCells != null) System.arraycopy(extCells, from, extCells, to, n)
+        extCells?.takeIf { extUsed }?.let { System.arraycopy(it, from, it, to, n) }
     }
 
     /** Rows [a]..[b] move up by [count]. Lines that leave the top of the screen are kept when [keep] is set. */

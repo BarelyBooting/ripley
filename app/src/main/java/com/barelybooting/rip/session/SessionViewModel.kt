@@ -23,6 +23,7 @@ import com.barelybooting.rip.protocol.SoundStream
 import com.barelybooting.rip.protocol.TransferFault
 import com.barelybooting.rip.protocol.encodeText
 import com.barelybooting.rip.rip2.Rip2Engine
+import com.barelybooting.rip.rip2.Rip2Order
 import com.barelybooting.rip.rip2.Rip2TextWindow
 import com.barelybooting.rip.sshkey.SshKeyVault
 import com.barelybooting.rip.transport.Connection
@@ -114,6 +115,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     // Bell and ANSI music: all sound goes through [sound]; [soundStream] is guarded by [engine].
     private val sound = SoundPlayer(::AudioTrackSink, android.os.SystemClock::elapsedRealtime)
     private var soundStream: SoundStream? = null
+    private var rip2Order: Rip2Order? = null // RIP 2.0 only; guarded by [engine]
     @Volatile private var heldGeneration = 0
     private val releaseHeld = Runnable { showHeldText() }
 
@@ -219,6 +221,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                             return
                         }
                         mux?.finish()
+                        rip2Order?.finish()
                         soundStream?.release()
                         stream.settle(ansi)
                         stream.log?.stop()
@@ -621,18 +624,27 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             textWindow = tw
             val regions = com.barelybooting.rip.protocol.RipRegionWatch()
             regionWatch = regions
+            val order = two?.let {
+                Rip2Order(it, music::accept) { b ->
+                    music.release() // as below
+                    seenRip = true
+                    ripRevision++
+                    it.feed(b)
+                    afterRip2(gen, it)
+                }
+            }
+            rip2Order = order
             mux = RipMux(
                 ver,
-                music::accept,
+                { b -> if (order != null) order.text(b) else music.accept(b) },
                 { b ->
+                    if (order != null) {
+                        order.rip(b)
+                        return@RipMux
+                    }
                     music.release() // text held back came before this RIP line
                     seenRip = true
                     ripRevision++
-                    if (two != null) {
-                        two.feed(b)
-                        afterRip2(gen, two)
-                        return@RipMux
-                    }
                     regions.feed(b)
                     tw.feed(b)
                     a.fit(tw.window?.rows ?: 0)
@@ -669,6 +681,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                     two.tick(android.os.SystemClock.elapsedRealtime())
                     ripRevision++
                     afterRip2(gen, two)
+                    if (rip2Order?.resume() == true) main.post(rip2Wake)
+                    stream.settle(ansi)
                     publish()
                 }
             }
