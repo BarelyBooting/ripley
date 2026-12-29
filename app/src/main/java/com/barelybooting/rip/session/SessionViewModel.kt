@@ -141,13 +141,9 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private val _frame = MutableStateFlow<TerminalFrame?>(null)
     val frame: StateFlow<TerminalFrame?> = _frame.asStateFlow()
 
-    /** True when the user has chosen ANSI-only view over the RIP bitmap. */
-    private val _forceText = MutableStateFlow(false)
-    val forceText: StateFlow<Boolean> = _forceText.asStateFlow()
-
-    /** Alpha behaviour: after the user switches back to RIP, the split view is off. */
-    private val _manualGraphics = MutableStateFlow(false)
-    val manualGraphics: StateFlow<Boolean> = _manualGraphics.asStateFlow()
+    /** The user's RIP / ANSI choice: forced text is the ANSI-only view over the RIP bitmap. */
+    private val _view = MutableStateFlow(ViewChoice())
+    val view: StateFlow<ViewChoice> = _view.asStateFlow()
 
     private val _trust = MutableStateFlow<TrustRequest?>(null)
     val trust: StateFlow<TrustRequest?> = _trust.asStateFlow()
@@ -187,8 +183,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         _target.value = profile.host to (profile.port.toIntOrNull() ?: 0)
         val gen = ++generation
         _screen.value = Screen.TERMINAL
-        _forceText.value = false
-        _manualGraphics.value = false
+        _view.value = ViewChoice()
         _status.value = "Connecting…"
         charset = profile.charset
         val ver = profile.graphics.probe
@@ -261,8 +256,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         _target.value = null
         val gen = ++generation
         _screen.value = Screen.TERMINAL
-        _forceText.value = false
-        _manualGraphics.value = false
+        _view.value = ViewChoice()
         _status.value = "Offline demo · no network"
         actions.execute {
             try {
@@ -295,9 +289,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     fun scrollback(): ScrollbackCopy? = synchronized(engine) { if (_frame.value == null) null else ansi?.history() }
 
     fun toggleForceText() {
-        val next = !_forceText.value
-        _forceText.value = next
-        _manualGraphics.value = !next
+        _view.value = _view.value.toggled()
     }
 
     /** Sends text typed by the user. [enter] appends a carriage return. */

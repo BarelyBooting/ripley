@@ -26,6 +26,10 @@ object ConnectForm {
     const val PORT_ERROR = "1–65535"
     const val USER_ERROR = "Required for SSH"
     const val SUMMARY_ERROR = "Not connected: check the highlighted fields."
+    const val SAVE_ERROR = "Not saved: check the highlighted fields."
+
+    /** The line beside the buttons when a field is wrong, for Connect or for Save. */
+    fun summaryError(saving: Boolean): String = if (saving) SAVE_ERROR else SUMMARY_ERROR
 
     fun validate(
         host: String,

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- After switching to ANSI and back to RIP, text under a drawn picture shows again.
+- When Save finds a wrong field, the board form says "Not saved", not "Not connected".
+
 ## 1.0.4 (version code 1000499, closed test on Google Play)
 
 - Typing ahead in RIP 2.0 no longer leaves a menu without its prompt.
