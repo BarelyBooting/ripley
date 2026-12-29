@@ -19,8 +19,8 @@ import re, sys
 p, case = sys.argv[1:]
 s = t = open(p, encoding="utf-8", newline="").read()
 def sha(name):
-    m = re.search(r'<artifact name="' + name + r'">\s*<sha256 value="(.)', s)
-    return s[:m.start(1)] + ("0" if m[1] != "0" else "1") + s[m.end(1):]
+    # Every version of it: the file also lists versions this build only considers and never loads.
+    return re.sub(r'(<artifact name="' + name + r'">\s*<sha256 value=")(.)', lambda m: m[1] + ("0" if m[2] != "0" else "1"), s)
 if case == "wrongkey": t = re.sub(r'(<trusted-key id=")(.)', lambda m: m[1] + ("1" if m[2] != "1" else "2"), s)
 if case == "badsha": t = sha(r"kotlin-stdlib-[0-9.]+\.jar")
 if case == "badsigned": t = sha(r"activity-[0-9.]+\.aar")
