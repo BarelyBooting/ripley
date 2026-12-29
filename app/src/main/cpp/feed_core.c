@@ -8,6 +8,7 @@
 #if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
 #define _POSIX_C_SOURCE 200809L   /* clock_gettime under -std=c11 */
 #endif
+#include <string.h>
 #include "drawing.h"
 #include "feed_core.h"
 #include "coord_size.h"
@@ -109,5 +110,8 @@ void feed_begin(rip_state_t *s, comp_context_t *ctx, uint8_t *fb) {
     g_used = 0;
     g_last_ms = 0;
     rip_init_first(s);
+    /* An empty screen is RIP colour 0, which lives in a palette slot, not frame value 0. With 0 here a fill whose
+     * border is colour 0 ran out over every part of the screen nothing had been drawn on. */
+    memset(fb, s->palette[0], (size_t)FEED_W * FEED_H);
     rip_activate(s);
 }

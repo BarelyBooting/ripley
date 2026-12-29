@@ -142,7 +142,7 @@ foreach(_font trip litt sans goth scri simp tscr lcom euro bold)
 endforeach()
 rp_replace_once("${_rs}"
     "#include \"font_cp437_8x16.h\"\n"
-    "#include \"ripley_standin_data.h\"  /* RIPley stand-in fonts and 8x16 bitmap font */\n#include \"ripley_charsize.h\"     /* RIPley patch: BGI charsize table */\n"
+    "#include \"ripley_standin_data.h\"  /* RIPley stand-in fonts and 8x16 bitmap font */\n#include \"ripley_charsize.h\"     /* RIPley patch: BGI charsize table */\n#include \"ripley_bezier.h\"       /* RIPley patch 8 */\n"
     "cp437 include")
 
 rp_join(_new
@@ -404,6 +404,26 @@ rp_join(_new
     "            draw_set_color(s->palette[s->draw_color & 0x0F]);\n"
     "            if (s->fill_pattern == 0)\n")
 rp_replace_once("${_rs}" "${_old}" "${_new}" "bar copy mode")
+
+# RIPterm 1.54 sorts the corners of RIP_BAR and RIP_RECTANGLE (own document, 2026-12-28: bars and rectangles given with
+# the bottom, the right or both corners first are drawn like the others). RIPlib drew nothing. The rows are swapped
+# before scaling, because the top and the bottom edge are scaled differently.
+foreach(_box "BAR (filled rectangle, no border) — uses fill style" "RECTANGLE (outline)")
+    string(SUBSTRING "${_box}" 0 1 _cmd)
+    rp_replace_once("${_rs}"
+        "    case '${_cmd}': /* RIP_${_box} */
+        if (len >= 8) {
+            int16_t x0 = mega2(p), y0 = scale_y(mega2(p + 2));
+            int16_t x1 = mega2(p + 4), y1 = scale_y1(mega2(p + 6));
+"
+        "    case '${_cmd}': /* RIP_${_box} */
+        if (len >= 8) {
+            int16_t x0 = mega2(p), y0 = mega2(p + 2), x1 = mega2(p + 4), y1 = mega2(p + 6);
+            if (x0 > x1) { const int16_t v = x0; x0 = x1; x1 = v; }   /* RIPley patch: corners in any order */
+            if (y0 > y1) { const int16_t v = y0; y0 = y1; y1 = v; }
+            y0 = scale_y(y0); y1 = scale_y1(y1);
+" "${_cmd} corners")
+endforeach()
 
 # ---- host-directed TX markers (M6, docs/M6-NATIVE-FUZZ.md finding F1) --------------------------------
 # RIPlib pushes markers meant for an embedded host's sound chip and input form onto the same TX FIFO
@@ -904,6 +924,8 @@ rp_replace_once("${_rs}" "            draw_line(xs[a], (int16_t)y, xs[a + 1], (i
 #    on that prefix: frame mismatch against RIPterm (rows 0-335) 48484 px with
 #    RIPlib's curve, 47467 rounding half up, 45977 truncating, 1755 with this rule. The exact RIPterm arithmetic is not known; this is the closest rule tried.
 #    <cnt> below 1 keeps RIPlib's adaptive curve.
+#    SUPERSEDED 2026-12-28, the paragraph above from "Points are truncated": RIPterm's arithmetic is known now, see
+#    standin/ripley_bezier.h. "Just below an exact integer" was right for some points of a curve and wrong for others.
 rp_join(_old
     "            draw_bezier(\n"
     "                mega2(p),      scale_y(mega2(p + 2)),\n"
@@ -913,15 +935,14 @@ rp_join(_old
 rp_join(_new
     "            int bz_n = (len >= 18) ? mega2(p + 16) : 0;   /* RIPley patch: <cnt> segments in source rows */\n"
     "            if (bz_n >= 1) {\n"
-    "                double bzx[4], bzy[4];\n"
+    "                int bzx[4], bzy[4];\n"
     "                for (int bz_i = 0; bz_i < 4; bz_i++) { bzx[bz_i] = mega2(p + 4 * bz_i); bzy[bz_i] = mega2(p + 4 * bz_i + 2); }\n"
     "                int16_t bz_px = (int16_t)bzx[0], bz_py = (int16_t)bzy[0];\n"
-    "                for (int bz_k = 1; bz_k <= bz_n; bz_k++) {\n"
-    "                    double bz_t = (double)bz_k / (double)bz_n, bz_u = 1.0 - bz_t;\n"
-    "                    double bz_a = bz_u * bz_u * bz_u, bz_b = 3.0 * bz_u * bz_u * bz_t, bz_c = 3.0 * bz_u * bz_t * bz_t, bz_d = bz_t * bz_t * bz_t;\n"
-    "                    double bz_x = bz_a * bzx[0] + bz_b * bzx[1] + bz_c * bzx[2] + bz_d * bzx[3];\n"
-    "                    double bz_y = bz_a * bzy[0] + bz_b * bzy[1] + bz_c * bzy[2] + bz_d * bzy[3];\n"
-    "                    int16_t bz_nx = (int16_t)(bz_k == bz_n ? bzx[3] : bz_x - 1e-6), bz_ny = (int16_t)(bz_k == bz_n ? bzy[3] : bz_y - 1e-6);   /* truncated; interior points just below exact integers, ends exact */\n"
+    "                const double bz_step = 1.0 / (double)bz_n;\n"
+    "                bool bz_end = false;\n"
+    "                for (double bz_t = bz_step; !bz_end; bz_t = bz_t + bz_step) {   /* ripley_bezier.h */\n"
+    "                    bz_end = !(bz_t < 1.0);\n"
+    "                    int16_t bz_nx = bz_end ? (int16_t)bzx[3] : ripley_bezier_at(bz_t, bzx), bz_ny = bz_end ? (int16_t)bzy[3] : ripley_bezier_at(bz_t, bzy);\n"
     "                    draw_line(bz_px, scale_y(bz_py), bz_nx, scale_y(bz_ny));\n"
     "                    bz_px = bz_nx; bz_py = bz_ny;\n"
     "                }\n"
@@ -1303,6 +1324,83 @@ rp_replace_once("${_rs}" "    /* Level 0 commands */\n    if (ripley_no_pen" "  
         p = ripley_full;
     }
     if (ripley_no_pen" "short last number 28")
+
+# 29. Empty lines in a text window that has shown no text yet. A picture file often has an empty line between two groups of
+#    commands, and over the line it goes to the text window like any other text. RIPterm 1.54 moves its cursor down by
+#    its own 8 rows for each and scrolls the window by 8 rows once the cursor is at the bottom (own document with 1, 6
+#    and 9 empty lines, sent over the serial line, 2026-12-28). RIPlib counted 16 frame rows, so a window over a picture
+#    scrolled further and sooner, cut the outlines in it apart, and later fills flooded the screen. Once a character is
+#    printed the window works in 16 frame rows as before, because that is how high our letters are.
+rp_replace_once("${_rs}" "static void rip_tw_putchar(rip_state_t *s, uint8_t ch) {\n" "void ripley_scroll(int x0, int ys0, int x1, int ys1, int by, uint8_t colour);   /* RIPley patch 29: ripley_raster.h */
+static bool ripley_tw_blank;      /* RIPley patch 29: no text since |w, and the window has 8-row lines */
+static int16_t ripley_tw_line;    /* source row of the line the cursor is on, while ripley_tw_blank */
+
+static void rip_tw_putchar(rip_state_t *s, uint8_t ch) {\n" "blank lines 29a")
+rp_replace_once("${_rs}" "    if (ch == '\\n') {
+        s->tw_cur_y += char_h;
+" "    if (ripley_tw_blank && ch == '\\n') {   /* RIPley patch 29 */
+        const int bottom = s->tw_y1 > 335 ? 335 : s->tw_y1;   /* RIPterm's status line covers the rows from 336 on */
+        ripley_tw_line += 8;
+        if (ripley_tw_line + 7 > bottom && bottom - s->tw_y0 >= 15) {
+            ripley_scroll(s->tw_x0, s->tw_y0, s->tw_x1, bottom, 8, s->palette[0]);
+            ripley_tw_line -= 8;
+        }
+        s->tw_cur_y = scale_y(ripley_tw_line);
+        return;
+    }
+    if (ripley_tw_blank && ch >= 0x20) {
+        ripley_tw_blank = false;
+        if (s->tw_cur_y + char_h > tw_y1_s) s->tw_cur_y = (int16_t)(tw_y1_s - char_h);
+    }
+    if (ch == '\\n') {
+        s->tw_cur_y += char_h;
+" "blank lines 29b")
+rp_replace_once("${_rs}" "            s->tw_font_size = (uint8_t)mega_digit(p[9]);
+" "            s->tw_font_size = (uint8_t)mega_digit(p[9]);
+            ripley_tw_blank = csz <= 1;   /* RIPley patch 29 */
+            ripley_tw_line = tw_y0;
+" "blank lines 29c")
+rp_replace_once("${_rs}" "            s->tw_cur_y = scale_y(s->tw_y0);
+            s->tw_active = true;
+" "            s->tw_cur_y = scale_y(s->tw_y0);
+            s->tw_active = true;
+            ripley_tw_blank = false;   /* RIPley patch 29 */
+" "blank lines 29d")
+
+# 30. Polygons and polylines of up to 512 points, the most the 1.54 text allows. RIPlib refused more than 192 and its
+#     command buffer held 255; black outlines of 193 to 495 points (many converted pictures have them) were missing and
+#     every fill flooded the screen. The scan conversion sorts its crossings, so that work is charged to the budget.
+rp_replace_once("${_rs}" "#define RIP_POLY_MAX_PTS 192      /* corpus maximum is 153 */" "#define RIP_POLY_MAX_PTS 512      /* RIPley patch 30 */" "polygon points 30a")
+rp_replace_once("${_rh}" "    char     cmd_buf[1024];" "    char     cmd_buf[2304];   /* RIPley patch 30: 2 + 512 * 4 digits, and room for bytes too many */
+" "polygon points 30b")
+rp_replace_once("${_dr}" "        /* Sort intersections (insertion sort — small N) */
+" "        if (!ripley_work_charge(1 + n / 64 + num_ints * num_ints / 32)) break;   /* RIPley patch 30 */
+        /* Sort intersections (insertion sort — small N) */
+" "polygon points 30c")
+
+# 31. Filled polygons, as RIPterm 1.54 fills them: per source row, the offset along an edge counted from its upper end and
+#     cut off towards zero. RIPlib counted in frame rows and from whichever end came first, so a filling stuck out past
+#     its outline by a pixel here and there and could close or open a gap for the next fill. Own documents of 60 random
+#     polygons with 3, 5 and 9 points: 1880 pixels wrong before, 0 now, and 0 on 80 more it was not fitted to.
+rp_replace_once("${_dr}" "            int16_t y0 = points[i * 2 + 1];
+            int16_t y1 = points[j * 2 + 1];
+
+            /* Skip horizontal edges and edges not crossing this scanline */
+            if (y0 == y1) continue;
+            if ((y < y0 && y < y1) || (y >= y0 && y >= y1)) continue;
+
+            /* Compute X intersection using integer math */
+            int16_t x0 = points[i * 2];
+            int16_t x1 = points[j * 2];
+            int16_t xi = x0 + (int32_t)(y - y0) * (x1 - x0) / (y1 - y0);
+            x_ints[num_ints++] = xi;
+" "            /* RIPley patch 31: source rows, and x counted from the upper end of the edge */
+            const int up = points[i * 2 + 1] <= points[j * 2 + 1] ? i : j, lo = up == i ? j : i;
+            const int ys = ripley_src_row(y), y0 = ripley_src_row(points[up * 2 + 1]), y1 = ripley_src_row(points[lo * 2 + 1]);
+            if (ys < y0 || ys >= y1) continue;
+            const int x0 = points[up * 2], x1 = points[lo * 2];
+            x_ints[num_ints++] = (int16_t)(x0 + (ys - y0) * (x1 - x0) / (y1 - y0));
+" "polygon rows 31")
 
 # ---- src/rip_icons.c --------------------------------------------------------------------------
 rp_replace_once("${_rp_root}/src/rip_icons.c"

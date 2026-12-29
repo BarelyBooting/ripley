@@ -74,20 +74,15 @@ static void ripley_line(int x0, int fy0, int x1, int fy1) {
 
 /* Circles, ovals, arcs and pie slices, in source rows (patch item 22).
  *
- * RIPterm's outline is the midpoint ellipse in both directions: for every column up to one past the point where the
- * slope reaches 1, the nearest row; for every row, the nearest column. Circles and ovals drawn in frame rows instead
- * differ by a pixel in places, and the touch-up fills next to them then leak. */
+ * RIPterm's outline is the midpoint ellipse, walked from the top: column by column while the slope is below 1, then row
+ * by row. Two things make it differ from the textbook, and both show: the ratio of the squared radii is kept as a whole
+ * number of hundredths, cut off, so a large oval bulges by a pixel in places; and the midpoint tests carry a constant of
+ * one half where the exact value is a quarter. Read off 280 ovals and circles of our own (radii 1 to 198) drawn by
+ * RIPterm 1.54, every one of which this walk matches pixel for pixel (2026-12-28). An outline that is a pixel off lets
+ * the touch-up fills next to it leak. */
 static int16_t pixel_angle(int16_t dx, int16_t dy);
 static bool angle_in_range(int16_t angle, int16_t start, int16_t end);
 static void sincos_deg(int16_t deg, int16_t *out_s, int16_t *out_c);
-
-/* Whole number nearest to b * sqrt(1 - (n / a)^2) for 0 <= n <= a, by the midpoint test without its quarter term:
- * values a hair under one half round up, as measured. `from` is any value not below the answer. */
-static int ripley_ellipse_step(int a, int b, int n, int from) {
-    const int64_t a2 = (int64_t)a * a, room = (int64_t)b * b * (a2 - (int64_t)n * n);
-    while (from > 0 && ((int64_t)from * from - from) * a2 >= room) from--;
-    return from;
-}
 
 /* One source row of an ellipse, from column x0 to x1: every frame row it owns. */
 static void ripley_ellipse_span(int x0, int x1, int ys) {
@@ -112,25 +107,40 @@ static void ripley_ellipse_dot(int cx, int cy, int dx, int dy, int rx, int ry, i
 /* cx, cy, rx, ry in RIP coordinates (0 to 1295). `slice` adds the two radii of a pie; `fill` paints the area in the
  * current colour and pattern instead of drawing the outline. */
 void ripley_ellipse(int cx, int cy, int rx, int ry, int start, int end, bool slice, bool fill) {
-    if (!draw_ready() || rx <= 0 || ry <= 0 || rx > 1295 || ry > 1295 || abs(cx) > 1295 || abs(cy) > 1295) return;
-    if (!ripley_work_charge(4 * (rx + ry))) return;
-    int16_t edge[1296];                                     /* fill: outermost outline column of each row */
-    int x = rx, y = ry;
-    for (int dy = 0; dy <= ry; dy++) {
-        x = ripley_ellipse_step(ry, rx, dy, x);
-        edge[dy] = (int16_t)x;
-        /* Rows below the crossover belong to the column walk alone. */
-        if (!fill && (int64_t)ry * ry * x >= (int64_t)rx * rx * dy)
-            for (int q = 0; q < 4; q++) ripley_ellipse_dot(cx, cy, (q & 1) ? -x : x, (q & 2) ? -dy : dy, rx, ry, start, end);
+    if (!draw_ready() || rx < 0 || ry < 0 || rx > 1295 || ry > 1295 || abs(cx) > 1295 || abs(cy) > 1295) return;
+    if (!ripley_work_charge(4 * (rx + ry) + 4)) return;
+    if (slice && rx == 0 && ry == 0) { ripley_ellipse_dot(cx, cy, 0, 0, 1, 1, 0, 360); return; }
+    if (rx == 0) rx = 1;                                    /* a flat oval is still a closed outline three rows high */
+    if (ry == 0) ry = 1;
+    /* Pie slices only: RIPterm 1.54 swaps the angles when the start is the larger one, so 180 to 0 is the upper half
+     * and 270 to 90 the left one. A start of 360 is 0 first. Arcs are not swapped: they run on through 0. */
+    if (slice && start > end) {
+        start %= 360;
+        if (start > end) { const int s = start; start = end; end = s; }
     }
-    for (int dx = 0; dx <= rx; dx++) {
-        /* b^2 x <= a^2 y for the column before this one, with the true (unrounded) y: x * sqrt(a^2 + b^2) <= a^2. */
-        const int64_t p = dx ? dx - 1 : 0, a2 = (int64_t)rx * rx;
-        if (p * p * (a2 + (int64_t)ry * ry) > a2 * a2) break;
-        y = ripley_ellipse_step(rx, ry, dx, y);
-        if (dx > edge[y]) edge[y] = (int16_t)dx;
+    int16_t edge[1296];                                     /* fill: outermost outline column of each row */
+    const int64_t a2 = (int64_t)rx * rx, b2 = (int64_t)ry * ry;
+    const int64_t wx = a2 >= b2 ? 100 : 100 * b2 / a2, wy = a2 >= b2 ? 100 * a2 / b2 : 100;   /* wx x^2 + wy y^2 = k */
+    const int64_t k = 100 * (a2 >= b2 ? a2 : b2);
+    int64_t x = 0, y = ry, d = 2 * (wx + wy * (y * y - y) - k) + wy;   /* twice the test, so that the half is whole */
+    for (bool rows = false; y >= 0;) {
+        if (!rows && wx * x >= wy * y) {
+            rows = true;
+            d = 2 * (wx * (x * x + x) + wy * (y - 1) * (y - 1) - k) + wx;
+        }
+        edge[y] = (int16_t)x;                               /* x never shrinks: the last one of a row is the outermost */
         if (!fill)
-            for (int q = 0; q < 4; q++) ripley_ellipse_dot(cx, cy, (q & 1) ? -dx : dx, (q & 2) ? -y : y, rx, ry, start, end);
+            for (int q = 0; q < 4; q++) ripley_ellipse_dot(cx, cy, (int)((q & 1) ? -x : x), (int)((q & 2) ? -y : y), rx, ry, start, end);
+        const bool right = !rows || d <= 0, up = rows || d >= 0;
+        if (rows) {
+            if (right) { x++; d += 4 * wx * x; }
+            y--;
+            d -= 2 * wy * (2 * y - 1);
+        } else {
+            if (up) { y--; d -= 4 * wy * y; }
+            x++;
+            d += 2 * wx * (2 * x + 1);
+        }
     }
     if (fill) {
         const bool whole = end - start >= 360;
@@ -151,7 +161,9 @@ void ripley_ellipse(int cx, int cy, int rx, int ry, int start, int end, bool sli
         for (int i = 0; i < 2; i++) {
             int16_t s, c;
             sincos_deg((int16_t)(i ? end : start), &s, &c);
-            draw_line((int16_t)cx, (int16_t)((cy * 8) / 7), (int16_t)(cx + rx * c / 1024), (int16_t)(((cy - ry * s / 1024) * 8) / 7));
+            /* Both offsets are rounded down, not towards 0 (30 sides of our own ovals, RIPterm 1.54, 2026-12-28). */
+            const int ex = (rx * c - (c < 0 ? 1023 : 0)) / 1024, ey = (ry * s - (s < 0 ? 1023 : 0)) / 1024;
+            draw_line((int16_t)cx, (int16_t)((cy * 8) / 7), (int16_t)(cx + ex), (int16_t)(((cy - ey) * 8) / 7));
         }
     }
     int lo = ((cy - ry) * 8) / 7 - 1, hi = ((cy + ry + 1) * 8) / 7;
@@ -160,19 +172,40 @@ void ripley_ellipse(int cx, int cy, int rx, int ry, int start, int end, bool sli
     if (lo <= hi) mark_dirty((int16_t)lo, (int16_t)hi);
 }
 
+/* Moves the source rows ys0 to ys1 of columns x0 to x1 up by `by` rows and clears what opens at the bottom (patch item
+ * 29). Row by row, because not every source row owns the same number of frame rows. */
+void ripley_scroll(int x0, int ys0, int x1, int ys1, int by, uint8_t colour) {
+    if (!draw_ready() || x0 < 0 || x1 >= (int)g_width || x1 < x0 || ys0 < 0 || ys1 > 349 || by < 1) return;
+    if (!ripley_work_charge((x1 - x0 + 1) * (ys1 - ys0 + 1) / 4)) return;
+    for (int ys = ys0; ys <= ys1; ys++)
+        for (int r = (ys * 8) / 7; r < ((ys + 1) * 8) / 7 && r < (int)g_height; r++) {
+            if (ys + by <= ys1) memmove(&g_fb[r * g_pitch + x0], &g_fb[((ys + by) * 8) / 7 * g_pitch + x0], (size_t)(x1 - x0 + 1));
+            else memset(&g_fb[r * g_pitch + x0], colour, (size_t)(x1 - x0 + 1));
+        }
+    mark_dirty((int16_t)((ys0 * 8) / 7), (int16_t)(((ys1 + 1) * 8) / 7 - 1));
+}
+
 /* Flood fill over source rows. A cell is one column of one source row (with a frame height other than 400, one frame
  * row); it is border if any of its frame rows holds the border colour.
  *
  * The unit of work is a run: the widest stretch of cells around a point that holds no border. A run is painted whole,
- * across pixels that already have the fill colour, and then the runs that touch it above and below are queued. A run
- * whose every pixel already has the fill colour is left alone, pattern or not: that is what stops RIPterm at an earlier
- * fill of the same colour.
+ * across pixels that already have the fill colour, and then the runs that touch it above and below are queued.
+ *
+ * A touching run is entered only if at least one of the pixels where the two touch differs from what the pattern puts
+ * there. That is how RIPterm knows its own work, and it has side effects that pictures depend on: a solid fill stops at
+ * an earlier fill of the same colour, and a dotted fill on a black ground does not get through a one-pixel gap where
+ * the pattern is black anyway. Measured on 550 small chambers of our own (2026-12-28). A run that is turned down stays
+ * open: it can still be entered from somewhere else. The row the fill starts in is always painted.
+ *
+ * A fill in the background colour, which leaves no pattern to see, does not turn round: what spreads up from the seed
+ * row only goes on up, and what spreads down only down, so a pocket behind a corner stays as it was. RIPterm does this
+ * whatever the border and the style; seven charts of nine shapes (forks, U-turns, a ring, a snake), 2026-12-28.
  *
  * Screen edge: a run one pixel wide in the first or last column of the clip area is not entered from the row above or
  * below. Art drawn to x 638 or from x 1 leaves such a column open past its outline, and RIPterm does not leak there.
  *
- * Every run is marked when it is scanned, painted or not, so each cell is scanned as part of a run at most once and
- * the work is bounded by the screen, whatever the picture. Each scanned cell is charged before it is written. */
+ * Every run is marked when it is painted, so each cell is painted at most once and looked at once from above and once
+ * from below, and the work is bounded by the screen, whatever the picture. Each cell is charged before it is written. */
 typedef struct {
     int16_t r0, r1;       /* frame rows of the source row, clipped */
     uint8_t bits;         /* pattern bits of this row */
@@ -195,6 +228,14 @@ static inline bool ripley_fill_open(const ripley_row_t *row, int x, uint8_t bord
     return true;
 }
 
+/* Whether column x of the row already looks as the fill would leave it. */
+static inline bool ripley_fill_done(const ripley_row_t *row, int x, uint8_t on, uint8_t off) {
+    const uint8_t c = (row->bits & (0x80 >> (x & 7))) ? on : off;
+    for (int r = row->r0; r <= row->r1; r++)
+        if (g_fb[r * g_pitch + x] != c) return false;
+    return true;
+}
+
 void draw_flood_fill(int16_t x, int16_t y, uint8_t border_color) {
     if (!draw_ready()) return;
     if (x < g_clip_x0 || x > g_clip_x1 || y < g_clip_y0 || y > g_clip_y1) return;
@@ -211,9 +252,12 @@ void draw_flood_fill(int16_t x, int16_t y, uint8_t border_color) {
     int dirty_y0 = y, dirty_y1 = y;
     bool stop = false;
 
+    enum { UP = 4096, DOWN = 8192 };                        /* on top of a row number: which way the fill was going */
     stack[top++] = (flood_entry_t){x, (int16_t)ripley_src_row(y)};
     while (top > 0 && !stop) {
-        const flood_entry_t e = stack[--top];
+        flood_entry_t e = stack[--top];
+        const int way = e.y & (UP | DOWN);
+        e.y &= UP - 1;
         ripley_row_t row;
         if (!ripley_fill_row(e.y, pat, &row) || !ripley_fill_open(&row, e.x, border_color)) continue;
         int lx = e.x, rx = e.x;
@@ -222,33 +266,30 @@ void draw_flood_fill(int16_t x, int16_t y, uint8_t border_color) {
         if (row.r0 < dirty_y0) dirty_y0 = row.r0;
         if (row.r1 > dirty_y1) dirty_y1 = row.r1;
 
-        bool enter = false;
-        for (int cx = lx; cx <= rx && !enter; cx++)
-            for (int r = row.r0; r <= row.r1; r++)
-                if (g_fb[r * g_pitch + cx] != on) enter = true;
         for (int cx = lx; cx <= rx; cx++) {
             if (++cells > RIPLEY_FILL_CELL_CAP || !ripley_work_charge(2)) { stop = true; break; }
             const uint8_t c = (row.bits & (0x80 >> (cx & 7))) ? on : off;
             for (int r = row.r0; r <= row.r1; r++) {
-                if (enter) g_fb[r * g_pitch + cx] = c;
+                g_fb[r * g_pitch + cx] = c;
                 flood_mark_set((int16_t)cx, (int16_t)r);
             }
         }
-        if (!enter || stop) continue;
+        if (stop) break;
 
         for (int d = -1; d <= 1; d += 2) {
             ripley_row_t next;
+            if (on == off && way == (d < 0 ? DOWN : UP)) continue;
             if (!ripley_fill_row(e.y + d, pat, &next)) continue;
-            bool in_run = false;
             for (int cx = lx; cx <= rx; cx++) {
-                const bool open = ripley_fill_open(&next, cx, border_color);
-                if (open && !in_run) {
-                    const bool edge = (cx == g_clip_x0 && (cx == g_clip_x1 || !ripley_fill_open(&next, cx + 1, border_color)))
-                                   || (cx == g_clip_x1 && (cx == g_clip_x0 || !ripley_fill_open(&next, cx - 1, border_color)));
-                    if (!edge && ensure_flood_stack_capacity(&stack, &stack_capacity, top + 1u, stack_local))
-                        stack[top++] = (flood_entry_t){(int16_t)cx, (int16_t)(e.y + d)};
-                }
-                in_run = open;
+                if (!ripley_fill_open(&next, cx, border_color)) continue;
+                const int from = cx;
+                bool todo = next.bits == 0;             /* a row the pattern leaves empty is always entered */
+                for (; cx <= rx && ripley_fill_open(&next, cx, border_color); cx++)
+                    if (!ripley_fill_done(&next, cx, on, off)) todo = true;
+                const bool edge = (from == g_clip_x0 && (from == g_clip_x1 || !ripley_fill_open(&next, from + 1, border_color)))
+                               || (from == g_clip_x1 && (from == g_clip_x0 || !ripley_fill_open(&next, from - 1, border_color)));
+                if (todo && !edge && ensure_flood_stack_capacity(&stack, &stack_capacity, top + 1u, stack_local))
+                    stack[top++] = (flood_entry_t){(int16_t)from, (int16_t)((e.y + d) | (d < 0 ? UP : DOWN))};
             }
         }
     }

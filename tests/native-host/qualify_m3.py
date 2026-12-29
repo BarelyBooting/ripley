@@ -110,7 +110,7 @@ def ppm_to_png(ppm_path, png_path):
 
 
 def expected_fb(count, planted_extra=0):
-    fb = bytearray(W * H)
+    fb = bytearray([240]) * (W * H)   # an empty screen is palette slot 0
     for x, y, idx in synth.expected_units(count + planted_extra):
         fb[y * W + x] = idx
     return bytes(fb)
