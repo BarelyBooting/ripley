@@ -111,7 +111,17 @@ class Ansi(
 
     /** ?7: writing goes on at the next line past the last column. */
     private var autowrap = true
+
+    /** The last column is full and the next character goes on the next line. Only where [waits] is set. */
     private var wrap = false
+
+    /**
+     * Whether the cursor stays at the last column until the next character, as on a VT100 and in xterm. DOS text does
+     * not: ANSI.SYS and SyncTERM are on the next line as soon as the last column is written, and boards draw for that.
+     * ESC [ = 4 h and l switch it, and = 5 h switches it on for good (SyncTERM's CTerm manual).
+     */
+    private var waits = utf8
+    private var alwaysWaits = utf8
 
     /** The scroll region (DECSTBM), first and last row. */
     private var top = 0
@@ -257,7 +267,8 @@ class Ansi(
             put(i + 1, if (hidden) ' '.code else Cells.TAIL.code)
         }
         x += width
-        if (x >= cols) { x = cols - 1; wrap = autowrap }
+        if (x < cols) return
+        if (autowrap && !waits) { x = 0; newline() } else { x = cols - 1; wrap = autowrap }
     }
 
     private fun put(i: Int, cp: Int) {
@@ -345,7 +356,7 @@ class Ansi(
             'M' -> reverseIndex()
             'c' -> {
                 plain()
-                ice = false; autowrap = true; cursorVisible = true; wrap = false
+                ice = false; autowrap = true; cursorVisible = true; wrap = false; waits = alwaysWaits
                 top = 0; bottom = rows - 1
                 saved = null; sx = 0; sy = 0
                 x = 0; y = 0
@@ -368,6 +379,11 @@ class Ansi(
     private fun csi(cmd: Char, s: String) {
         if (s.startsWith("?")) {
             if (cmd == 'h' || cmd == 'l') s.drop(1).split(";").forEach { decMode(it, cmd == 'h') }
+            return
+        }
+        if (s == "=4" || s == "=5") {
+            if (cmd == 'h') { waits = true; if (s == "=5") alwaysWaits = true }
+            if (cmd == 'l' && s == "=4" && !alwaysWaits) { waits = false; if (wrap) { x = 0; newline() }; wrap = false }
             return
         }
         // Other private forms, and forms with an intermediate byte such as "0*r" (CTerm's line speed), are not ours.

@@ -114,8 +114,31 @@ class AnsiSequencesTest {
             val a = screen("x".repeat(79) + "Z" + between + "a")
             assertEquals(listOf("x".repeat(79) + "Z", "a"), a.rows(2), between)
         }
-        // A cursor move still ends the wait at the edge.
-        assertEquals("x".repeat(78) + "aZ", screen("x".repeat(79) + "Z^[[Da").row(0))
+        // Where the cursor waits at the edge, a move ends the wait.
+        assertEquals("x".repeat(78) + "aZ", screen("^[[=4h" + "x".repeat(79) + "Z^[[Da").row(0))
+        val u = Ansi(utf8 = true) { }
+        ("x".repeat(79) + "Z\u001b[Da").forEach { u.accept(it.code) }
+        assertEquals("x".repeat(78) + "aZ", String(u.chars, 0, 80))
+    }
+
+    /** BBS terminals (ANSI.SYS, SyncTERM) are on the next line as soon as column 80 is written. */
+    @Test
+    fun dosText_wrapsAtOnce() {
+        val full = "x".repeat(80)
+        assertEquals(listOf(full, "", "b"), screen("$full\r\nb").rows(3), "a line end after a full row leaves a blank row")
+        assertEquals(listOf(full, "b"), screen("$full\rb").rows(2), "a return")
+        assertEquals(listOf(full, "b"), screen("$full^[[Db").rows(2), "left, already at the edge")
+        assertEquals(listOf("b" + "x".repeat(79), ""), screen("$full^[[Ab").rows(2), "up")
+        assertEquals(listOf("x".repeat(79) + "b", ""), screen("^[[?7l${full}b").rows(2), "autowrap off")
+    }
+
+    /** SyncTERM's switch for boards that want the VT way: ESC [ = 4 h, and = 4 l back. */
+    @Test
+    fun dosText_canBeToldToWait() {
+        val full = "x".repeat(80)
+        assertEquals(listOf(full, "b"), screen("^[[=4h$full\r\nb").rows(2), "waits")
+        assertEquals(listOf(full, "", "b"), screen("^[[=4h^[[=4l$full\r\nb").rows(3), "and back")
+        assertEquals(listOf(full, "b"), screen("^[[=5h^[[=4l^[c$full\r\nb").rows(2), "forced")
     }
 
     /** DOS art fills a row, then skips blanks on the next one: the cursor has already wrapped by then. */
@@ -125,7 +148,7 @@ class AnsiSequencesTest {
         assertEquals(listOf(full, "   ab"), screen("$full^[[3Cab").rows(2))
         assertEquals(listOf(full, "   ab"), screen("$full^[[0m^[[3Cab").rows(2), "with a colour change between")
         assertEquals(listOf("x".repeat(79) + "b", ""), screen("^[[?7l$full^[[3Cb").rows(2), "autowrap off")
-        assertEquals(listOf(full, "b"), screen("$full\r\nb").rows(2), "no blank line after a full one")
+        assertEquals(listOf(full, "   b"), screen("^[[=4h$full^[[3Cb").rows(2), "waiting at the edge too")
         assertEquals(3 to 24, screen("^[[25;1H$full^[[3C").let { it.x to it.y }, "on the bottom line it scrolls")
     }
 
