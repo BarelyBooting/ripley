@@ -4,9 +4,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
+import android.view.WindowManager
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -241,6 +243,47 @@ class App10DeviceTest {
         val now = runBlocking { boards.profiles.first() }
         assertEquals(ssh, now[0])
         assertFalse(now[1].ssh)
+        // The outcome is the last line of the settings. It must not appear below the edge of the screen.
+        val done = hasText("Added 1 board", substring = true)
+        await("outcome in full view") {
+            compose.onAllNodes(done).fetchSemanticsNodes().singleOrNull()?.let { it.boundsInWindow.height >= it.size.height - 1 } == true
+        }
+    }
+
+    /** A Telnet board never had a host key, so its delete question does not say that one is kept. */
+    @Test
+    fun deleteQuestion_namesAHostKeyOnlyForSsh() {
+        val boards = listOf(
+            SavedBbs("s", "Safe", "bbs.example", 22, true, GraphicsMode.RIP_154, "guest"),
+            SavedBbs("t", "Plain", "bbs.example", 23, false, GraphicsMode.RIP_154),
+        )
+        runBlocking { BbsProfileStore(appContext).update { boards } }
+        compose.awaitHome()
+        for (b in boards) {
+            compose.onHomeNode(hasContentDescription("More for ${b.name}")).performClick()
+            compose.onNodeWithText("Delete…").performClick()
+            compose.awaitText("Delete ${b.name}?")
+            assertEquals(b.ssh, compose.textVisible("SSH host key", substring = true))
+            compose.onNode(hasText("Cancel")).performClick()
+        }
+    }
+
+    /** A keyboard the user lowered stays down when they leave the app and return: the window never asks for it. */
+    @Test
+    fun returningToTheApp_doesNotRaiseTheKeyboard() {
+        val state = compose.activity.window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE
+        assertEquals(WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED, state)
+    }
+
+    /** A line dropped at a password prompt: the bar says that it dropped, not how to type the password. */
+    @Test
+    fun dropAtAPasswordPrompt_isSaid() {
+        connect()
+        out!!.apply { write("\r\nPassword: ".toByteArray()); flush() }
+        compose.awaitText("Password prompt", substring = true)
+        out!!.close()
+        compose.awaitText("Remote disconnected", substring = true)
+        assertFalse(compose.textVisible("Password prompt", substring = true))
     }
 
     /** The real terminal view, drawn by the phone's graphics chip: art of solid blocks has no lines between its rows. */

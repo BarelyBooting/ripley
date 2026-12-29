@@ -3,10 +3,13 @@ package com.barelybooting.rip.ui
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -15,10 +18,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -75,14 +80,24 @@ fun BackupSection() {
         is BackupState.Imported -> BackupText.imported(s)
         is BackupState.Failed -> BackupText.failed(s.why)
     }
-    message?.let {
-        Text(
-            it,
-            color = if (state is BackupState.Failed || noPicker) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
-    }
+    message?.let { BackupMessage(it, state is BackupState.Failed || noPicker) }
     (state as? BackupState.Preview)?.let { PreviewDialog(it, onApply = { vm.apply(it) }, onCancel = vm::dismiss) }
+}
+
+/** The outcome, scrolled into view: it is the last line of the settings, and it appeared below the edge of the screen. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun BackupMessage(text: String, error: Boolean) {
+    val here = remember { BringIntoViewRequester() }
+    LaunchedEffect(text) {
+        withFrameNanos { } // laid out first, or there is nothing to scroll to
+        here.bringIntoView()
+    }
+    Text(
+        text,
+        color = if (error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.bringIntoViewRequester(here).semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }
 
 /** Everything the file would do, before it does any of it. */

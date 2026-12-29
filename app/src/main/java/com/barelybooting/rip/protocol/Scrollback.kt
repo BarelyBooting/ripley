@@ -22,7 +22,7 @@ class ScrollbackCopy(val cols: Int, val chars: CharArray, val fg: IntArray, val 
  * are short ([Cells.MAX_MARKS]) and leave with the line. A BBS clears the screen before most menus, so without the
  * clear case the history would lose nearly everything; a board that redraws the same screen in place adds it once.
  */
-class Scrollback(val cols: Int = Ansi.W, val rows: Int = Ansi.H, val capacity: Int = 1000) {
+class Scrollback(val cols: Int = Ansi.W, /** The grid's rows now. */ var rows: Int = Ansi.H, val capacity: Int = 1000) {
     private val chars = CharArray(capacity * cols)
     private val fg = IntArray(capacity * cols)
     private val bg = IntArray(capacity * cols)

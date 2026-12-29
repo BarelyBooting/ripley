@@ -229,4 +229,23 @@ class AnsiSequencesTest {
         assertEquals(listOf("two", "three"), screen("$five^[[1;1H^[[M").rows(2))
         for (c in "N|") assertEquals(listOf("one", "two"), screen("$five^[[1;1H^[[$c").rows(2), "$c")
     }
+
+    /** A RIP text window in small type: 31 lines fit, and none of them has scrolled away. */
+    @Test
+    fun fit_holdsAWindowTallerThanTheGrid() {
+        val a = screen("")
+        a.fit(31)
+        a.feed((1..31).joinToString("\r\n") { "line $it" })
+        assertEquals((1..31).map { "line $it" }, a.rows(31))
+        assertEquals(0, a.scrollback.size)
+        a.fit(0)
+        assertEquals(25, a.rows)
+        assertEquals((7..31).map { "line $it" }, a.rows(25), "the lines up to the cursor stay")
+        assertEquals(24, a.y)
+        assertEquals((1..31).map { "line $it" }, a.kept())
+        a.feed("\r\nmore")
+        assertEquals("more", a.row(24))
+        a.fit(3)
+        assertEquals(25, a.rows, "a small window leaves the grid as it is")
+    }
 }

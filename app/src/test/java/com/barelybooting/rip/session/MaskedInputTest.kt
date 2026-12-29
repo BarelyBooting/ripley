@@ -124,6 +124,7 @@ class MaskedInputTest {
                 val sent = Regex("""conn\?\.send\(|sendBytes\(""").find(body)?.range?.first ?: -1
                 if (told < 0 || sent < told) hits += "$f does not tell the gate in $name"
             }
+            if (count("if (s.log != null) order.catchUp()") != 2) hits += "text waits while saving in $name"
             if (count("conn?.send(") != 3) hits += "another way to send in $name"
         }
         if (name == "TerminalScreen.kt" &&
@@ -173,6 +174,8 @@ class MaskedInputTest {
         assertEquals(listOf("send does not tell the gate in $vm"), broken(vm, "stream.gate.userSends(masked = false)", ""))
         assertEquals(listOf("session file inputs in $vm"), broken(vm, "fun disconnect() {", "fun disconnect() {\n        s.board(1)"))
         assertEquals(listOf("another way to send in $vm"), broken(vm, "fun disconnect() {", "fun disconnect() {\n        conn?.send(b)"))
+        val waits = "order.rip(b)\n                        if (s.log != null) order.catchUp()"
+        assertEquals(listOf("text waits while saving in $vm"), broken(vm, waits, "order.rip(b)"))
         val screen = "TerminalScreen.kt"
         assertEquals(listOf("session file written in $screen"), broken(screen, "    var input by", "    log.textFromBoard(typed)\n    var input by"))
         assertEquals(listOf("hidden entry not reported in $screen"), broken(screen, "ReportMaskedEntry(vm, maskedOpen)", ""))

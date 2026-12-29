@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.4 (version code 1000499, closed test on Google Play)
+
+- Typing ahead in RIP 2.0 no longer leaves a menu without its prompt.
+- After switching a board to ANSI and back to RIP, its plain text screens show again.
+- RIP pages in small type keep their first lines.
+- A RIP button whose command already ends in Enter sends it once, not twice.
+- Coming back to the app leaves a lowered keyboard down.
+- A line dropped at a password prompt says "Remote disconnected".
+- The result of a backup or restore is scrolled into view, and deleting a Telnet board no longer mentions an SSH host key.
+
 ## 1.0.3 (version code 1000399, closed test on Google Play)
 
 - Old BBS text wraps as soon as the last column is written, as BBS terminals do. Lines of exactly 80 characters, and menus built from them, line up. UTF-8 boards keep the modern behaviour.

@@ -105,8 +105,9 @@ class NativeRipCaretCommandTest {
 
     @Test
     fun caretM_becomesCarriageReturn() {
-        // Region text "R^M": the terminal sends R, CR (from ^M) and then the region's own terminating CR.
-        assertEquals("R\r\r", hostFor("R^M"))
+        // One Enter, not two: a second one would answer the board's next prompt with an empty line.
+        assertEquals("R\r", hostFor("R^M"))
+        assertEquals("R\r\r", hostFor("R^M^M"))
     }
 
     @Test

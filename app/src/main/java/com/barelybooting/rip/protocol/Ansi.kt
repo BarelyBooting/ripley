@@ -12,7 +12,7 @@ import kotlin.math.min
  */
 class Ansi(
     val cols: Int = W,
-    val rows: Int = H,
+    rows: Int = H,
     utf8: Boolean = false,
     private val reply: (String) -> Unit,
 ) {
@@ -20,6 +20,9 @@ class Ansi(
         /** The default grid, and the one RIP screens always use. */
         const val W = 80
         const val H = 25
+
+        /** The most lines a RIP text window has: 43 in RIPscrip 1.54, 60 in 2.0. */
+        private const val MAX_WINDOW = 60
 
         /** Sixteen DOS colours as ARGB. */
         val COLORS: IntArray = intArrayOf(
@@ -81,11 +84,20 @@ class Ansi(
         require(cols in 2..1000 && rows in 2..1000) { "grid $cols x $rows" }
     }
 
+    /** The rows the board was told of. [fit] can add some for a while. */
+    private val base = rows
+
+    var rows: Int = rows
+        private set
+
     /** One entry per cell. [ext] and [Cells.TAIL] are for UTF-8 boards only: see [Cells]. */
-    val chars = CharArray(cols * rows)
-    val fg = IntArray(cols * rows)
-    val bg = IntArray(cols * rows)
-    private val extCells: Array<String?>? = if (utf8) arrayOfNulls(cols * rows) else null
+    var chars = CharArray(cols * rows)
+        private set
+    var fg = IntArray(cols * rows)
+        private set
+    var bg = IntArray(cols * rows)
+        private set
+    private var extCells: Array<String?>? = if (utf8) arrayOfNulls(cols * rows) else null
     val ext: Array<String?>? get() = if (extUsed) extCells else null
     var x = 0
     var y = 0
@@ -150,6 +162,32 @@ class Ansi(
         if (extUsed) extCells?.fill(null, a, b)
     }
 
+    /**
+     * Makes room for a RIP text window of [window] lines, which in small type can have more than the grid; 0 for none.
+     * Without it the window's first lines scrolled away before the board stopped for a full page. The grid never gets
+     * smaller than it began, and going back keeps the lines up to the cursor.
+     */
+    fun fit(window: Int) {
+        val to = max(base, min(window, MAX_WINDOW))
+        if (to == rows) return
+        if (y >= to) {
+            scrollUp(0, rows - 1, y - to + 1, keep = true)
+            y = to - 1
+        }
+        val old = rows * cols
+        val now = to * cols
+        rows = to
+        scrollback.rows = to
+        chars = chars.copyOf(now)
+        fg = fg.copyOf(now)
+        bg = bg.copyOf(now)
+        extCells = extCells?.copyOf(now)
+        if (now > old) clear(old, now)
+        top = 0
+        bottom = to - 1
+        sy = min(sy, to - 1)
+    }
+
     /** A copy of the kept lines and the current screen. */
     fun history(): ScrollbackCopy = scrollback.copyWith(chars, fg, bg, ext)
 
@@ -179,7 +217,7 @@ class Ansi(
         System.arraycopy(chars, from, chars, to, n)
         System.arraycopy(fg, from, fg, to, n)
         System.arraycopy(bg, from, bg, to, n)
-        if (extUsed && extCells != null) System.arraycopy(extCells, from, extCells, to, n)
+        extCells?.takeIf { extUsed }?.let { System.arraycopy(it, from, it, to, n) }
     }
 
     /** Rows [a]..[b] move up by [count]. Lines that leave the top of the screen are kept when [keep] is set. */
