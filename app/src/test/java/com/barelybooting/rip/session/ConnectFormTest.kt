@@ -103,4 +103,10 @@ class ConnectFormTest {
         assertEquals("ANSI only", ConnectForm.advancedSummary(GraphicsMode.ANSI_ONLY, "", TermSize.S80X25, Charset.CP437))
         assertEquals("RIP 1.54 graphics", ConnectForm.advancedSummary(GraphicsMode.RIP_154, "", TermSize.S132X50), "the size in use")
     }
+
+    @Test
+    fun theSummarySaysWhichButtonFailed() {
+        assertEquals("Not saved: check the highlighted fields.", ConnectForm.summaryError(saving = true))
+        assertEquals("Not connected: check the highlighted fields.", ConnectForm.summaryError(saving = false))
+    }
 }

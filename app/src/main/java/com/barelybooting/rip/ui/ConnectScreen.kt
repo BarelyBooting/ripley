@@ -110,12 +110,12 @@ fun ConnectScreen(
     if (password.isNotEmpty()) SecureWindow()
 
     // The first bad field takes focus (and scrolls into view) and a summary appears beside the button.
-    fun validated(): SavedBbs? {
+    fun validated(saving: Boolean = false): SavedBbs? {
         val r = ConnectForm.validate(host, port, user, ssh, graphics, size, charset)
         hostError = r.hostError
         portError = r.portError
         userError = r.userError
-        formError = if (r.profile == null) ConnectForm.SUMMARY_ERROR else null
+        formError = if (r.profile == null) ConnectForm.summaryError(saving) else null
         when (r.firstInvalid) {
             FormField.HOST -> runCatching { hostFocus.requestFocus() }
             FormField.PORT -> runCatching { portFocus.requestFocus() }
@@ -337,7 +337,7 @@ fun ConnectScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             OutlinedButton(
-                onClick = { validated()?.let(onSave) },
+                onClick = { validated(saving = true)?.let(onSave) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             ) {
                 Text("Save")
