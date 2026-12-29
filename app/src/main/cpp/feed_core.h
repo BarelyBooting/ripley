@@ -48,7 +48,10 @@ void feed_begin(rip_state_t *s, comp_context_t *ctx, uint8_t *fb);
  * constants were lowered: worst legitimate corpus file PRELOG.RIP uses 0.68 M units against 4 M initial credit (the
  * corpus maximum was 8 % of the old allowance); tests/sec/work_bound_test.c measures the hostile cost per MB and per
  * 4096-byte call. Was 8000000 / 64 / 32000000. */
-#define FEED_WORK_INITIAL 4000000
+/* 2026-12-28: the starting credit was 4000000. A fill of the whole screen costs about 460000, so a small file with nine
+ * of them ran dry and its last fill stopped half-way; 3 of 1791 real screens did. The rate per byte and the ceiling,
+ * which bound a hostile stream, are unchanged, and tests/sec/work_bound_test.c passes with the same bounds. */
+#define FEED_WORK_INITIAL 8000000
 #define FEED_WORK_PER_BYTE 32
 #define FEED_WORK_MAX 16000000
 /* Idle time after which the credit is restored to FEED_WORK_INITIAL (feed_core.c, recovery after a hostile burst). */

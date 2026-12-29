@@ -120,7 +120,7 @@ static void run_stream(const char *name, unit_fn fn, size_t bytes) {
     memset(fb, 0, sizeof fb);
     const char *bar = "\r\n!|*|v00000HR9W|c0F|B0000AAAA\r\n";
     feed_bytes(&state, &ctx, (const uint8_t *)bar, strlen(bar));
-    int lit = 0; for (size_t i = 0; i < sizeof fb; i++) lit += fb[i] != 0;
+    int lit = 0; for (size_t i = 0; i < sizeof fb; i++) lit += fb[i] == 247;   /* the bar, in the default fill colour 7; |* alone leaves 240 */
     snprintf(d, sizeof d, "%s: valid bar renders after the stream (%d pixels)", name, lit);
     check(lit > 0, "recovery", d);
     free(o.b); free(warm.b);

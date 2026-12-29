@@ -1,7 +1,16 @@
 # Changelog
 
-## Unreleased
+## 1.0.3 (version code 1000399, closed test on Google Play)
 
+- Old BBS text wraps as soon as the last column is written, as BBS terminals do. Lines of exactly 80 characters, and menus built from them, line up. UTF-8 boards keep the modern behaviour.
+- RIP 1.54: a filled slice whose start angle is larger than its end angle is drawn as RIPterm 1.54 draws it. The wrong half was drawn, and the fills next to it could flood the screen.
+- RIP 1.54: a fill bounded by black no longer runs out over parts of the screen where nothing has been drawn yet, and those parts change when a board changes colour 0.
+- RIP 1.54: fills go where RIPterm 1.54's fills go. Dotted and black fills could get through gaps that stop them in RIPterm, and then the screen filled up with one colour.
+- RIP 1.54: curves, circles and ovals match RIPterm's pixel for pixel. They were a pixel off in places, and fills leaked there. Very flat ovals are drawn; they were missing.
+- RIP 1.54: polygons with more than 192 points are drawn. Many converted pictures have black outlines made of them; the outlines were missing and one colour ran over the whole screen.
+- RIP 1.54: small files with nine or more fills of the whole screen are drawn to the end.
+- RIP 1.54: bars and rectangles whose corners are given in the other order are drawn. They were missing.
+- RIP 1.54: empty lines in a picture file no longer push the lower part of the picture up too far.
 - RIP 2.0: button labels stand where RIPterm 2.30 puts them. They were 2 to 4 pixels too low.
 - RIP 2.0: the plain 8x8 graphics font has upright strokes two pixels wide, like RIPterm's. The letters are still our own.
 

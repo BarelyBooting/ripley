@@ -95,7 +95,7 @@ def shapes_stream():
     pts = [
         (10, 11, 255), (100, 57, 255),  # line endpoints
         (30, 34, 244), (20, 22, 244), (40, 45, 244),  # bar interior and corners
-        (19, 22, 0), (41, 45, 0), (30, 46, 0),  # just outside the bar
+        (19, 22, 240), (41, 45, 240), (30, 46, 240),  # just outside the bar: empty screen is slot 0
         (200, 68, 250),  # single pixel
     ]
     return data, pts

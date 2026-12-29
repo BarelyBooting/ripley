@@ -17,6 +17,7 @@
  * passes its time bound is stopped there and reported FAIL (so the run on unbounded code ends in bounded time too).
  *   longcmd   one RIP command that never ends; longtext one text command that never ends (parse-buffer growth)
  *   flood-bytewise  the flood stream fed one byte per call (no frame boundaries at all)
+ *   polygon   filled polygons of 512 points, every edge from top to bottom
  * Recovery: for each legitimate file given, after 256 KB of hostile fills and a pause of FEED_IDLE_REFILL_MS, the file
  * renders exactly as on a fresh session. No files = COULD-NOT-RUN (counted as a failure, never a pass).
  * Output: PASS / FAIL / INFO lines. Exit 0 all pass, 1 any fail.
@@ -106,10 +107,16 @@ static void unit_longtext(buf_t *o, int i) {
     if (i == 0) put(o, "!|Y0A000A00|@0000");
     put(o, "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW");
 }
+/* Patch item 30: a filled polygon with as many points as are allowed, every edge crossing the whole height. */
+static void unit_polygon(buf_t *o, int i) {
+    put(o, "!|S01"); putmn(o, 1 + i % 14); put(o, "|p"); putmn(o, 512);
+    for (int k = 0; k < 512; k++) { putmn(o, (k * 37) % 640); putmn(o, (k & 1) ? 349 : 0); }
+    put(o, "\r\n");
+}
 typedef void (*unit_fn)(buf_t *, int);
-static const unit_fn UNITS[] = { unit_flood, unit_erase, unit_polyline, unit_text, unit_nested, unit_longcmd, unit_longtext };
-static const char *NAMES[] = { "flood", "erase", "polyline", "text", "nested", "longcmd", "longtext" };
-#define NKINDS 7
+static const unit_fn UNITS[] = { unit_flood, unit_erase, unit_polyline, unit_text, unit_nested, unit_longcmd, unit_longtext, unit_polygon };
+static const char *NAMES[] = { "flood", "erase", "polyline", "text", "nested", "longcmd", "longtext", "polygon" };
+#define NKINDS 8
 
 static int fails;
 static void check(bool ok, const char *what, const char *detail) {

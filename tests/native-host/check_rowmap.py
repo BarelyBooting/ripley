@@ -11,7 +11,7 @@ Driven both ways on 2026-12-12: the harness built from ri-integrate-1212 (6a5f0d
 (text window, pixel rows, source-row line); the harness from ri-render-1212 passes all five. Checks 3 and 4
 are guards that pass on both. Checks 6-11 (ri-render2-1212, patches 8-12) FAIL on the ri-touch-1212 (746989a)
 harness and pass on ri-render2-1212. Checks 12-22 (patches 16-21, 2026-12-27) FAIL on the 0.9.2 harness except the
-guard 15, and pass here. Lines are PASS / FAIL / COULD-NOT-RUN; exit 1 on any FAIL.
+guard 15, and pass here. Checks 24 to 34 (2026-12-28) FAIL on 1.0.2 and pass here. Lines are PASS / FAIL / COULD-NOT-RUN; exit 1 on any FAIL.
 """
 import os
 import subprocess
@@ -148,16 +148,17 @@ else:
     on = fb[sc(200) * W + 200] == 255
     report(above == 0 and on, "bezier count: cnt=1 is one straight segment on row 200", f"{above} lit pixels above, mid lit={on}")
 
-# 7. RIP_BEZIER interior points truncate just below exact integers, ends exact (RIPterm 1.54 capture, DRAGON02
-#    with W00, prefix 198: the vertical curve Z7Z2O7Z2L7Z2I7Z2F1E lies on x 286 between its end points at
-#    x 287). Source rows 89..95 must be lit at x 286 and not at x 287.
+# 7. RIP_BEZIER points are cut off to whole pixels, and a sum that comes out a hair short lands one pixel lower. The curve
+#    Z7Z2O7Z2L7Z2I7Z2F1E runs along x 287; drawn alone in RIPterm 1.54 (2026-12-28) it lights x 286 in all rows 89 to 95
+#    and x 287 in rows 89, 90, 91, 94 and 95. Until then this check wanted no pixel on x 287, read off a screen of
+#    DRAGON02 (prefix 198) where a neighbour covers that column.
 fb = render("bezier286", ["|*", "|c0F", "|Z7Z2O7Z2L7Z2I7Z2F1E"])
 if fb is None:
     report(None, "bezier truncation", "harness failed")
 else:
     c286 = [y for y in range(89, 96) if fb[sc(y) * W + 286] == 255]
     c287 = [y for y in range(89, 96) if fb[sc(y) * W + 287] == 255]
-    report(len(c286) == 7 and not c287, "bezier truncation: x=287 curve drawn on x 286 in rows 89-95", f"x286 rows {c286}, x287 rows {c287}")
+    report(len(c286) == 7 and c287 == [89, 90, 91, 94, 95], "bezier truncation: x=287 curve on x 286 and x 287 as in RIPterm", f"x286 rows {c286}, x287 rows {c287}")
 
 # 8. RIP_BUTTON labels use the current stroke font (RIPterm 1.54 captures MSG5, DRAGON02): with Triplex
 #    size 4 the label 'I' is taller than any glyph of the 8x16 bitmap font RIPlib used.
@@ -385,6 +386,186 @@ for ch, seeds in SEEDS.items():
         if fb is None or src(fb, 20, 20) != 0 or src(fb, 300 + sx, ty + 60 - sy) != 12:
             missed.append((ch, sx, sy))
 report(not missed, "Bold letters: common fill seeds stay inside the letter", f"missed (letter, x, height): {missed}")
+
+# 24. Angles given the wrong way round, as RIPterm 1.54 draws them (own document): a pie slice swaps them, so 180 to 0 is
+#     the upper half and 270 to 90 the left one; an arc runs on through 0. 360 as the start of a slice is 0.
+R24 = 30
+for label, cmd, extra in (("round", "I", ""), ("oval", "i", mn(24))):
+    bad = []
+    for a, b, inside in ((180, 0, "up"), (0, 180, "up"), (360, 180, "up"), (180, 360, "down"), (270, 90, "left"), (90, 270, "left")):
+        fb = render(f"slice{label}{a}-{b}", [FULL, "|c0F", "|S0102", f"|{cmd}" + mn(300) + mn(150) + mn(a) + mn(b) + mn(R24) + extra])
+        got = None if fb is None else {n for n, (x, y) in {"up": (300, 140), "down": (300, 160), "left": (285, 150), "right": (315, 150)}.items()
+                                       if all(src(fb, x + (3 if n in ("up", "down") else 0) * s, y + (3 if n in ("left", "right") else 0) * s) == 2 for s in (-1, 1))}
+        if got != {inside}:
+            bad.append((a, b, got))
+    report(not bad, f"pie slice, {label}: a start larger than the end swaps the two", f"wrong: {bad}")
+bad = []
+for cmd, extra in (("A", ""), ("V", mn(24))):
+    fb = render(f"arc{cmd}", [FULL, "|c0F", f"|{cmd}" + mn(300) + mn(150) + mn(270) + mn(90) + mn(R24) + extra])
+    if fb is None or src(fb, 330, 150) != 15 or src(fb, 270, 150) != 0:
+        bad.append(cmd)
+report(not bad, "arc: a start larger than the end runs on through 0", f"wrong: {bad}")
+
+# 25. Screen that nothing has been drawn on is colour 0, as in RIPterm 1.54 (own documents): it stops a fill whose border
+#     is 0, a fill cannot start on it, and it follows a change of colour 0. No |* here: |* paints the screen.
+box = ["|c0F", "|S0103", "|B" + mn(60) + mn(40) + mn(200) + mn(120), "|S0104"]
+fb = render("emptyborder", box + ["|F" + mn(100) + mn(80) + "00"])
+fb2 = render("emptyseed", box + ["|F" + mn(400) + mn(200) + "00"])
+if fb is None or fb2 is None:
+    report(None, "empty screen", "harness failed")
+else:
+    report(src(fb, 100, 80) == 4 and src(fb, 400, 200) == 0, "empty screen: stops a fill with border 0",
+           f"box {src(fb, 100, 80)}, outside {src(fb, 400, 200)}")
+    report(src(fb2, 100, 80) == 3 and src(fb2, 400, 200) == 0, "empty screen: a fill with border 0 does not start on it",
+           f"box {src(fb2, 100, 80)}, outside {src(fb2, 400, 200)}")
+    report(set(fb) == {240, 244}, "empty screen: every pixel is a RIP colour, so palette changes reach it", f"frame values {sorted(set(fb))}")
+
+# 26. Oval outlines, pixel for pixel as RIPterm 1.54 draws them (own ovals): per row below the centre, first and last
+#     column of the lower right quarter. 20 x 9 and 13 x 7 have a pixel that depends on the cut-off ratio of the radii,
+#     8 x 1 has tips that fall short, 0 x 6 and 9 x 0 are drawn with a radius of 1.
+def quarter(fb, cx, cy):
+    out = {}
+    for y in range(0, 40):
+        xs = [x for x in range(0, 60) if src(fb, cx + x, cy + y) == 15]
+        if xs:
+            out[y] = (min(xs), max(xs))
+    return out
+
+
+OVALS = {
+    (20, 9): {0: (20, 20), 1: (20, 20), 2: (19, 19), 3: (19, 19), 4: (18, 18), 5: (16, 17), 6: (14, 15), 7: (12, 13), 8: (7, 11), 9: (0, 6)},
+    (13, 7): {0: (13, 13), 1: (13, 13), 2: (12, 12), 3: (12, 12), 4: (10, 11), 5: (9, 9), 6: (5, 8), 7: (0, 4)},
+    (8, 1): {0: (6, 6), 1: (0, 5)},
+    (0, 6): {0: (1, 1), 1: (1, 1), 2: (1, 1), 3: (1, 1), 4: (1, 1), 5: (1, 1), 6: (0, 0)},
+    (9, 0): {0: (7, 7), 1: (0, 6)},
+}
+bad = []
+for (rx, ry), want in OVALS.items():
+    fb = render(f"oval{rx}x{ry}", [FULL, "|c0F", "|O" + mn(300) + mn(150) + "00A0" + mn(rx) + mn(ry)])
+    got = None if fb is None else quarter(fb, 300, 150)
+    if got != want:
+        bad.append((rx, ry, got))
+report(not bad, "ovals: outlines as RIPterm draws them", f"wrong: {bad}")
+fb = render("flatoval", [FULL, "|c0F", "|O" + mn(300) + mn(150) + "00A0" + mn(20) + mn(0), "|S0104", "|F" + mn(310) + mn(150) + "0F"])
+report(fb is not None and src(fb, 310, 150) == 4 and src(fb, 300, 100) == 0, "ovals: a fill inside a flat oval stays inside",
+       "harness failed" if fb is None else f"inside {src(fb, 310, 150)}, outside {src(fb, 300, 100)}")
+
+# 27. Bezier curves with one coordinate constant: where the sum comes out a hair short, RIPterm lands one pixel lower
+#     (own curves; the columns are read off RIPterm 1.54).
+CURVES = {
+    (56, (53, 58, 102, 68), 50): [53, 54, 55, 56, 58, 59, 60, 68, 72, 73, 74, 75, 76, 77, 78, 79, 80],
+    (62, (192, 161, 122, 201), 50): [154, 155, 157, 159, 160, 161, 162, 163, 164, 168, 169, 170, 171, 172, 173, 174, 175, 179, 180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 191, 192, 199, 200, 201],
+    (87, (283, 314, 253, 292), 50): [278, 279, 280, 282, 283, 284, 285, 286, 288, 289, 290, 291, 292],
+}
+bad = []
+for (x, ys, n), want in CURVES.items():
+    fb = render(f"curve{x}", [FULL, "|c0F", "|Z" + "".join(mn(x) + mn(y) for y in ys) + mn(n)])
+    got = None if fb is None else sorted(y for y in range(0, 340) if src(fb, x, y) == 15)
+    if got != want:
+        bad.append((x, got))
+report(not bad, "Bezier rounding: the rows that reach the curve's own column", f"wrong: {bad}")
+
+# 28. How a fill gets from one row to the next. A chamber with one-pixel openings in its ceiling: a dotted fill on a black
+#     ground passes only where the pattern puts a dot, a row the pattern leaves empty is always entered, a solid fill
+#     always passes, and any fill passes on a coloured ground.
+def chamber(name, style, ground, column, row):
+    g = f"|S01{mn(ground)}"
+    fb = render(name, [FULL, "|S010F", "|B" + mn(0) + mn(0) + mn(639) + mn(349), g,
+                       "|B" + mn(column - 6) + mn(row + 1) + mn(column + 12) + mn(row + 9),          # the chamber with the seed
+                       "|B" + mn(column - 9) + mn(row - 8) + mn(column) + mn(row),                   # touches it in columns -6 to 0
+                       "|S010F", "|B" + mn(column - 9) + mn(row + 1) + mn(column - 1) + mn(row + 9)]  # leaves only `column`
+                + [f"|S{mn(style)}04", "|F" + mn(column + 6) + mn(row + 5) + "0F"])
+    return None if fb is None else any(src(fb, x, y) == 4 for x in range(column - 9, column - 1) for y in range(row - 7, row))
+
+
+bad = []
+for column in range(200, 208):
+    for row in range(100, 108):
+        odd = row % 2
+        dot = column % 4 in ((2, 3) if odd else (0, 1))
+        for style, ground, want in ((9, 0, dot), (1, 0, True), (9, 1, True), (10, 0, bool(odd) or column % 8 == (0 if row % 4 == 0 else 4))):
+            if chamber("chamber", style, ground, column, row) != want:
+                bad.append((style, ground, column, row))
+report(not bad, "fill: enters a touching row only where the pattern still has something to change", f"{len(bad)} of 256 wrong, first {bad[:4]}")
+fb = render("seedrow", [FULL, "|c0F", "|R" + mn(100) + mn(100) + mn(120) + mn(110), "|c04", line_cmd(101, 105, 119, 105),
+                        "|S0104", "|F" + mn(110) + mn(105) + "0F"])
+report(fb is not None and src(fb, 110, 102) == 4 and src(fb, 110, 108) == 4, "fill: starts even on a row that already has its colour",
+       "harness failed" if fb is None else f"above {src(fb, 110, 102)}, below {src(fb, 110, 108)}")
+
+# 29. A fill in the background colour does not turn round (own chart): in a U seeded in one arm it reaches the bottom of the
+#     other arm and stays out of it; a red fill goes all the way. A fork away from the seed is filled either way.
+def u_shape(colour):
+    return render(f"turn{colour}", [FULL, "|S0109", "|B" + mn(0) + mn(0) + mn(639) + mn(349), "|S0102",
+                                    "|B" + mn(110) + mn(120) + mn(120) + mn(160), "|B" + mn(110) + mn(161) + mn(150) + mn(170),
+                                    "|B" + mn(130) + mn(120) + mn(150) + mn(160),                                      # U
+                                    "|B" + mn(210) + mn(140) + mn(250) + mn(160), "|B" + mn(210) + mn(110) + mn(218) + mn(139),
+                                    "|B" + mn(240) + mn(110) + mn(250) + mn(139), f"|S01{mn(colour)}",                 # fork
+                                    "|F" + mn(115) + mn(140) + mn(9), "|F" + mn(230) + mn(150) + mn(9)])
+
+
+for colour, far in ((0, 2), (4, 4)):
+    fb = u_shape(colour)
+    got = None if fb is None else (src(fb, 115, 125), src(fb, 140, 165), src(fb, 140, 140), src(fb, 214, 115), src(fb, 245, 115), src(fb, 300, 140))
+    want = (colour, colour, far, colour, colour, 9)
+    report(got == want, f"fill in colour {colour}: {'does not turn round' if far == 2 else 'turns round'} a corner", f"got {got}, expected {want}")
+
+# 30. RIP_BAR and RIP_RECTANGLE take their corners in any order (own document).
+bad = []
+for x0, y0, x1, y1 in ((120, 60, 180, 20), (180, 20, 120, 60), (180, 60, 120, 20)):
+    box = mn(x0) + mn(y0) + mn(x1) + mn(y1)
+    want = mn(120) + mn(20) + mn(180) + mn(60)
+    for cmd in "BR":
+        if render("corners", [FULL, "|c0F", "|S0104", f"|{cmd}{box}"]) != render("corners", [FULL, "|c0F", "|S0104", f"|{cmd}{want}"]):
+            bad.append((cmd, x0, y0, x1, y1))
+report(not bad, "bars and rectangles: swapped corners draw the same box", f"wrong: {bad}")
+
+# 31. Empty lines over a picture (own document, sent to RIPterm 1.54 over the serial line): the window of rows 288 to 343
+#     has room for 6 of its 8-row lines, so 5 empty lines move nothing and 9 scroll it by 4 lines, 32 rows.
+marks = ["|*", "|w0010271610", "|c0F", line_cmd(20, 280, 80, 280), line_cmd(20, 325, 80, 325)]
+bad = []
+for n, want in ((1, [280, 325]), (5, [280, 325]), (6, [280, 317]), (9, [280, 293])):
+    fb = render(f"blank{n}", marks[:-1] + [marks[-1] + "\r\n" * n] + ["|c0C|X" + mn(600) + mn(10)])
+    got = None if fb is None else [y for y in range(270, 345) if src(fb, 50, y) == 15]
+    if got != want:
+        bad.append((n, got))
+report(not bad, "empty lines: the text window over a picture scrolls as far as in RIPterm", f"wrong (lines, rows): {bad}")
+
+# 32. Polygons of up to 512 points, the most the 1.54 text allows (own shapes: points along the edge of a box). RIPterm
+#     1.54 draws up to 255 like this and reads past its own buffer from 256 on, which RIPley does not repeat.
+def edge_points(x, y, w, h, n):
+    out = []
+    for i in range(n):
+        t = i * 2 * (w + h) // n
+        out.append((x + t, y) if t < w else (x + w, y + t - w) if t < w + h
+                   else (x + w - (t - w - h), y + h) if t < 2 * w + h else (x, y + h - (t - 2 * w - h)))
+    return out
+
+
+bad = []
+for n in (192, 193, 255, 256, 495, 512):
+    for cmd in "pPl":
+        cmd_line = f"|{cmd}{mn(n)}" + "".join(mn(a) + mn(b) for a, b in edge_points(100, 100, 120, 60, n))
+        fb = render("points", [FULL, "|c0F", "|S0104", cmd_line])
+        got = None if fb is None else (src(fb, 160, 100), src(fb, 220, 130), src(fb, 160, 160), src(fb, 160, 130), src(fb, 90, 130))
+        if got != (15, 15, 15, 4 if cmd == "p" else 0, 0):
+            bad.append((n, cmd, got))
+report(not bad, "polygons: 192 to 512 points are drawn", f"wrong: {bad}")
+
+# 33. Fourteen fills of the whole screen, one after the other, all finish (the work budget must leave room for real files).
+fb = render("fills", [FULL, "|c0F"] + [f"|S01{mn(1 + i % 9)}|F" + mn(320) + mn(175) + mn(15) for i in range(14)])
+got = None if fb is None else (src(fb, 0, 0), src(fb, 639, 349))
+report(got == (5, 5), "fills: fourteen full screens in one small file are finished", f"corners {got}")
+
+# 34. Filling of polygons: per source row, x is cut off towards the upper end of the edge (own triangles in RIPterm 1.54).
+#     On the edge from (32,51) to (35,76) the filling reaches x 32 in rows 56 to 59, one pixel outside the outline.
+#     Which corner comes first makes no difference.
+bad = []
+for tri in ([(32, 51), (35, 76), (90, 60)], [(35, 76), (32, 51), (90, 60)], [(90, 60), (32, 51), (35, 76)]):
+    fb = render("triangle", [FULL, "|c0F", "|S0104", "|p" + mn(3) + "".join(mn(a) + mn(b) for a, b in tri)])
+    got = None if fb is None else [min(x for x in range(W) if src(fb, x, y)) for y in (55, 56, 59, 60, 63, 64)]
+    if got != [32, 32, 32, 33, 33, 33]:
+        bad.append((tri[0], got))
+report(not bad, "polygons: the filling ends where RIPterm's does", f"first x in rows 55, 56, 59, 60, 63, 64: {bad}")
 
 print(f"PASS {results['PASS']}  FAIL {results['FAIL']}  COULD-NOT-RUN {results['COULD-NOT-RUN']}")
 sys.exit(1 if results["FAIL"] or results["COULD-NOT-RUN"] else 0)

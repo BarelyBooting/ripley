@@ -19,7 +19,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Longest command body held at once. Equals RIPlib's cmd_buf (ripscrip.h, 1024 bytes). */
+/* Longest command body held at once. A longer command with 2-digit coordinates is passed on as it comes
+ * (rule 15); RIPlib's own cmd_buf (ripscrip.h) holds 2304 bytes. */
 #define CS_CMD_MAX 1024
 /* Largest value two MegaNum digits can carry (RIPlib's fixed coordinate field). */
 #define CS_MAX_VALUE 1295

@@ -128,9 +128,18 @@ wrote and ran in RIPterm; "screens" are other RIP files compared privately, whic
 | Fill patterns 2 to 11, and their phase | Own document with every style as a bar; every pixel fits an 8x8 cell. Eight screens agree | Followed |
 | Lines run from the upper end to the lower end | Own document and many screens | Followed. This closed the leaks through curved outlines |
 | A fill does not enter a gap one pixel wide at the left or right screen edge | Two screens, one for each side | Followed |
-| A patterned fill crossing solid pixels of its own colour | Two screens that disagree | Not changed |
+| How a fill gets from one row to the next | Own documents, 700 small chambers in RIPterm 1.54 (2026-12-28), with every fill style: a touching row is entered only if a pixel where the two rows touch differs from what the pattern puts there. Rows the pattern leaves empty are always entered, and the row the fill starts in is always painted. This settles the patterned fill over solid pixels of its own colour, where two screens seemed to disagree | Followed |
+| A fill in the background colour does not turn round a corner | Own documents: nine shapes with seven styles and borders, and one screen | Followed |
 | Circles are 0.775 times as high as wide | Own documents: radius 40 is 31 high, radius 30 is 23 high; 10 of 11 screens with circles moved closer and the other did not change | Followed |
-| Shape of circles, ovals and arcs | Own documents: outlines of six shapes match pixel for pixel | Followed |
+| Shape of circles, ovals and arcs | Own documents: 316 outlines with radii from 1 to 310 match pixel for pixel (2026-12-28; before that, six shapes). RIPterm keeps the ratio of the squared radii as a whole number of hundredths. A radius of 0 counts as 1 | Followed |
+| Points of a curve (`\|Z`) | Own documents: 272 curves match pixel for pixel (2026-12-28). RIPterm rounds in the way of an x87 processor, and RIPley repeats that with whole numbers | Followed |
+| Straight sides of a pie slice | Own document, 30 sides: both offsets are rounded down | Followed. The filling still differs by a pixel along some slanted sides |
+| Filled polygons | Own documents: 140 random polygons with 3 to 30 points match pixel for pixel (2026-12-28). The filling follows the outline from the upper end of each edge and may stand one pixel outside it | Followed |
+| Polygons with many points | Own documents: RIPterm draws up to 255 points and reads past its buffer from 256 on. The 1.54 text allows 512, and pictures with up to 495 exist | Up to 255 as RIPterm; 256 to 512 are drawn whole |
+| Bars and rectangles with swapped corners | Own document: drawn like the others | Followed |
+| Empty lines between the commands of a picture | Own document sent over the line: each moves the cursor of the text window by 8 rows, and at the bottom the window scrolls by 8 | Followed until the window shows its first character. From then on a line is as high as our letters, 14 rows |
+| Filled slices (`\|I`, `\|i`) whose start angle is larger than the end angle | Own document with nine pairs of angles, sent over the line and played from a file, and one screen: the two angles are swapped, so 180 to 0 is the upper half. Arcs are not swapped. RIPterm 2.30 does not swap either, so RIP 2.0 stays as it was | Followed |
+| Screen nothing has been drawn on is colour 0 | Own documents: it stops a fill with border 0, and a new colour 0 changes it | Followed |
 | Button faces are solid whatever the fill style | Several screens | Followed |
 | Size and frame of buttons | Own documents: a button made from an icon or from the copied picture has the size of that picture, whatever the style and the corners say. Bevel and recess lie around the box, chisel and sunken edge inside it | Followed |
 | The last number of `\|c`, `\|S`, `\|X`, `\|C` and `\|F` one digit short | One login screen, run in RIPterm 1.54: `\|c1` is colour 1 | Followed |
@@ -144,7 +153,6 @@ wrote and ran in RIPterm; "screens" are other RIP files compared privately, whic
 - A copied picture that is put back at another height can be one row off.
 - Rectangles and polygons ignore the line thickness.
 - Coordinates are not relative to the viewport.
-- RIPterm stops some very complicated fills early because it runs out of memory. RIPley finishes them.
 
 ## Your own fonts and icons
 
