@@ -1392,20 +1392,22 @@ class Rip2Engine(
     private fun buttonLabel(b: Rip2ButtonStyle, label: String, hotkey: Int, l: Int, t: Int, r: Int, m: Int, bevel: Int) {
         val st = style.copy(vertical = false, align = 0)
         val size = text.measure(st, label)
-        // The capitals are centred, or with flag 8192 the capitals and the descenders.
-        val low = if (b.flags and 8192 != 0) size.drop else size.base
+        // The capitals are centred, or with flag 8192 the capitals and the descender, if the label has one. Measured in
+        // RIPterm 2.30 (tests/rip2/scenes_i.py): one pixel left of and above the middle, higher in a stretched frame.
+        val tail = b.flags and 8192 != 0 && label.any { it in DESCENDERS }
+        val up = if (height == env.worldH) 0 else 2
         val inset = if (b.flags and 8 != 0) 20 else 10
         var x = when {
             b.flags2 and 8 != 0 -> l + inset
             b.flags2 and 16 != 0 -> r - inset - size.width + 1
-            else -> l + (r - l + 1 - size.width) / 2
+            else -> l + (r - l - size.width) / 2
         }
-        var y = t + (m - t + 1 - size.cap - low) / 2
+        var y = t + (m - t - text.middle(st, size, tail)) / 2 - up
         when (b.orient) {
-            0 -> y = t - bevel - size.drop - LABEL_GAP + 2
-            1 -> x = l - bevel - size.width - LABEL_GAP
+            0 -> y = t - bevel - size.base - LABEL_GAP + 1 - 2 * up
+            1 -> x = l - bevel - size.width - LABEL_GAP - 1
             3 -> x = r + bevel + LABEL_GAP + 1
-            4 -> y = m + bevel + LABEL_GAP + 1
+            4 -> y = m + bevel + LABEL_GAP - 2 - size.cap
         }
         if (b.flags and 32 != 0) text.run(st, label, x + 1, y + 1, size, size.width, b.shadow)
         text.run(st, label, x, y, size, size.width, b.labelColor)
@@ -1416,7 +1418,7 @@ class Rip2Engine(
         val w = text.measure(st, key).width
         if (b.flags2 and 2 != 0) text.run(st, key, x + before, y, size, w, b.underline)
         if (b.flags and 2048 != 0) {
-            val line = y + if (key[0] in "Qgjpqy") size.drop else size.base + 1
+            val line = y + if (key[0] in DESCENDERS) size.drop else size.base + 1
             painter.line(x + before, line, x + before + w - 1, line, Rip2Pen(b.underline))
         }
     }
@@ -1589,6 +1591,7 @@ class Rip2Engine(
         const val MISSING_W = 106
         const val MISSING_H = 45
         const val LABEL_GAP = 7
+        const val DESCENDERS = "Qgjpqy"
 
         val LINE_PATTERNS = intArrayOf(0xFFFF, 0x3333, 0x1E3F, 0x1F1F)
 

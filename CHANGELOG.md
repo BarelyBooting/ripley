@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- RIP 2.0: button labels stand where RIPterm 2.30 puts them. They were 2 to 4 pixels too low.
+- RIP 2.0: the plain 8x8 graphics font has upright strokes two pixels wide, like RIPterm's. The letters are still our own.
+
 ## 1.0.2 (version code 1000299, closed test on Google Play)
 
 - Text no longer jumps to the left after a line that fills the whole screen width. Legend of the Red Dragon's menus showed it.

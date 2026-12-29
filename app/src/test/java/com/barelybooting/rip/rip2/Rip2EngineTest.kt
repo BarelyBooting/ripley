@@ -308,6 +308,24 @@ class Rip2EngineTest {
         assertNull(b.engine.tap(99, 99))
     }
 
+    /** Rows and columns as RIPterm 2.30 drew the same faces (tests/rip2/scenes_i.py). Font 1 is 22 wide a letter there too. */
+    @Test
+    fun buttonLabels_standWhereRiptermPutsThem() {
+        fun label(font: Int, h: Int, orient: Int = 2, flags: Int = 0, text: String = "H", frame: Int = 480): List<Int> {
+            // A black face, so that only the label shows.
+            val style = "1B" + megas(0, 0, orient) + mega(256 or flags, 4) + megas(0, 15, 0, 15, 8, 0, 0, 0, 14, 7) + "000000"
+            val y = if (frame == 480) 79 else 58
+            return bench().send("w0000000000", "f" + megas(640, frame), "Y" + megas(font, 0, 4, 0), style,
+                "1U" + megas(255, y, 315, y + h, 0) + "00<>$text<>").box()!!
+        }
+        assertEquals(listOf(89, 110), label(1, 40).let { listOf(it[1], it[3]) })
+        assertEquals(listOf(90, 111), label(1, 42).let { listOf(it[1], it[3]) })
+        assertEquals(85, label(1, 30, frame = 350)[1], "the default frame")
+        assertEquals(listOf(88, 268), label(0, 40).let { listOf(it[1], it[0]) }, "font 0")
+        assertEquals(label(1, 40), label(1, 40, flags = 8192), "no descender: the flag changes nothing")
+        assertTrue(label(1, 40, flags = 8192, text = "Hg")[1] < label(1, 40, text = "Hg")[1])
+    }
+
     @Test
     fun aButtonThatResets_clearsTheScreen() {
         val style = "1B" + megas(0, 0, 2) + mega(256 or 1024 or 4, 4) + megas(0, 15, 0, 15, 8, 7, 0, 0, 14, 7) + "000000"

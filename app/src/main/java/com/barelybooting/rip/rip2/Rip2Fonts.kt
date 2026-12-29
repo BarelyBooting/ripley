@@ -45,6 +45,9 @@ internal object Rip2Fonts {
     val rows16: ByteArray
     val rows8: ByteArray
 
+    /** Our 8-row letters with upright strokes two pixels wide, the weight of RIPterm's font 0. No gap is closed; line and block characters stay. */
+    val bold8: ByteArray
+
     init {
         val stream = checkNotNull(Rip2Fonts::class.java.getResourceAsStream("standin-fonts.bin")) { "standin-fonts.bin is missing" }
         DataInputStream(stream.buffered()).use { s ->
@@ -53,6 +56,11 @@ internal object Rip2Fonts {
             stroke = parts.take(10).map(::Rip2StrokeFont)
             rows16 = parts[10]
             rows8 = parts[11]
+            val thin = parts[11]
+            bold8 = ByteArray(thin.size) { i ->
+                val b = thin[i].toInt() and 255
+                if (i / 8 in 0xB0..0xDF) thin[i] else (b or ((b shr 1) and (b shl 1).inv())).toByte()
+            }
         }
     }
 
