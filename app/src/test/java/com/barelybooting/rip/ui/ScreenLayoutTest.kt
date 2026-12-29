@@ -38,7 +38,7 @@ class ScreenLayoutTest {
         assertEquals(ScreenMode.SPLIT, mode())
         assertEquals(Viewport.SCREEN_ASPECT / 2f, ScreenLayout.slotAspect(ScreenMode.SPLIT))
         assertEquals(ScreenMode.PICTURE, mode(manual = true), "the user's RIP choice shows the picture alone")
-        assertEquals(ScreenMode.PICTURE, mode(manual = true, scene = false), "even blank, on request")
+        assertEquals(ScreenMode.TEXT, mode(manual = true, scene = false), "but never a blank one over the board's text")
     }
 
     @Test
