@@ -15,7 +15,7 @@ class Rip2OrderTest {
     }
 
     private fun rip(s: String) = order.rip((s + "\r\n").toByteArray())
-    private fun text(s: String) = s.forEach { order.text(it.code) }
+    private fun text(s: String) = s.forEach { order.plain(it.code) }
     private fun turn() {
         engine.tick(now)
         engine.drainText()?.let { shown.append('<').append(it.length).append('>') }
@@ -58,5 +58,18 @@ class Rip2OrderTest {
         text(much)
         assertEquals(much.length, shown.count { it == 'x' })
         assertFalse(engine.waiting)
+    }
+
+    /** While the session is saved nothing waits, so a password question reaches the gate before the next byte. */
+    @Test
+    fun catchingUp_leavesNothingWaiting() {
+        rip(pauseThenReset)
+        order.catchUp()
+        text("Password: ")
+        assertEquals("<N>Password: ", shown.replace(Regex("<\\d+>"), "<N>"))
+        assertFalse(engine.waiting)
+        val before = shown.toString()
+        order.catchUp()
+        assertEquals(before, shown.toString(), "nothing to catch up with: no turn of the engine")
     }
 }

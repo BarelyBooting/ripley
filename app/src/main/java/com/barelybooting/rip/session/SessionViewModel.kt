@@ -636,10 +636,15 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             rip2Order = order
             mux = RipMux(
                 ver,
-                { b -> if (order != null) order.text(b) else music.accept(b) },
+                { b ->
+                    if (order == null) return@RipMux music.accept(b)
+                    if (s.log != null) order.catchUp() // saving may have begun while text waited
+                    order.plain(b)
+                },
                 { b ->
                     if (order != null) {
                         order.rip(b)
+                        if (s.log != null) order.catchUp()
                         return@RipMux
                     }
                     music.release() // text held back came before this RIP line

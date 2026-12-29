@@ -21,7 +21,7 @@ class Rip2Order(
     private var size = 0
     private val waits: Boolean get() = engine.waiting || parts.isNotEmpty()
 
-    fun text(b: Int) {
+    fun plain(b: Int) {
         if (waits) later(false) { it.write(b) } else text.invoke(b)
     }
 
@@ -51,6 +51,14 @@ class Rip2Order(
             for (b in p.bytes.toByteArray()) text.invoke(b.toInt() and 255)
         }
         return false
+    }
+
+    /**
+     * For a session that is being saved: nothing may wait. A password question held back here would reach the
+     * SecretGate too late, and the echo behind it could get into the file.
+     */
+    fun catchUp() {
+        if (waits) finish()
     }
 
     /** Waits for nothing any more: the call ended, or too much has piled up. */
