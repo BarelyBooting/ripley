@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
+import android.view.WindowManager
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -265,6 +266,13 @@ class App10DeviceTest {
             assertEquals(b.ssh, compose.textVisible("SSH host key", substring = true))
             compose.onNode(hasText("Cancel")).performClick()
         }
+    }
+
+    /** A keyboard the user lowered stays down when they leave the app and return: the window never asks for it. */
+    @Test
+    fun returningToTheApp_doesNotRaiseTheKeyboard() {
+        val state = compose.activity.window.attributes.softInputMode and WindowManager.LayoutParams.SOFT_INPUT_MASK_STATE
+        assertEquals(WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED, state)
     }
 
     /** The real terminal view, drawn by the phone's graphics chip: art of solid blocks has no lines between its rows. */
