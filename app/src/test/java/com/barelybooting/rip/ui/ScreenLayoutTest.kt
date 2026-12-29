@@ -15,8 +15,7 @@ class ScreenLayoutTest {
         scene: Boolean = true,
         window: Boolean = false,
         forceText: Boolean = false,
-        manual: Boolean = false,
-    ) = ScreenLayout.mode(rip, bitmap, scene, window, forceText, manual)
+    ) = ScreenLayout.mode(rip, bitmap, scene, window, forceText)
 
     @Test
     fun blankPictureIsATextScreen() {
@@ -37,8 +36,6 @@ class ScreenLayoutTest {
     fun fullScreenTextWindowKeepsTextBelow() {
         assertEquals(ScreenMode.SPLIT, mode())
         assertEquals(Viewport.SCREEN_ASPECT / 2f, ScreenLayout.slotAspect(ScreenMode.SPLIT))
-        assertEquals(ScreenMode.PICTURE, mode(manual = true), "the user's RIP choice shows the picture alone")
-        assertEquals(ScreenMode.TEXT, mode(manual = true, scene = false), "but never a blank one over the board's text")
     }
 
     @Test

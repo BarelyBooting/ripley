@@ -85,13 +85,12 @@ internal object ScreenLayout {
         ripScene: Boolean,
         hasTextWindow: Boolean,
         forceText: Boolean,
-        manualGraphics: Boolean,
     ): ScreenMode = when {
         forceText || !rip || !hasBitmap -> ScreenMode.TEXT
-        // A blank picture (before the first drawing, after RIP_RESET_WINDOWS) is a text screen, also when the user
-        // chose the RIP view: that choice lasts the whole call, and the board's next plain text would be invisible.
+        // A blank picture (before the first drawing, after RIP_RESET_WINDOWS) is a text screen: the board's next
+        // plain text would be invisible.
         !ripScene -> ScreenMode.TEXT
-        hasTextWindow || manualGraphics -> ScreenMode.PICTURE
+        hasTextWindow -> ScreenMode.PICTURE
         else -> ScreenMode.SPLIT
     }
 

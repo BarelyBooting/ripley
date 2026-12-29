@@ -225,11 +225,11 @@ private tailrec fun android.content.Context.findActivity(): Activity? = when (th
 }
 
 /** What the view shows for this frame (ScreenLayout, covered by ScreenLayoutTest). */
-private fun screenMode(frame: TerminalFrame?, forceText: Boolean, manualGraphics: Boolean): ScreenMode =
+private fun screenMode(frame: TerminalFrame?, forceText: Boolean): ScreenMode =
     if (frame == null) {
         ScreenMode.TEXT
     } else {
-        ScreenLayout.mode(frame.rip, frame.bitmap != null, frame.ripScene, frame.textWindow != null, forceText, manualGraphics)
+        ScreenLayout.mode(frame.rip, frame.bitmap != null, frame.ripScene, frame.textWindow != null, forceText)
     }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -237,8 +237,8 @@ private fun screenMode(frame: TerminalFrame?, forceText: Boolean, manualGraphics
 fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: com.barelybooting.rip.data.SavedBbs? = null) {
     val status by vm.status.collectAsStateWithLifecycle()
     val frame by vm.frame.collectAsStateWithLifecycle()
-    val forceText by vm.forceText.collectAsStateWithLifecycle()
-    val manualGraphics by vm.manualGraphics.collectAsStateWithLifecycle()
+    val viewState by vm.view.collectAsStateWithLifecycle()
+    val forceText = viewState.forceText
     var input by remember { mutableStateOf("") }
     var ctrlArmed by remember { mutableStateOf(false) }
     var moreKeys by rememberSaveable { mutableStateOf(false) }
@@ -283,7 +283,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
     // A RIP menu is driven by touch: when a drawn RIP screen arrives, lower the soft keyboard so the picture gets
     // the room. "Keyboard" in the top bar brings it back with one tap. Only on the change into a picture, so a
     // keyboard raised on purpose over a RIP screen stays up.
-    val screen = screenMode(frame, forceText, manualGraphics)
+    val screen = screenMode(frame, forceText)
     val pictureShown = screen != ScreenMode.TEXT
     // rc6: the keyboard follows the screen (KeyboardFollow): down for a RIP picture, up for a text screen, after the
     // screen kind has held for SETTLE_MS. A hand-made show or hide sticks until the kind next changes. Only while
