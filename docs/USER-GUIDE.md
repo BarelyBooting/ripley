@@ -39,7 +39,7 @@ Deleting a saved board also deletes RIPley's record of your most recent connecti
 **Report this board…** is in each board's menu (⋮), and **Report** is on the session screen while you are connected. The report screen:
 
 - reminds you that the board's operator (sysop) runs the board and is the first person to contact;
-- **Email a report** opens a draft to hello@barelybooting.com in your own email app. It contains only the board's host name and port. You add what you saw and send it yourself; RIPley sends nothing. Do not attach illegal material;
+- **Email a report** opens a draft to hello@barelybooting.com in your own email app. It contains only the board's host name and port. You add what you saw and send it yourself; RIPley sends nothing. Do not attach illegal material. The person who makes RIPley also runs Barely Booting BBS, so a report about that board goes to that same person;
 - **Find a hotline (inhope.org)** opens INHOPE's page for finding the hotline in your country, for child sexual abuse material. Report other illegal content to the police;
 - **Block this board** stops RIPley from connecting to that host. Blocking during a session ends the session.
 

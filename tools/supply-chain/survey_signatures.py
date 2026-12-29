@@ -32,6 +32,7 @@ def issuer(asc):
     else:
         off = 1 + (1, 2, 4)[h & 3]
     body = b[off:]
+    if body[0] == 3: return body[7:15].hex().upper()     # v3: the issuer key id has a fixed place
     if body[0] != 4: return "ERR:sig-v%d" % body[0]
     hl = int.from_bytes(body[4:6], "big"); hashed = body[6:6 + hl]
     ul = int.from_bytes(body[6 + hl:8 + hl], "big"); unhashed = body[8 + hl:8 + hl + ul]

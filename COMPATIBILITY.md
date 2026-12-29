@@ -1,6 +1,6 @@
 # Compatibility
 
-What RIPley 0.9.0 is built for, what it has been tested on, and how to tell us about a board that works or doesn't.
+What RIPley 1.0.2 is built for, what it has been tested on, and how to tell us about a board that works or doesn't.
 
 ## Android
 
@@ -9,18 +9,20 @@ What RIPley 0.9.0 is built for, what it has been tested on, and how to tell us a
 | Minimum Android version | Android 10 (API 29) |
 | Target Android version | API 37 |
 | CPU architectures | `arm64-v8a`, `x86_64` |
-| Permissions | Internet only |
+| Permissions | Internet, and running a foreground service so an open session stays connected while you use another app |
 
-The release is one universal APK, `RIPley-0.9.0.apk` (versionCode 90099), with native code for both architectures. There is no 32-bit ARM build. Values are from `app/build.gradle.kts` and `app/src/main/AndroidManifest.xml`.
+The build is one universal app, 1.0.2 (versionCode 1000299), with native code for both architectures. There is no 32-bit ARM build. Values are from `app/build.gradle.kts` and `app/src/main/AndroidManifest.xml`.
 
-Android 10 to 15 (API 29 to 35) are untested for this release: 0.9.0 was qualified only on API 36 emulators.
+1.0.0 was tested on emulators with Android 10 (API 29) and Android 16 (API 36). Android 11 to 15 were not part of that test.
 
 ## Tested on
+
+These counts are from the tests of 0.9.0. Later versions are described in [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md).
 
 | Where | What |
 |---|---|
 | JVM (build machine) | 194 unit tests from a clean build: 193 passed, 1 optional test skipped (it needs a private capture), 0 failed |
-| Android emulator, API 36, x86_64, 1080x2400 ("narrow") | final round with the signed release APK: 63 device tests passed, 1 failed (the responsiveness timing test, see [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md)), 2 optional screenshot tests skipped; font scale 1.3 and 2.0, 8 of 8 each; hardware keys 15 of 15; upgrade and reinstall paths |
+| Android emulator, API 36, x86_64, 1080x2400 ("narrow") | final round with the signed release APK: 63 device tests passed, 1 failed (the responsiveness timing test, see [#13](https://github.com/BarelyBooting/ripley/issues/13)), 2 optional screenshot tests skipped; font scale 1.3 and 2.0, 8 of 8 each; hardware keys 15 of 15; upgrade and reinstall paths |
 | Android emulator, API 36, x86_64, 1344x2992 (448 dp wide) | final round with the signed release APK: 64 passed, 0 failed, 2 optional skipped; font scale 1.3 and 2.0, 8 of 8 each; hardware keys 15 of 15 |
 | Android emulator, API 29 | touch and RIP click tests on an earlier development build, not on 0.9.0 |
 | A physical Android phone (RC7 build) | manual use of RC7, the previous release candidate, not 0.9.0: SSH connection and login, RIP graphics, menu navigation, an ANSI door game |
