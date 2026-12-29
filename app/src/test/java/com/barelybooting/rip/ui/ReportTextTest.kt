@@ -50,10 +50,17 @@ class ReportTextTest {
         assertEquals(255, ReportDraft.clean("a".repeat(400)).length)
     }
 
+    /** Whoever reports Barely Booting BBS is told first that the maker of RIPley runs it and gets the report. */
+    @Test
+    fun reportsAboutOurOwnBoardSayWhoReadsThem() {
+        assertTrue(ReportText.OWN_BOARD.contains("Barely Booting BBS is run by the person who makes RIPley"), ReportText.OWN_BOARD)
+        assertTrue(ReportText.OWN_BOARD.contains("goes to that same person"), ReportText.OWN_BOARD)
+    }
+
     @Test
     fun textsArePlainAndMakeNoModerationClaims() {
         val all = listOf(
-            ReportText.TITLE, ReportText.OPERATOR, ReportText.EMAIL_EXPLAIN, ReportText.ILLEGAL, ReportText.HOTLINES_BUTTON,
+            ReportText.TITLE, ReportText.OPERATOR, ReportText.EMAIL_EXPLAIN, ReportText.OWN_BOARD, ReportText.ILLEGAL, ReportText.HOTLINES_BUTTON,
             ReportText.BLOCK_EXPLAIN, ReportText.BLOCK_BUTTON, ReportText.BLOCKED_NOTE, ReportText.NO_BROWSER,
             ReportText.noMailApp("bbs.example.org", 23), ReportText.blockedBody("bbs.example.org"),
             ReportDraft.subject("h", 1), ReportDraft.body("h", 1),

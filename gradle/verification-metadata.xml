@@ -2,7 +2,87 @@
 <verification-metadata xmlns="https://schema.gradle.org/dependency-verification" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://schema.gradle.org/dependency-verification https://schema.gradle.org/dependency-verification/dependency-verification-1.4.xsd">
    <configuration>
       <verify-metadata>true</verify-metadata>
-      <verify-signatures>false</verify-signatures>
+      <verify-signatures>true</verify-signatures>
+      <keyring-format>armored</keyring-format>
+      <key-servers enabled="false"/>
+      <ignored-keys>
+         <ignored-key id="012579464D01C06A" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="0DA8A5EC02D11EAD" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="153E7A3C2B4E5118" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="15C71C0A4E0B8EDD" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="280D66A55F5316C5" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="296CD27F60EED12C" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="2C7B12F2A511E325" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="34918B7D3969D2F5" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="3D5839A2262CBBFB" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="40A3C4432BD7308C" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="47933D17F199636B" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="586654072EAD6677" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="59A252FB1199D873" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="5E1F79A7C298661E" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="5F69AD087600B22C" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="6A0975F8B1127B83" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="6A65176A0FB1CD0B" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="7905DE25C78AD456" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="793FD5751A0F0780" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="7A8860944FAD5F62" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="7C25280EAE63EBE5" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="7ECBD740FF06AEB5" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="7FE9900F412D622E" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="80C08B1C29100955" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="8118B3BCDB1A5000" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="84E913A8E3A748C0" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="85911F425EC61B51" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="86FDC7E2A11262CB" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="873A8E86B4372146" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="928FBF39003C0425" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="991EFB94DB91127D" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="9EB80E92EB2135B1" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="A41F13C999945293" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="A6ADFC93EF34893E" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="ABE9F3126BB741C1" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="B0F3710FA64900E7" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="B16698A4ADF4D638" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="BAC30622339994C4" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="BCF4173966770193" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="BF984B4145EA13F7" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="C2148900BCD3C2AF" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="C92C5FEC70161C62" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="D364ABAA39A47320" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="D908A43FB7EC07AC" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="E93671C7272B7B3F" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="EB095DA7D2F6AC0E" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="EE92349AD86DE446" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="EE9E7DC9D92FC896" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="F2A01147D830C125" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="F3D1600878E85A3D" reason="Not confirmed with the publisher; the sha256 decides"/>
+         <ignored-key id="F6D4A1D411E9D1AE" reason="Not confirmed with the publisher; the sha256 decides"/>
+      </ignored-keys>
+      <trusted-keys>
+         <trusted-key id="0E225917414670F4442C250DFD533C07C264648F">
+            <trusting group="^androidx[.].*" regex="true"/>
+            <trusting group="^com[.]android[.].*" regex="true"/>
+            <trusting group="com.android"/>
+         </trusted-key>
+         <trusted-key id="0F06FF86BEEAF4E71866EE5232EE5355A6BC6E42">
+            <trusting group="^androidx[.].*" regex="true"/>
+            <trusting group="^com[.]android[.].*" regex="true"/>
+            <trusting group="com.android"/>
+         </trusted-key>
+         <trusted-key id="A5F483CD733A4EBAEA378B2AE88979FB9B30ACF2">
+            <trusting group="^androidx[.].*" regex="true"/>
+            <trusting group="^com[.]android[.].*" regex="true"/>
+            <trusting group="com.android"/>
+         </trusted-key>
+         <trusted-key id="8461EFA0E74ABAE010DE66994EB27DB2A3B88B8B">
+            <trusting group="^androidx[.].*" regex="true"/>
+            <trusting group="^com[.]android[.].*" regex="true"/>
+            <trusting group="com.android"/>
+         </trusted-key>
+         <trusted-key id="594ABF33ED102DF53F83CE43CFBB963ECC4F9C3A">
+            <trusting group="org.apache.sshd"/>
+         </trusted-key>
+      </trusted-keys>
    </configuration>
    <components>
       <component group="androidx.activity" name="activity" version="1.13.0">

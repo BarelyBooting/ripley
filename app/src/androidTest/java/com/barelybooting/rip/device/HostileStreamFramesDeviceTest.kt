@@ -2,6 +2,7 @@ package com.barelybooting.rip.device
 
 import android.os.Handler
 import android.os.Looper
+import android.os.Trace
 import android.view.MotionEvent
 import android.view.Window
 import androidx.compose.ui.semantics.SemanticsNode
@@ -101,7 +102,10 @@ class HostileStreamFramesDeviceTest {
         fun step(tapTag: String, result: (SemanticsNode) -> Boolean): Long? {
             val p = checkNotNull(RawUi.centre(RawUi.tag(tapTag))) { "$tapTag is not on screen" }
             val before = watch.worst.get()
-            return RawUi.presentedAfter(RawUi.tap(p), GIVE_UP_MS, result)
+            // Seen in a Perfetto trace as a slice over the whole step; tools/trace/find_app.py looks for the prefix (issue 14).
+            Trace.beginAsyncSection("ripley-step:$tapTag", 1)
+            val shown = try { RawUi.presentedAfter(RawUi.tap(p), GIVE_UP_MS, result) } finally { Trace.endAsyncSection("ripley-step:$tapTag", 1) }
+            return shown
                 .also { log("HOSTILE-FRAME $name $tapTag shown after $it ms; worst stall $before ms before the tap, ${watch.worst.get()} ms after") }
         }
         check(step(com.barelybooting.rip.ui.TOOLS_BUTTON_TAG, RawUi.tag(INPUT_MODE_TAG)) != null) { "the controls panel did not open" }

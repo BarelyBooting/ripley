@@ -47,6 +47,7 @@ fun ReportDialog(host: String, port: Int, blocked: Boolean, onBlock: () -> Unit,
                 Text("${ReportDraft.clean(host)}:$port", style = MaterialTheme.typography.titleSmall)
                 Text(ReportText.OPERATOR)
                 Text(ReportText.EMAIL_EXPLAIN)
+                Text(ReportText.OWN_BOARD)
                 OutlinedButton(
                     onClick = { notice = if (openReportEmail(context, host, port)) null else ReportText.noMailApp(host, port) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(REPORT_EMAIL_TAG),

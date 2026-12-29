@@ -132,6 +132,7 @@ class SafetyDeviceTest {
         saveBoard(host, 2323)
         openReportFromList()
         val sent = catching(Intent.ACTION_SENDTO) { m ->
+            compose.onNodeWithText(ReportText.OWN_BOARD).performScrollTo()
             compose.onNodeWithTag(REPORT_EMAIL_TAG).performScrollTo().performClick()
             compose.waitUntil(5_000) { m.intent != null }
             m.intent

@@ -31,14 +31,14 @@ These are the things we know about in RIPley 1.0.2. If you hit something that is
 - **Trusted SSH host keys.** The list cannot show the host name of a hashed entry, and does not list revoked or certificate-authority lines.
 - **Blocking works by host name only.** A blocked board can still be reached under another name or its IP address. RIPley cannot filter what a board sends or block people inside a board.
 - **Saved data is not encrypted at rest.** Saved BBS entries, the most recent connection record and trusted host keys sit in the app's private storage, which Android protects from other apps, but RIPley does not encrypt them further. No passwords are stored.
-- **Dependency signatures are only partly checked.** The build verifies a SHA-256 checksum for every downloaded dependency. Gradle's PGP signature verification is not turned on yet. See [docs/BUILD.md](docs/BUILD.md).
+- **Dependency signatures are only partly checked.** The build verifies a SHA-256 checksum for every downloaded dependency. It also checks the signatures of Google's AndroidX and Android libraries and of Apache MINA. Other signatures, such as Kotlin's, are not checked, because we have not confirmed those keys with their publishers. See [docs/BUILD.md](docs/BUILD.md).
 
 ## Issues seen in testing
 
 - **Hardware keyboard and rotation.** A key typed on a hardware keyboard while the screen is rotating can be lost or arrive out of order. This was seen on Android 12 emulators.
 - **Hardware keyboard and input methods.** In Instant mode the terminal takes keys from a hardware keyboard itself, so an input method cannot compose text from them. Use Compose mode for that.
 - **Very long board lists.** With about 90 saved boards the home screen is slow to open.
-- **One masked-password check failure from the 0.9.0 tests is still unexplained.** It has not come back in any later run, and no run has shown a password where it should not be. ([#2](https://github.com/BarelyBooting/ripley/issues/2))
+- **One masked-password check failure from the 0.9.0 tests was never fully explained.** The likely cause is the test: in a later run on Android 12 its tap missed the **Password** button because the on-screen keyboard was moving the controls, so nothing was typed. The test now waits for the controls to stand still. No run has shown a password where it should not be. ([#2](https://github.com/BarelyBooting/ripley/issues/2))
 
 ## Physical device testing
 

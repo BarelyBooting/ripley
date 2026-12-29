@@ -35,7 +35,19 @@ The first build downloads three things:
 2. **Maven dependencies** from Google Maven and Maven Central. Every artifact is checked against the SHA-256 recorded in `gradle/verification-metadata.xml`. A dependency that is missing from that file, or whose checksum differs, fails the build.
 3. **RIPlib**, the C RIPscrip renderer, cloned from `https://github.com/BradHawthorne/riplib.git` by CMake at configure time. It is pinned to commit `cc1186c9b012e56566a1f1b8d3ff788a85821ee8` in `app/src/main/cpp/CMakeLists.txt`. At every configure, `app/src/main/cpp/patches/` removes RIPlib's historical font, icon and table data and substitutes the freely licensed stand-ins from `app/src/main/cpp/standin/`. The step fails if the expected markers are missing.
 
-PGP signature checking is turned off in `gradle/verification-metadata.xml` for now, so the dependency check proves the files match the recorded checksums, not that each publisher signed them.
+### What the dependency check proves
+
+- **Every artifact** must match its recorded SHA-256.
+- **Artifacts signed with a key we confirmed with its publisher** must also carry a good signature. These are Google's AndroidX and Android key and the Apache MINA key. `tools/supply-chain/trusted-keys.json` lists the fingerprints and where each was read; the public keys are in `gradle/verification-keyring.keys`. No key server is asked.
+- **Artifacts signed with other keys** (Kotlin and JUnit, for example) have only the checksum. We have not confirmed those keys with their publishers, so `gradle/verification-metadata.xml` lists them under `ignored-keys`, Gradle's name for signatures that count for nothing.
+- **Artifacts without a signature** have only the checksum too. `tools/supply-chain/unsigned-upstream.txt` lists them. The repository that serves them has no signature file for them.
+
+An artifact signed with a key on neither list fails the build. That happens after some dependency updates and is the point of the check: do not add a key because the build asks for it. To update, add the new checksums to `gradle/verification-metadata.xml` and the new components to `tools/supply-chain/repo-map.json`, then run:
+
+    python -I tools/supply-chain/survey_signatures.py --metadata gradle/verification-metadata.xml --repo-map tools/supply-chain/repo-map.json --out survey.tsv
+    python -I tools/supply-chain/build_verification_metadata.py --metadata gradle/verification-metadata.xml --sigsurvey survey.tsv --spec tools/supply-chain/trusted-keys.json --out gradle/verification-metadata.xml --unsigned-list tools/supply-chain/unsigned-upstream.txt
+
+A new key goes on the ignored list by itself. It goes in `trusted-keys.json` only after its fingerprint was read from a page or file the publisher controls. `tools/supply-chain/run-verification-experiments.sh` shows that a wrong key, a wrong checksum and an unknown key are all refused.
 
 ## Build
 
@@ -58,6 +70,14 @@ An unsigned APK cannot be installed. To try your own build on a phone, use the d
     ./gradlew :app:connectedDebugAndroidTest   # device tests, needs an emulator or phone
 
 The device tests run their own SSH server inside the test process, on the device's loopback address. A few tests need a local test BBS. When a required prerequisite is missing, the run must report it as could-not-run, never as a pass. Report any test that silently passes in that situation as a bug.
+
+### The responsiveness gate
+
+`HostileStreamFramesDeviceTest` is the test that decides on responsiveness for a release. A test board draws without pause while raw touches go in through the system, and each step is timed from the finger going down to the first frame handed to the display that shows the result. The limits are 3 seconds for a step and 2 seconds for a main-thread stall. Two more tests in the class put a late answer and a stall into the app and must see those limits broken.
+
+`HostileStreamDeviceTest` keeps the older timing through Compose's test helpers. Its step times include the helpers' own waiting, so they are logged only.
+
+To see a run in Perfetto, `tools/trace/device-trace.pbtxt` is the trace config and `tools/trace/find_app.py` explains the commands and checks that the app's process carries its own name in the trace.
 
 ### What CI does not test
 

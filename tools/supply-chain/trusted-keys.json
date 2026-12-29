@@ -1,5 +1,5 @@
 {
- "_comment": "Keys enabled in gradle/verification-metadata.xml. A key is listed ONLY if its fingerprint was read from a publisher-controlled source, not from a keyserver or from the repository serving the artifacts. Everything else is checksum-only. Evidence per key is in docs/release/SUPPLY-CHAIN.md.",
+ "_comment": "Keys enabled in gradle/verification-metadata.xml. A key is listed ONLY if its fingerprint was read from a publisher-controlled source, not from a keyserver or from the repository serving the artifacts. Everything else is checksum-only. The evidence is with each key. Both source files were fetched again on 2026-12-28 and held the same keys.",
  "keys": [
   {"name": "Google androidx/Android signing key (primary 7721F63BD38B4796, four signing subkeys that sign our androidx.* and com.android.* artifacts)",
    "source": "aosp",
