@@ -241,6 +241,11 @@ class App10DeviceTest {
         val now = runBlocking { boards.profiles.first() }
         assertEquals(ssh, now[0])
         assertFalse(now[1].ssh)
+        // The outcome is the last line of the settings. It must not appear below the edge of the screen.
+        val done = hasText("Added 1 board", substring = true)
+        await("outcome in full view") {
+            compose.onAllNodes(done).fetchSemanticsNodes().singleOrNull()?.let { it.boundsInWindow.height >= it.size.height - 1 } == true
+        }
     }
 
     /** The real terminal view, drawn by the phone's graphics chip: art of solid blocks has no lines between its rows. */
