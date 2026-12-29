@@ -635,6 +635,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                     }
                     regions.feed(b)
                     tw.feed(b)
+                    a.fit(tw.window?.rows ?: 0)
                     NativeRip.feed(b)
                     sendReply(gen, NativeRip.drain())
                     if (NativeRip.unsupported()) throw IllegalStateException("Unsupported RIP coordinate mode")
@@ -650,6 +651,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private fun afterRip2(gen: Int, two: Rip2Engine) {
         sendReply(gen, two.drain())
         val a = ansi
+        a?.fit(two.textWindow?.takeIf { it.active }?.rows ?: 0)
         if (a != null) two.drainText()?.forEach { a.accept(it.code) }
         main.removeCallbacks(rip2Wake)
         val at = two.nextWakeMillis()
