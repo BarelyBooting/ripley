@@ -692,7 +692,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
                     Modifier.weight(1f).padding(vertical = 4.dp).clip(CAP).background(c.surfaceContainerHighest),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Column(Modifier.weight(1f)) { if (atPasswordPrompt) promptHint() else statusLine() }
+                    Column(Modifier.weight(1f)) { if (atPasswordPrompt && connected) promptHint() else statusLine() }
                     sessionExtras()
                     endButton()
                 }
@@ -804,7 +804,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
         // A short landscape screen: one row, the key strip between the buttons. A plain live connection needs no
         // status line there; anything else it has to say goes above the row, and only while it lasts.
         val oneRowBar: @Composable () -> Unit = {
-            if (atPasswordPrompt) promptHint()
+            if (atPasswordPrompt && connected) promptHint()
             else if (kind != StatusKind.CONNECTED || raise.phase == KeyboardPhase.UNAVAILABLE) statusLine()
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 keyboardButton()

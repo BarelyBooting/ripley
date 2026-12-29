@@ -275,6 +275,17 @@ class App10DeviceTest {
         assertEquals(WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED, state)
     }
 
+    /** A line dropped at a password prompt: the bar says that it dropped, not how to type the password. */
+    @Test
+    fun dropAtAPasswordPrompt_isSaid() {
+        connect()
+        out!!.apply { write("\r\nPassword: ".toByteArray()); flush() }
+        compose.awaitText("Password prompt", substring = true)
+        out!!.close()
+        compose.awaitText("Remote disconnected", substring = true)
+        assertFalse(compose.textVisible("Password prompt", substring = true))
+    }
+
     /** The real terminal view, drawn by the phone's graphics chip: art of solid blocks has no lines between its rows. */
     @Test
     fun blockArt_hasNoLinesBetweenItsRows() {
