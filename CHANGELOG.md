@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.10 (version code 1001099, closed test on Google Play)
+
+- The keyboard closes when you leave the session screen.
+- During the dialing sound the status is no longer shown as an error, and the button reads Cancel.
+- Hanging up right after Connect no longer leaves the dialing sound playing.
+- A quick text tapped during the dialing sound skips the sound and says it was not sent.
+- RIP 2.0: a tap can no longer leave the rest of the screen waiting.
+- Sixel: a picture that is cut off no longer loses the text after it in a saved file.
+- File transfers on Telnet use a larger buffer when a modem speed is set.
+
 ## 1.0.9 (version code 1000999, closed test on Google Play)
 
 - **Dialing sound** is a real modem call: two software modems, recorded. It matches the **Modem speed** setting, and Enter skips it.

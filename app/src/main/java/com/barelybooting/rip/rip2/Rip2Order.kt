@@ -19,7 +19,8 @@ class Rip2Order(
 
     private val parts = ArrayDeque<Part>()
     private var size = 0
-    private val waits: Boolean get() = engine.waiting || parts.isNotEmpty()
+    /** Text or RIP lines are still held back. */
+    val waits: Boolean get() = engine.waiting || parts.isNotEmpty()
 
     fun plain(b: Int) {
         if (waits) later(false) { it.write(b) } else text.invoke(b)

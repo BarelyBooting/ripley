@@ -209,6 +209,11 @@ class Connection(
         }
     }
 
+    /** A file transfer has begun: the small receive buffer is only for screens. */
+    fun fullSpeed() {
+        if (smallBuffer) runCatching { socket?.receiveBufferSize = 256 * 1024 }
+    }
+
     /** A user write: typed keys, the key bar, the composer, hidden entry, RIP taps. Never merged or dropped. */
     fun send(b: ByteArray) {
         if (closed || output == null || (!ssh && wire == null) || b.isEmpty()) return
