@@ -250,11 +250,19 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 synchronized(engine) { files = newTransfer(gen, c, "${if (profile.ssh) "ssh" else "telnet"}:${profile.host.trim()}:${profile.port}") }
                 if (gen != generation) {
                     c.close()
-                } else if (settings.dialSound && sound.dial()) {
-                    _status.value = "Connecting… dialing"
-                    main.postDelayed({ if (gen == generation) { _status.value = "Connecting…"; c.start() } }, DialSound.MS)
                 } else {
-                    c.start()
+                    val pcm = if (settings.dialSound) DialSound.load(getApplication<Application>().assets, settings.speed) else null
+                    if (pcm != null && sound.dial(pcm)) {
+                        _status.value = "Dialing… Enter skips"
+                        val go = Runnable {
+                            dialing = null
+                            if (gen == generation) { _status.value = "Connecting…"; c.start() }
+                        }
+                        dialing = gen to go
+                        main.postDelayed(go, DialSound.ms(pcm))
+                    } else {
+                        c.start()
+                    }
                 }
             } catch (e: Exception) {
                 c.close()
@@ -310,16 +318,28 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
 
     /** Sends text typed by the user. [enter] appends a carriage return. */
     fun send(text: String, enter: Boolean = false) {
-        if (transferBusy()) return
+        if (skipDial() || transferBusy()) return
         stream.gate.userSends(masked = false)
         conn?.send(encodeText(if (enter) text + "\r" else text, utf8))
     }
 
     /** Like [sendRaw], for what must not be readable anywhere: the hidden entry, and a line typed at a password question. */
     fun sendMasked(text: String) {
-        if (transferBusy()) return
+        if (skipDial() || transferBusy()) return
         stream.gate.userSends(masked = true)
         conn?.send(encodeText(text, utf8))
+    }
+
+    /** The session whose dialing sound plays, and what connects it when the sound has ended. */
+    @Volatile private var dialing: Pair<Int, Runnable>? = null
+
+    /** A key during the dialing sound ends it and connects now. It goes nowhere else. */
+    private fun skipDial(): Boolean {
+        val go = dialing?.takeIf { it.first == generation }?.second ?: return false
+        main.removeCallbacks(go)
+        sound.silence()
+        main.post(go)
+        return true
     }
 
     /** The hidden entry opened or closed. */
@@ -361,7 +381,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun sendRaw(text: String) {
-        if (transferBusy()) return
+        if (skipDial() || transferBusy()) return
         stream.gate.userSends(masked = false)
         conn?.send(encodeText(text, utf8))
     }
@@ -828,6 +848,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         generation++
         main.removeCallbacks(releaseHeld)
         main.removeCallbacks(rip2Wake)
+        dialing?.let { main.removeCallbacks(it.second) }
+        dialing = null
         sound.silence()
         // Pending host-key questions belong to the session being stopped: refuse them and clear their dialogs.
         _trust.value?.decide(false)

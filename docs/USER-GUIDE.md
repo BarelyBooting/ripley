@@ -1,6 +1,6 @@
 # RIPley user guide
 
-This guide covers RIPley 1.0.8. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
+This guide covers RIPley 1.0.9. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
 
 ## Terms of use
 
@@ -23,7 +23,7 @@ Deleting a saved board also deletes RIPley's record of your most recent connecti
 ## Settings
 
 - **Sound** turns sound and music from boards on or off.
-- **Dialing sound** plays a modem dialing and connecting before each call, about six seconds. It is off to begin with, and needs **Sound** on.
+- **Dialing sound** plays a real modem dialing and connecting before each call, 10 to 15 seconds. The handshake matches **Modem speed**: V.22bis at 2400, V.32bis at 9600 and 14,400, and V.34 above that. Press Enter to skip it. It is off to begin with, and needs **Sound** on.
 - **Modem speed** draws screens as slowly as a modem did, from 2400 to 28,800 bps. It starts at full speed. File transfers are never slowed down.
 - **App theme**: Standard, Green phosphor or Amber phosphor. It colors RIPley's own screens. ANSI and RIP content keeps the board's colors, and warnings stay red.
 - **Terminal font**: a classic 8x16 PC font that has every CP437 character (the default), or the phone's monospace font. Characters it does not have, and Scrollback, use the phone's font.
