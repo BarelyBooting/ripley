@@ -77,11 +77,11 @@ class NativeRipTouchTest {
         repeat(3) { n ->
             NativeRip.tap(x, y)
             val out = NativeRip.drain()
-            assertEquals("tap $n", "RGN-A\r", out?.toString(Charsets.ISO_8859_1))
+            assertEquals("tap $n", "RGN-A", out?.toString(Charsets.ISO_8859_1))
         }
         val (bx, by) = TouchScene.centre(TouchScene.button)
         NativeRip.tap(bx, by)
-        assertEquals("BTN-HOST\r", NativeRip.drain()?.toString(Charsets.ISO_8859_1))
+        assertEquals("BTN-HOST", NativeRip.drain()?.toString(Charsets.ISO_8859_1))
         NativeRip.tap(5, 390)  // no region here
         assertEquals(null, NativeRip.drain())
     }
@@ -105,16 +105,16 @@ class NativeRipCaretCommandTest {
 
     @Test
     fun caretM_becomesCarriageReturn() {
-        // One Enter, not two: a second one would answer the board's next prompt with an empty line.
+        // As RIPterm 1.54 and 2.30: Enter only where the command says ^M. An added one would answer the board's next prompt.
         assertEquals("R\r", hostFor("R^M"))
         assertEquals("R\r\r", hostFor("R^M^M"))
     }
 
     @Test
     fun otherCaretLetters_andPlainText_areHandled() {
-        assertEquals("\u0003\u0001\r", hostFor("^C^A"))
-        assertEquals("a^\r", hostFor("a^"))
-        assertEquals("RGN\r", hostFor("RGN"))
+        assertEquals("\u0003\u0001", hostFor("^C^A"))
+        assertEquals("a^", hostFor("a^"))
+        assertEquals("RGN", hostFor("RGN"))
     }
 }
 
@@ -204,19 +204,19 @@ class TouchDeviceTest {
         val area = compose.onNodeWithTag(TERMINAL_TAG)
 
         area.performTouchInput { click(a) }
-        awaitReceived("RGN-A\r")
+        awaitReceived("RGN-A")
         area.performTouchInput { click(a) }            // same region again: must still be live
-        awaitReceived("RGN-A\rRGN-A\r")
+        awaitReceived("RGN-ARGN-A")
         area.performTouchInput { longClick(b) }        // held past the long-press timeout
-        awaitReceived("RGN-A\rRGN-A\rRGN-B\r")
+        awaitReceived("RGN-ARGN-ARGN-B")
         area.performTouchInput { click(edge) }
-        awaitReceived("RGN-A\rRGN-A\rRGN-B\rRGN-EDGE\r")
+        awaitReceived("RGN-ARGN-ARGN-BRGN-EDGE")
         area.performTouchInput { click(btn) }
-        awaitReceived("RGN-A\rRGN-A\rRGN-B\rRGN-EDGE\rBTN-HOST\r")
+        awaitReceived("RGN-ARGN-ARGN-BRGN-EDGEBTN-HOST")
         // A drag that starts on a region is not a click (not implemented: no RIP region needs a drag).
         area.performTouchInput { swipe(a, b, 300) }
         Thread.sleep(1000)
-        assertEquals("RGN-A\rRGN-A\rRGN-B\rRGN-EDGE\rBTN-HOST\r", received())
+        assertEquals("RGN-ARGN-ARGN-BRGN-EDGEBTN-HOST", received())
     }
 }
 
@@ -332,7 +332,7 @@ class TouchWhileStreamingDeviceTest {
         val ticksDuring = ticks - ticksBefore
         streaming = false
         Thread.sleep(2000)
-        val got = Regex("RGN-A\r").findAll(received()).count()
+        val got = Regex("RGN-A").findAll(received()).count()
         log("TOUCH-STREAM taps $taps received $got frames sent during the taps $ticksDuring")
         assertTrue("the BBS stopped sending during the taps", ticksDuring > taps)
         assertEquals("taps that reached the BBS while it kept sending", taps, got)
