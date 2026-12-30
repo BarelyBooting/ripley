@@ -21,6 +21,7 @@ import com.barelybooting.rip.protocol.Ansi
 import com.barelybooting.rip.protocol.ManualProtocol
 import com.barelybooting.rip.protocol.RipMux
 import com.barelybooting.rip.protocol.ScrollbackCopy
+import com.barelybooting.rip.protocol.SixelLayer
 import com.barelybooting.rip.protocol.SoundStream
 import com.barelybooting.rip.protocol.TransferFault
 import com.barelybooting.rip.protocol.encodeText
@@ -70,6 +71,8 @@ class TerminalFrame(
     val ext: Array<String?>? = null,
     val cursorCol: Int = 0,
     val cursorVisible: Boolean = true,
+    /** Sixel pictures on the grid, or null for none. */
+    val pictures: SixelLayer? = null,
 )
 
 /**
@@ -243,7 +246,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         SessionService.start(getApplication())
         actions.execute {
             try {
-                init(gen, ver, profile.grid, profile.charset, profile.graphics.ripTwo)
+                init(gen, ver, profile.grid, profile.charset, profile.graphics.ripTwo, profile.graphics == GraphicsMode.SIXEL)
                 synchronized(engine) { files = newTransfer(gen, c, "${if (profile.ssh) "ssh" else "telnet"}:${profile.host.trim()}:${profile.port}") }
                 if (gen != generation) {
                     c.close()
@@ -600,7 +603,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         actions.shutdownNow()
     }
 
-    private fun init(gen: Int, ver: String, grid: TermSize = TermSize.S80X25, charset: Charset = Charset.CP437, ripTwo: Boolean = false) {
+    private fun init(gen: Int, ver: String, grid: TermSize = TermSize.S80X25, charset: Charset = Charset.CP437, ripTwo: Boolean = false, sixel: Boolean = false) {
         synchronized(engine) {
             if (generation != gen) return
             NativeRip.reset()
@@ -612,7 +615,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             sceneRevision = -1L
             sceneDrawn = false
             // Every Ansi and RIP-feed output here answers a BBS query: an automatic reply (D-037), not user input.
-            val a = Ansi(grid.cols, grid.rows, charset == Charset.UTF_8) { s -> sendReply(gen, s.toByteArray(StandardCharsets.US_ASCII)) }
+            val a = Ansi(grid.cols, grid.rows, charset == Charset.UTF_8, sixel) { s -> sendReply(gen, s.toByteArray(StandardCharsets.US_ASCII)) }
             ansi = a
             val s = stream
             // RIP_RESET_WINDOWS and RIP_ERASE_WINDOW clear the text window (RIPscrip 1.54). The plain text lives in
@@ -729,6 +732,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             ripScene = seenRip && sceneDrawn,
             textWindow = if (two != null) two.textWindow?.takeIf { it.active }?.toEga(two.height) else tw?.window,
             cols = a.cols, rows = a.rows, ext = a.ext?.clone(), cursorCol = a.x, cursorVisible = a.cursorVisible,
+            pictures = a.pictures?.snapshot(),
         )
     }
 

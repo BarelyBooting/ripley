@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
-/** 1.0.7: the choices made for people who remember these boards. */
+/** 1.0.8: the choices made for people who remember these boards. */
 class ClassicCallerTest {
     private val telnet = SavedBbs("1", "Mine", "bbs.example", 23, ssh = false, graphics = GraphicsMode.RIP_154)
 

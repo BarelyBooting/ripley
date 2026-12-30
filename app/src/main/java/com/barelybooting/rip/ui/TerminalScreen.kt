@@ -383,7 +383,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
     val onDisconnect: () -> Unit = {
         if (SessionControls.confirmsDisconnect(status)) askDisconnect = true else vm.disconnect()
     }
-    // 1.0.7: an open More panel closes first; it is part of the layout, so nothing else would take Back for it.
+    // 1.0.8: an open More panel closes first; it is part of the layout, so nothing else would take Back for it.
     var toolsShown by remember { mutableStateOf(false) }
     BackHandler(enabled = !askDisconnect) { if (toolsShown) toolsOpen = false else onDisconnect() }
     val onKey: (String) -> Unit = { vm.sendRaw(it) }

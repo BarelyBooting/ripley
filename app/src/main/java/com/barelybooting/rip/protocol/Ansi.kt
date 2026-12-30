@@ -14,6 +14,8 @@ class Ansi(
     val cols: Int = W,
     rows: Int = H,
     utf8: Boolean = false,
+    /** Whether Sixel pictures are shown, and boards that ask are told so. */
+    sixel: Boolean = false,
     private val reply: (String) -> Unit,
 ) {
     companion object {
@@ -99,6 +101,12 @@ class Ansi(
         private set
     private var extCells: Array<String?>? = if (utf8) arrayOfNulls(cols * rows) else null
     val ext: Array<String?>? get() = if (extUsed) extCells else null
+    /** Sixel pictures, when this session shows them. */
+    val pictures: SixelLayer? = if (sixel) SixelLayer(cols * rows) else null
+    private var decoder6: SixelDecoder? = null
+
+    /** ?80: a picture goes in the top left corner and moves neither the cursor nor the screen. */
+    private var pictureStays = false
     var x = 0
     var y = 0
 
@@ -160,6 +168,7 @@ class Ansi(
         fg.fill(front(), a, b)
         bg.fill(rear(), a, b)
         if (extUsed) extCells?.fill(null, a, b)
+        pictures?.clear(a, b)
     }
 
     /**
@@ -182,6 +191,7 @@ class Ansi(
         fg = fg.copyOf(now)
         bg = bg.copyOf(now)
         extCells = extCells?.copyOf(now)
+        pictures?.resize(now)
         if (now > old) clear(old, now)
         top = 0
         bottom = to - 1
@@ -218,6 +228,7 @@ class Ansi(
         System.arraycopy(fg, from, fg, to, n)
         System.arraycopy(bg, from, bg, to, n)
         extCells?.takeIf { extUsed }?.let { System.arraycopy(it, from, it, to, n) }
+        pictures?.move(from, to, n)
     }
 
     /** Rows [a]..[b] move up by [count]. Lines that leave the top of the screen are kept when [keep] is set. */
@@ -320,6 +331,7 @@ class Ansi(
         }
         fg[i] = front()
         bg[i] = rear()
+        pictures?.clear(i, i + 1)
     }
 
     // ---- input ----
@@ -348,6 +360,7 @@ class Ansi(
             mode = 0
             when {
                 b == '['.code -> { mode = 2; seq.setLength(0) }
+                b == 'P'.code && pictures != null -> { mode = 6; seq.setLength(0) }
                 b == ']'.code || b == 'P'.code || b == '_'.code || b == '^'.code -> mode = 3
                 b in 0x20..0x2f -> mode = 5
                 b == 27 -> mode = 1
@@ -368,6 +381,32 @@ class Ansi(
             }
             return
         }
+        if (mode == 6) {
+            // ESC P and its numbers. A "q" straight after them begins a Sixel picture; any other string is skipped.
+            when {
+                b == 27 -> mode = 4
+                b == 'q'.code -> { decoder6 = SixelDecoder(transparent = value(seq.split(";"), 1, 0) == 1); mode = 7 }
+                (b in 48..57 || b == ';'.code) && seq.length < 32 -> seq.append(b.toChar())
+                else -> mode = 3
+            }
+            return
+        }
+        if (mode == 7) {
+            when (b) {
+                27 -> mode = 8
+                24, 26 -> { decoder6 = null; mode = 0 } // CAN and SUB: the board gave up on it
+                else -> decoder6?.accept(b)
+            }
+            return
+        }
+        if (mode == 8) {
+            val picture = decoder6?.finish()
+            decoder6 = null
+            mode = 0
+            if (picture != null) show(picture)
+            if (b != 92) { mode = 1; take(b) } // ended by another sequence, not by ESC \
+            return
+        }
         if (b == 27) { mode = 1; return }
         if (b == 13) { x = 0; wrap = false; return }
         if (b == 10) { newline(); return }
@@ -382,6 +421,34 @@ class Ansi(
         if (decoder == null) print(CP[b and 255].code, 1) else print(b, CharWidth.of(b))
     }
 
+    /**
+     * Puts a picture at the cursor. The screen scrolls for one that does not fit, and the cursor ends on the picture's
+     * last row in the column where it began, as on a VT340. What is wider than the screen is cut off.
+     */
+    private fun show(p: SixelPicture) {
+        val layer = pictures ?: return
+        wrap = false
+        val base = layer.add(p)
+        val left = if (pictureStays) 0 else x
+        val across = min(p.cols, cols - left)
+        if (pictureStays) {
+            for (r in 0 until min(p.rows, rows)) strip(layer, base + r * p.cols, r * cols, across)
+            return
+        }
+        for (r in 0 until p.rows) {
+            if (r > 0) newline()
+            strip(layer, base + r * p.cols, y * cols + left, across)
+        }
+    }
+
+    private fun strip(layer: SixelLayer, tile: Int, at: Int, n: Int) {
+        for (i in 0 until n) {
+            cut(at + i)
+            blank(at + i)
+            layer.cells[at + i] = tile + i
+        }
+    }
+
     private fun esc(b: Int) {
         when (b.toChar().takeIf { b < 128 }) {
             '7' -> { sx = x; sy = y; saved = Attributes(fore, back, bright, reverse, blink, hidden) }
@@ -394,7 +461,7 @@ class Ansi(
             'M' -> reverseIndex()
             'c' -> {
                 plain()
-                ice = false; autowrap = true; cursorVisible = true; wrap = false; waits = alwaysWaits
+                ice = false; autowrap = true; pictureStays = false; cursorVisible = true; wrap = false; waits = alwaysWaits
                 top = 0; bottom = rows - 1
                 saved = null; sx = 0; sy = 0
                 x = 0; y = 0
@@ -417,6 +484,7 @@ class Ansi(
     private fun csi(cmd: Char, s: String) {
         if (s.startsWith("?")) {
             if (cmd == 'h' || cmd == 'l') s.drop(1).split(";").forEach { decMode(it, cmd == 'h') }
+            if (cmd == 'S' && pictures != null) graphics(s.drop(1).split(";"))
             return
         }
         if (s == "=4" || s == "=5") {
@@ -489,7 +557,12 @@ class Ansi(
                 if (n == 6) reply("\u001b[${y + 1};${x + 1}R")
                 else if (n == 5) reply("\u001b[0n")
             }
-            'c' -> reply("\u001b[?1;0c")
+            'c' -> reply(if (pictures != null) "\u001b[?62;4;22c" else "\u001b[?1;0c") // 4 is Sixel
+            't' -> if (pictures != null) when (n) {
+                14 -> reply("\u001b[4;${rows * SixelPicture.CELL_H};${cols * SixelPicture.CELL_W}t")
+                16 -> reply("\u001b[6;${SixelPicture.CELL_H};${SixelPicture.CELL_W}t")
+                18 -> reply("\u001b[8;$rows;${cols}t")
+            }
         }
     }
 
@@ -508,11 +581,20 @@ class Ansi(
         y = 0
     }
 
+    /** xterm's question about picture limits (XTSMGRAPHICS): 1 the colours, 2 the size. Only reading is answered. */
+    private fun graphics(a: List<String>) {
+        val what = value(a, 0, 0)
+        if (value(a, 1, 0) !in intArrayOf(1, 4)) return
+        if (what == 1) reply("\u001b[?1;0;${SixelDecoder.COLORS}S")
+        if (what == 2) reply("\u001b[?2;0;${cols * SixelPicture.CELL_W};${rows * SixelPicture.CELL_H}S")
+    }
+
     private fun decMode(number: String, on: Boolean) {
         when (number) {
             "7" -> { autowrap = on; wrap = false }
             "25" -> cursorVisible = on
             "33" -> ice = on
+            "80" -> pictureStays = on
         }
     }
 

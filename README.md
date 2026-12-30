@@ -6,7 +6,7 @@ RIPley: Retro BBS Terminal connects to BBSes over SSH or Telnet. It shows ANSI t
 
 It is free software. RIPley's own code is under the MIT License.
 
-**Status: 1.0.7 is in closed testing on Google Play.** The latest download on GitHub is the public beta 0.9.1. [CHANGELOG.md](CHANGELOG.md) lists what is new since then, and the user guide and known limitations describe 1.0.7. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
+**Status: 1.0.8 is in closed testing on Google Play.** The latest download on GitHub is the public beta 0.9.1. [CHANGELOG.md](CHANGELOG.md) lists what is new since then, and the user guide and known limitations describe 1.0.8. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
 
 | | |
 |---|---|
@@ -65,6 +65,7 @@ Each saved BBS has a graphics setting:
 - **RIP 1.54** (default). The RIPscrip version most boards expect.
 - **RIP 2.0.** Based on the draft 2.0 text and on measured pictures of RIPterm 2.30. Incomplete. Use it if a board offers RIP 2.0.
 - **RIP 2.0 with extras (unofficial).** RIP 2.0 plus gradients, see-through fills, rotated ovals and a few more commands. Not part of any RIP standard, and only useful on boards that were made for it.
+- **ANSI with Sixel pictures.** Text with pictures in it, for boards that send Sixel. RIP is not offered.
 - **ANSI only.** No RIP probe is sent. Use this if a board's graphics look wrong.
 
 During a session you can switch between the RIP picture and the plain ANSI text view of the same session. RIPley never recolors or stretches the board's artwork.

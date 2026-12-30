@@ -1,10 +1,16 @@
 package com.barelybooting.rip.ui
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
 import com.barelybooting.rip.protocol.Ansi
 import com.barelybooting.rip.protocol.Cells
+import com.barelybooting.rip.protocol.SixelLayer
+import com.barelybooting.rip.protocol.SixelPicture
 import com.barelybooting.rip.session.TerminalFrame
+import java.util.WeakHashMap
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -59,6 +65,7 @@ fun paintGrid(
             fill.color = Ansi.argb(colour)
             canvas.drawRect(cellEdge(x0, from, cw), y0, cellEdge(x0, x, cw), y1, fill)
         }
+        f.pictures?.let { paintPictures(canvas, it, y * f.cols, cols, x0, y0, y1, cw, ch) }
         for (c in 0 until cols) {
             val i = y * f.cols + c
             if (f.chars[i] == ' ' && f.ext?.get(i) == null || f.chars[i] == Cells.TAIL) continue
@@ -78,6 +85,31 @@ fun paintGrid(
                 drawTerminalChar(canvas, f.chars, i, left, y0, right - left, y1 - y0, paint)
             }
         }
+    }
+}
+
+/** Bitmaps made from Sixel pictures. A picture never changes, and its bitmap goes when nothing holds the picture. */
+private val sixelBitmaps = WeakHashMap<SixelPicture, Bitmap>()
+
+/** The pieces of pictures in one row, each stretch of neighbours drawn as one. */
+private fun paintPictures(canvas: Canvas, l: SixelLayer, rowStart: Int, cols: Int, x0: Float, y0: Float, y1: Float, cw: Float, ch: Float) {
+    var c = 0
+    while (c < cols) {
+        val first = l.cells[rowStart + c]
+        val p = l.picture(first)
+        if (p == null) { c++; continue }
+        val from = c
+        val col = l.tile(first) % p.cols
+        while (c < cols && col + c - from < p.cols && l.cells[rowStart + c] == first + c - from) c++
+        val w = SixelPicture.CELL_W
+        val h = SixelPicture.CELL_H
+        val top = l.tile(first) / p.cols * h
+        val src = Rect(col * w, top, minOf((col + c - from) * w, p.width), minOf(top + h, p.height))
+        // The last piece of a picture can be part of a cell.
+        val right = if (src.width() == (c - from) * w) cellEdge(x0, c, cw) else cellEdge(x0, from, cw) + src.width() * cw / w
+        val bottom = if (src.height() == h) y1 else y0 + src.height() * ch / h
+        val bitmap = sixelBitmaps.getOrPut(p) { Bitmap.createBitmap(p.pixels, p.width, p.height, Bitmap.Config.ARGB_8888) }
+        canvas.drawBitmap(bitmap, src, RectF(cellEdge(x0, from, cw), y0, right, bottom), null)
     }
 }
 

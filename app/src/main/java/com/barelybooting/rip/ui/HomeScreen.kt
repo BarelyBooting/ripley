@@ -67,6 +67,7 @@ private fun GraphicsMode.short() = when (this) {
     GraphicsMode.RIP_154 -> "RIP 1.54"
     GraphicsMode.RIP_20 -> "RIP 2.0"
     GraphicsMode.RIP_20X -> "RIP 2.0 with extras"
+    GraphicsMode.SIXEL -> "ANSI + Sixel"
     GraphicsMode.ANSI_ONLY -> "ANSI only"
 }
 
