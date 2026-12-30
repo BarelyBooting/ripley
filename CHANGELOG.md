@@ -3,6 +3,7 @@
 ## 1.0.8 (version code 1000899, closed test on Google Play)
 
 - New graphics choice for a board: **ANSI with Sixel pictures**. Pictures appear in the text screen and scroll with it. Boards that ask are told that RIPley shows Sixel.
+- The first screen is shorter. The full terms are one tap away and under About.
 
 ## 1.0.7 (version code 1000799, closed test on Google Play)
 

@@ -4,7 +4,7 @@ This guide covers RIPley 1.0.8. It describes the app's screens as they are in th
 
 ## Terms of use
 
-The first time you open RIPley it shows short terms of use: what RIPley is, that each board is run by its own operator, what is not acceptable and how to report. You tap **I agree** before you can reach the board list. RIPley remembers the answer on the phone. **Terms of use** under About shows them again.
+The first time you open RIPley it shows short terms of use: what RIPley is, who it is for, what is not acceptable and how to report. **Read the full terms** opens the long version. You tap **I agree** before you can reach the board list. RIPley remembers the answer on the phone. **Terms of use** under About shows them again.
 
 ## The home screen
 
