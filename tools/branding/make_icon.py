@@ -1,19 +1,18 @@
 #!/usr/bin/env python3
-"""RIPley launcher icon: one geometry, written out as Android vector drawables, SVG and PNG.
+"""RIPley launcher icon: an ANSI letter R with a text cursor waiting after it.
 
-Concept A from the owner's dispatch of 2026-12-13: a CRT monitor with a prompt and a block cursor, phosphor teal on
-deep charcoal. Original artwork, drawn here from rectangles and one polygon; nothing is traced or copied.
+Idea and choice: the project owner, 2026-12-29 ("a cursor in front of ANSI"; "#3 with the R"). Drawn here by code, with
+AI help, from CP437-style half blocks and shade patterns in the 16 EGA colors. No font, image or third-party art is used.
 
-    python tools/branding/make_icon.py <repo root> [<preview dir>]
+    python tools/branding/make_icon.py <repo root> [<preview png>]
 
 Writes, relative to the repo root:
-  app/src/main/res/drawable/ic_launcher_foreground.xml   adaptive foreground (108 dp canvas)
-  app/src/main/res/drawable/ic_launcher_monochrome.xml   themed-icon layer (same shapes, tinted by the system)
+  app/src/main/res/drawable-nodpi/ic_launcher_art.png    the R and the cursor (108 dp canvas, 6 px per art pixel)
+  app/src/main/res/drawable-nodpi/ic_launcher_floor.png  black with the ANSI floor
+  app/src/main/res/drawable/ic_launcher_monochrome.xml   one-color shapes: themed icon and notification icon
   app/src/main/res/mipmap-anydpi/ic_launcher.xml         adaptive icon (minSdk 29, so no legacy PNGs are needed)
-  branding/ripley-icon.svg, branding/ripley-icon-foreground.svg
-  branding/ripley-icon-512.png, branding/ripley-icon-192.png
-With a preview dir it also writes the icon under circle, squircle, rounded-square and teardrop masks at 48 and 192 px,
-and the 66 dp safe-zone circle over the artwork, for checking by eye. It fails if any shape leaves the safe zone.
+  branding/ripley-icon-512.png, branding/ripley-icon-192.png, branding/ripley-icon-160.png
+It fails if the letter or the cursor leaves the adaptive icon safe zone.
 """
 import math
 import os
@@ -21,186 +20,143 @@ import sys
 
 from PIL import Image, ImageDraw
 
-CANVAS = 108.0
-SAFE_RADIUS = 33.0          # adaptive icon safe zone: a 66 dp circle in the 108 dp canvas
-BG = "#11191D"              # deep charcoal
-FG = "#59D8C4"              # phosphor teal
+N = 168                 # art pixels across the 108 dp canvas; launchers show the middle 112 (72 dp)
+SHOWN = 112
+DP = 108.0 / N
+SAFE_RADIUS = 33.0      # dp
+H = 8                   # one half block: 8 x 8 art pixels
+X0, Y0 = 44, 52         # top left of the letter
+R = ["######.", "#######", "##...##", "##...##", "######.", "#####..", "##.###.", "##..###"]
+CURSOR = (108, 108, 123, 115)
+FLOOR_Y = 96            # on the 8 x 16 text cell grid
 
-# (kind, x0, y0, x1, y1, radius) for rounded rects; the screen is cut out of the bezel (even-odd).
-BEZEL_OUTER = (30.0, 29.0, 78.0, 69.0, 6.0)
-BEZEL_INNER = (35.0, 33.0, 73.0, 61.0, 4.5)
-PROMPT = [(39.0, 40.0), (42.0, 40.0), (48.5, 47.0), (42.0, 54.0), (39.0, 54.0), (45.5, 47.0)]
-CURSOR = (51.5, 42.0, 57.5, 54.0, 0.0)
-NECK = (49.0, 69.0, 59.0, 72.0, 0.0)
-BASE = (40.0, 72.0, 68.0, 76.0, 2.0)
-
-
-def f(v):
-    s = ("%.2f" % v).rstrip("0").rstrip(".")
-    return s if s else "0"
+BLACK, BLUE, RED, GRAY = (0, 0, 0), (0, 0, 170), (170, 0, 0), (85, 85, 85)
+LRED, YELLOW, WHITE = (255, 85, 85), (255, 255, 85), (255, 255, 255)
+# per row of half blocks: foreground, background, whether the 50% shade block is used
+ROWS = [(WHITE, WHITE, 0), (YELLOW, WHITE, 1), (YELLOW, YELLOW, 0), (LRED, YELLOW, 1),
+        (LRED, LRED, 0), (RED, LRED, 1), (RED, RED, 0), (RED, RED, 0)]
 
 
-def rrect_path(r):
-    x0, y0, x1, y1, rad = r
-    if rad == 0:
-        return "M%s,%sH%sV%sH%sZ" % (f(x0), f(y0), f(x1), f(y1), f(x0))
-    return ("M%s,%s" % (f(x0 + rad), f(y0)) +
-            "H%s" % f(x1 - rad) + "A%s,%s 0 0 1 %s,%s" % (f(rad), f(rad), f(x1), f(y0 + rad)) +
-            "V%s" % f(y1 - rad) + "A%s,%s 0 0 1 %s,%s" % (f(rad), f(rad), f(x1 - rad), f(y1)) +
-            "H%s" % f(x0 + rad) + "A%s,%s 0 0 1 %s,%s" % (f(rad), f(rad), f(x0), f(y1 - rad)) +
-            "V%s" % f(y0 + rad) + "A%s,%s 0 0 1 %s,%s" % (f(rad), f(rad), f(x0 + rad), f(y0)) + "Z")
-
-
-def poly_path(pts):
-    return "M" + "L".join("%s,%s" % (f(x), f(y)) for x, y in pts) + "Z"
-
-
-BEZEL_D = rrect_path(BEZEL_OUTER) + rrect_path(BEZEL_INNER)
-SOLID_D = poly_path(PROMPT) + rrect_path(CURSOR) + rrect_path(NECK) + rrect_path(BASE)
+def blocks():
+    for j, row in enumerate(R):
+        for i, ch in enumerate(row):
+            if ch == "#":
+                yield j, X0 + i * H, Y0 + j * H
 
 
 def check_safe_zone():
-    """Every corner (rounded corners by their arc) must lie inside the safe-zone circle."""
-    c = CANVAS / 2
-    worst = 0.0
-    for r in (BEZEL_OUTER, CURSOR, NECK, BASE):
-        x0, y0, x1, y1, rad = r
-        for (cx, cy) in ((x0 + rad, y0 + rad), (x1 - rad, y0 + rad), (x0 + rad, y1 - rad), (x1 - rad, y1 - rad)):
-            worst = max(worst, math.hypot(cx - c, cy - c) + rad)
-    for x, y in PROMPT:
-        worst = max(worst, math.hypot(x - c, y - c))
+    c = N / 2
+    rects = [(x, y, x + H, y + H) for _, x, y in blocks()]
+    rects.append((CURSOR[0], CURSOR[1], CURSOR[2] + 1, CURSOR[3] + 1))
+    worst = max(math.hypot(x - c, y - c) for r in rects for x in (r[0], r[2]) for y in (r[1], r[3])) * DP
     if worst > SAFE_RADIUS:
         raise SystemExit("FAIL: artwork reaches %.2f dp from the centre, safe zone is %.1f" % (worst, SAFE_RADIUS))
     return worst
 
 
-def vector_xml(color):
+def floor():
+    im = Image.new("RGB", (N, N), BLACK)
+    for y in range(FLOOR_Y, N):
+        for x in range(N):
+            if x % 4 == (0 if y % 2 else 2):        # the 25% shade block
+                im.putpixel((x, y), BLUE)
+    return im
+
+
+def art():
+    im = Image.new("RGBA", (N, N), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    for _, x, y in blocks():
+        d.rectangle([x + 4, y + 4, x + H + 3, y + H + 3], fill=GRAY + (255,))
+    for j, x, y in blocks():
+        fg, bg, shaded = ROWS[j]
+        for py in range(y, y + H):
+            for px in range(x, x + H):
+                im.putpixel((px, py), (fg if not shaded or (px + py) % 2 == 0 else bg) + (255,))
+    d.rectangle(CURSOR, fill=WHITE + (255,))
+    return im
+
+
+def monochrome():
+    """Horizontal runs of the letter, then the cursor, as one path in art pixels."""
+    p = []
+    for j, row in enumerate(R):
+        i = 0
+        while i < len(row):
+            if row[i] != "#":
+                i += 1
+                continue
+            k = i
+            while k < len(row) and row[k] == "#":
+                k += 1
+            p.append("M%d,%dH%dV%dH%dZ" % (X0 + i * H, Y0 + j * H, X0 + k * H, Y0 + (j + 1) * H, X0 + i * H))
+            i = k
+    x0, y0, x1, y1 = CURSOR
+    p.append("M%d,%dH%dV%dH%dZ" % (x0, y0, x1 + 1, y1 + 1, x0))
     return (
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<!-- Generated by tools/branding/make_icon.py. Do not edit by hand. -->\n'
         '<vector xmlns:android="http://schemas.android.com/apk/res/android"\n'
         '    android:width="108dp" android:height="108dp"\n'
-        '    android:viewportWidth="108" android:viewportHeight="108">\n'
-        '    <path android:fillColor="%s" android:fillType="evenOdd" android:pathData="%s" />\n'
-        '    <path android:fillColor="%s" android:pathData="%s" />\n'
-        '</vector>\n' % (color, BEZEL_D, color, SOLID_D)
-    )
+        '    android:viewportWidth="%d" android:viewportHeight="%d">\n'
+        '    <path android:fillColor="#FFFFFFFF" android:pathData="%s" />\n'
+        '</vector>\n' % (N, N, "".join(p)))
 
 
 ADAPTIVE = (
     '<?xml version="1.0" encoding="utf-8"?>\n'
     '<!-- RIPley launcher icon. Artwork: tools/branding/make_icon.py. -->\n'
     '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-    '    <background android:drawable="@color/ripley_icon_background" />\n'
-    '    <foreground android:drawable="@drawable/ic_launcher_foreground" />\n'
+    '    <background android:drawable="@drawable/ic_launcher_floor" />\n'
+    '    <foreground android:drawable="@drawable/ic_launcher_art" />\n'
     '    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />\n'
-    '</adaptive-icon>\n'
-)
+    '</adaptive-icon>\n')
 
 
-def svg(with_background):
-    bg = '  <rect width="108" height="108" fill="%s"/>\n' % BG if with_background else ""
-    return (
-        '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<!-- RIPley icon. Generated by tools/branding/make_icon.py. -->\n'
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108">\n'
-        + bg +
-        '  <path fill="%s" fill-rule="evenodd" d="%s"/>\n'
-        '  <path fill="%s" d="%s"/>\n'
-        '</svg>\n' % (FG, BEZEL_D, FG, SOLID_D)
-    )
-
-
-def render(px, background=True, ss=4):
-    """The full icon (square, unmasked) at px x px, drawn at ss x supersampling."""
-    n = px * ss
-    k = n / CANVAS
-    img = Image.new("RGBA", (n, n), BG if background else (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-
-    def rr(r, fill):
-        x0, y0, x1, y1, rad = r
-        box = [x0 * k, y0 * k, x1 * k - 1, y1 * k - 1]
-        if rad:
-            d.rounded_rectangle(box, radius=rad * k, fill=fill)
-        else:
-            d.rectangle(box, fill=fill)
-
-    rr(BEZEL_OUTER, FG)
-    rr(BEZEL_INNER, BG if background else (0, 0, 0, 0))
-    d.polygon([(x * k, y * k) for x, y in PROMPT], fill=FG)
-    for r in (CURSOR, NECK, BASE):
-        rr(r, FG)
-    return img.resize((px, px), Image.LANCZOS)
-
-
-def mask(px, kind):
-    n = px * 4
-    m = Image.new("L", (n, n), 0)
-    d = ImageDraw.Draw(m)
-    # The launcher shows the middle 72 of 108 dp; masks are drawn on that visible square.
-    if kind == "circle":
-        d.ellipse([0, 0, n - 1, n - 1], fill=255)
-    elif kind == "rounded-square":
-        d.rounded_rectangle([0, 0, n - 1, n - 1], radius=n * 0.18, fill=255)
-    elif kind == "squircle":
-        pts = []
-        for i in range(720):
-            t = 2 * math.pi * i / 720
-            c, s = math.cos(t), math.sin(t)
-            x = math.copysign(abs(c) ** 0.4, c)   # superellipse, exponent 5
-            y = math.copysign(abs(s) ** 0.4, s)
-            pts.append(((x + 1) * (n - 1) / 2, (y + 1) * (n - 1) / 2))
-        d.polygon(pts, fill=255)
-    elif kind == "teardrop":
-        d.rounded_rectangle([0, 0, n - 1, n - 1], radius=n * 0.5, fill=255)
-        d.rectangle([n // 2, n // 2, n - 1, n - 1], fill=255)
-    return m.resize((px, px), Image.LANCZOS)
-
-
-def preview(out_dir):
-    os.makedirs(out_dir, exist_ok=True)
-    for px in (48, 192):
-        full = render(int(px * CANVAS / 72))
-        off = (full.width - px) // 2
-        visible = full.crop((off, off, off + px, off + px))
-        for kind in ("circle", "squircle", "rounded-square", "teardrop"):
-            tile = Image.new("RGBA", (px, px), (255, 255, 255, 0))
-            tile.paste(visible, (0, 0), mask(px, kind))
-            sheet = Image.new("RGBA", (px + 16, px + 16), "#808080")
-            sheet.paste(tile, (8, 8), tile)
-            sheet.save(os.path.join(out_dir, "icon-%s-%d.png" % (kind, px)))
-    big = render(432).convert("RGB")
-    d = ImageDraw.Draw(big)
-    k = 432 / CANVAS
-    c = 54 * k
-    d.ellipse([c - SAFE_RADIUS * k, c - SAFE_RADIUS * k, c + SAFE_RADIUS * k, c + SAFE_RADIUS * k], outline="#FF00FF")
-    d.rectangle([18 * k, 18 * k, 90 * k, 90 * k], outline="#FFFF00")
-    big.save(os.path.join(out_dir, "icon-safe-zone.png"))
-
-
-def write(path, text):
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(text)
+def flat(size):
+    """The square store and web icon: what a launcher shows, unmasked."""
+    im = floor().convert("RGBA")
+    im.alpha_composite(art())
+    m = (N - SHOWN) // 2
+    im = im.convert("RGB").crop((m, m, N - m, N - m))
+    k = -(-size * 4 // SHOWN)
+    return im.resize((SHOWN * k, SHOWN * k), Image.NEAREST).resize((size, size), Image.BOX)
 
 
 def main():
     root = sys.argv[1]
-    worst = check_safe_zone()
-    res = os.path.join(root, "app", "src", "main", "res")
-    write(os.path.join(res, "drawable", "ic_launcher_foreground.xml"), vector_xml(FG))
-    write(os.path.join(res, "drawable", "ic_launcher_monochrome.xml"), vector_xml("#FFFFFFFF"))
-    write(os.path.join(res, "mipmap-anydpi", "ic_launcher.xml"), ADAPTIVE)
-    br = os.path.join(root, "branding")
-    write(os.path.join(br, "ripley-icon.svg"), svg(True))
-    write(os.path.join(br, "ripley-icon-foreground.svg"), svg(False))
-    os.makedirs(br, exist_ok=True)
-    render(512).save(os.path.join(br, "ripley-icon-512.png"), optimize=True)
-    render(192).save(os.path.join(br, "ripley-icon-192.png"), optimize=True)
+    print("reach %.2f dp of %.1f" % (check_safe_zone(), SAFE_RADIUS))
+    res = os.path.join(root, "app/src/main/res")
+    os.makedirs(os.path.join(res, "drawable-nodpi"), exist_ok=True)
+    big = (N * 6, N * 6)
+    art().resize(big, Image.NEAREST).save(os.path.join(res, "drawable-nodpi/ic_launcher_art.png"), optimize=True)
+    floor().resize(big, Image.NEAREST).quantize(4).save(os.path.join(res, "drawable-nodpi/ic_launcher_floor.png"), optimize=True)
+    for name, text in (("drawable/ic_launcher_monochrome.xml", monochrome()), ("mipmap-anydpi/ic_launcher.xml", ADAPTIVE)):
+        with open(os.path.join(res, name), "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+    for size in (512, 192, 160):
+        flat(size).save(os.path.join(root, "branding/ripley-icon-%d.png" % size), optimize=True)
     if len(sys.argv) > 2:
         preview(sys.argv[2])
-    print("OK safe zone: furthest point %.2f dp of %.1f" % (worst, SAFE_RADIUS))
+
+
+def preview(path):
+    w = Image.new("RGB", (1010, 400), (32, 33, 36))
+    mono = Image.new("RGB", (SHOWN, SHOWN), (27, 58, 87))
+    d = ImageDraw.Draw(mono)
+    m = (N - SHOWN) // 2
+    for _, x, y in blocks():
+        d.rectangle([x - m, y - m, x - m + H - 1, y - m + H - 1], fill=(200, 225, 255))
+    d.rectangle([c - m for c in CURSOR], fill=(200, 225, 255))
+    for size, x, y, circle, themed in ((360, 20, 20, 0, 0), (192, 410, 20, 1, 0), (96, 410, 250, 1, 0), (48, 530, 274, 1, 0),
+                                       (192, 630, 20, 0, 0), (96, 630, 250, 0, 0), (120, 860, 20, 1, 1), (48, 860, 170, 1, 1)):
+        im = mono.resize((SHOWN * 8, SHOWN * 8), Image.NEAREST).resize((size, size), Image.BOX) if themed else flat(size)
+        mask = Image.new("L", (size * 4, size * 4), 0)
+        md = ImageDraw.Draw(mask)
+        box = [0, 0, size * 4 - 1, size * 4 - 1]
+        md.ellipse(box, fill=255) if circle else md.rounded_rectangle(box, size * 4 // 5, fill=255)
+        w.paste(im, (x, y), mask.resize((size, size), Image.LANCZOS))
+    w.save(path)
 
 
 if __name__ == "__main__":

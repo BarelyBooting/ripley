@@ -1,5 +1,4 @@
 <resources>
-    <!-- Same values as RipleyTheme's background (light) and the launcher icon background. -->
+    <!-- Same values as RipleyTheme's background (light). -->
     <color name="ripley_window">#F4F8F9</color>
-    <color name="ripley_icon_background">#11191D</color>
 </resources>
