@@ -15,7 +15,7 @@ object SettingsText {
     const val SOUND = "Sound"
     const val SOUND_NOTE = "Sound and music that a board sends."
     const val DIAL = "Dialing sound"
-    const val DIAL_NOTE = "Plays a modem dialing before each call, about six seconds. Needs Sound on."
+    const val DIAL_NOTE = "Plays a real modem call before you connect, 10 to 15 seconds. It matches the modem speed. Enter skips it. Needs Sound on."
     const val SPEED = "Modem speed"
     const val SPEED_NOTE = "Draws screens as slowly as a modem did. File transfers stay at full speed."
     const val THEME = "App theme"

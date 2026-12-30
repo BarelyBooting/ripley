@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.9 (version code 1000999, closed test on Google Play)
+
+- **Dialing sound** is a real modem call: two software modems, recorded. It matches the **Modem speed** setting, and Enter skips it.
+
 ## 1.0.8 (version code 1000899, closed test on Google Play)
 
 - New graphics choice for a board: **ANSI with Sixel pictures**. Pictures appear in the text screen and scroll with it. Boards that ask are told that RIPley shows Sixel.

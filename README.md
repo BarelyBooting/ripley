@@ -6,7 +6,7 @@ RIPley: Retro BBS Terminal connects to BBSes over SSH or Telnet. It shows ANSI t
 
 It is free software. RIPley's own code is under the MIT License.
 
-**Status: 1.0.8 is in closed testing on Google Play.** The latest download on GitHub is the public beta 0.9.1. [CHANGELOG.md](CHANGELOG.md) lists what is new since then, and the user guide and known limitations describe 1.0.8. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
+**Status: 1.0.9 is in closed testing on Google Play.** The latest download on GitHub is the public beta 0.9.1. [CHANGELOG.md](CHANGELOG.md) lists what is new since then, and the user guide and known limitations describe 1.0.9. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
 
 | | |
 |---|---|
@@ -123,6 +123,10 @@ This product uses RIPscrip, a graphics protocol language published by TeleGrafix
 RIPley is an independent implementation and is not affiliated with or endorsed by TeleGrafix Communications, Inc. RIPley claims no current ownership of RIPscrip, RIPaint, RIPdraw, RIPterm, or any other TeleGrafix mark.
 
 Thank you to the contributors to the [Remote Imaging Protocol project](https://github.com/bbs-land/remote-imaging-protocol), who gathered and organized the old RIPscrip documents. Their copies of the 1.54 and 2.0 texts were references for RIPley's graphics.
+
+## The dialing sound
+
+The modem sounds were recorded from two [D-Modem](https://github.com/D-Modem/D-Modem) software modems calling each other. Thank you to its authors. None of its code is in RIPley. [tools/dialsound/README.md](tools/dialsound/README.md) says how the recordings were made.
 
 ## How it was made
 
