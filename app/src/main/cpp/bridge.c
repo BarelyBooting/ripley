@@ -92,10 +92,10 @@ static void tap_keep_live(int x,int y){
     for(int i=0;i<n;i++){was[i]=state.mouse_regions[i].active?1:0; if(state.mouse_regions[i].flags&RIP_MF_RADIO)radio=1;}
     int tx0=txlen;
     rip_mouse_event_state(&state,x,y,true);
+    /* riplib ends every host command with a CR of its own. RIPterm (1.54 and 2.30, measured) sends the command as it
+     * stands, with Enter only where it says ^M; an added Enter would answer the board's next prompt with an empty line. */
+    if(txlen>tx0&&tx[txlen-1]=='\r')txlen--;
     expand_caret(tx0);
-    /* riplib ends every host command with its own CR. A command that already ends in ^M has sent its Enter; the second one
-     * would answer the board's next prompt with an empty line. */
-    if(txlen-tx0>=2&&tx[txlen-1]=='\r'&&tx[txlen-2]=='\r')txlen--;
     if(radio)return;
     for(int i=0;i<n;i++){
         rip_mouse_region_t *r=&state.mouse_regions[i];
