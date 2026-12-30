@@ -1,6 +1,6 @@
 # Known limitations
 
-These are the things we know about in RIPley 1.0.5. If you hit something that is not here, please [open an issue](https://github.com/BarelyBooting/ripley/issues).
+These are the things we know about in RIPley 1.0.6. If you hit something that is not here, please [open an issue](https://github.com/BarelyBooting/ripley/issues).
 
 ## Features that are not there yet
 
