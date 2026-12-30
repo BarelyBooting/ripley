@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.5 (version code 1000599, closed test on Google Play)
 
 - After switching to ANSI and back to RIP, text under a drawn picture shows again.
 - When Save finds a wrong field, the board form says "Not saved", not "Not connected".
