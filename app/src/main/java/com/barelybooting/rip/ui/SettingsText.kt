@@ -14,6 +14,10 @@ object SettingsText {
     const val TITLE = "Settings"
     const val SOUND = "Sound"
     const val SOUND_NOTE = "Sound and music that a board sends."
+    const val DIAL = "Dialing sound"
+    const val DIAL_NOTE = "Plays a modem dialing before each call, about six seconds. Needs Sound on."
+    const val SPEED = "Modem speed"
+    const val SPEED_NOTE = "Draws screens as slowly as a modem did. File transfers stay at full speed."
     const val THEME = "App theme"
     const val THEME_NOTE = "Colors the app's own screens. What a board draws is never recolored."
     const val FONT = "Terminal font"
@@ -134,6 +138,8 @@ object BackupText {
             if (now.sound != new.sound) "sound ${if (new.sound) "on" else "off"}" else null,
             if (now.theme != new.theme) "theme ${new.theme.label}" else null,
             if (now.font != new.font) "font ${new.font.label}" else null,
+            if (now.speed != new.speed) "modem speed ${new.speed.label}" else null,
+            if (now.dialSound != new.dialSound) "dialing sound ${if (new.dialSound) "on" else "off"}" else null,
         )
         return if (changes.isEmpty()) null else "Settings: ${changes.joinToString(", ")}."
     }

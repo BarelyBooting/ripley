@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -64,8 +65,8 @@ const val ADVANCED_TAG = "profile-advanced"
 /** Test tag of one screen size or text encoding choice. */
 fun choiceTag(choice: Enum<*>): String = "choice-${choice.name}"
 
-/** Shown under the protocol choice while Telnet is selected (the dialog before connecting stays as well). */
-const val TELNET_NOTE = "Telnet is not encrypted. Anyone on the network path can read what you type, including passwords."
+/** Shown under the protocol choice while Telnet is selected. The dialog before a board's first call says it too. */
+const val TELNET_NOTE = "Telnet is what most boards use. It is not encrypted, so pick a password you use nowhere else."
 
 /**
  * Add or edit one saved BBS (the rc3 connect form, now the profile editor). Field labels are unchanged from rc3, so
@@ -84,9 +85,9 @@ fun ConnectScreen(
 ) {
     val isNew = editing == null
     var name by rememberSaveable { mutableStateOf(editing?.name.orEmpty()) }
-    var ssh by rememberSaveable { mutableStateOf(editing?.ssh ?: true) }
+    var ssh by rememberSaveable { mutableStateOf(editing?.ssh ?: false) }
     var host by rememberSaveable { mutableStateOf(editing?.host.orEmpty()) }
-    var port by rememberSaveable { mutableStateOf(editing?.port?.toString() ?: "22") }
+    var port by rememberSaveable { mutableStateOf(editing?.port?.toString() ?: "23") }
     var user by rememberSaveable { mutableStateOf(editing?.sshUser.orEmpty()) }
     var handle by rememberSaveable { mutableStateOf(editing?.bbsHandle.orEmpty()) }
     var favourite by rememberSaveable { mutableStateOf(editing?.favourite ?: false) }
@@ -123,20 +124,22 @@ fun ConnectScreen(
             null -> Unit
         }
         val p = r.profile ?: return null
-        return SavedBbs(
+        val entry = SavedBbs(
             id = id, name = name.trim(), host = p.host, port = p.port.toInt(), ssh = p.ssh, graphics = p.graphics,
             sshUser = if (p.ssh) p.user else "", bbsHandle = handle.trim(), favourite = favourite,
             lastConnectedMs = editing?.lastConnectedMs ?: 0L, appIdentity = p.ssh && appIdentity,
             size = p.size, charset = p.charset,
         )
+        // Another host, port or protocol is another board: never called yet, so Telnet asks again.
+        return if (editing == null || editing.sameLine(entry)) entry else entry.copy(lastConnectedMs = 0L)
     }
 
     fun submit() {
         val entry = validated() ?: return
-        if (entry.ssh) {
+        if (!entry.asksAboutTelnet) {
             val pw = password
             password = ""
-            onConnect(entry, isNew, pw)
+            onConnect(entry, isNew, if (entry.ssh) pw else "")
         } else {
             pendingTelnet = entry
         }
@@ -166,12 +169,15 @@ fun ConnectScreen(
                 onValueChange = { name = it.take(60) },
                 label = { Text("Name (optional)") },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                // Straight to the address: the next thing in focus order is the protocol choice, which takes no typing.
+                keyboardActions = KeyboardActions(onNext = { hostFocus.requestFocus() }),
                 modifier = Modifier.fillMaxWidth(),
             )
 
             Text("Connection protocol", style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                listOf("SSH (encrypted)" to true, "Telnet (unencrypted)" to false).forEachIndexed { index, (label, isSsh) ->
+                listOf("Telnet (unencrypted)" to false, "SSH (encrypted)" to true).forEachIndexed { index, (label, isSsh) ->
                     SegmentedButton(
                         selected = ssh == isSsh,
                         onClick = {
@@ -191,7 +197,7 @@ fun ConnectScreen(
                 Text(
                     TELNET_NOTE,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
@@ -202,7 +208,7 @@ fun ConnectScreen(
                 singleLine = true,
                 isError = hostError != null,
                 supportingText = hostError?.let { { Text(it) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next),
                 modifier = Modifier.fillMaxWidth().focusRequester(hostFocus),
             )
             OutlinedTextField(
@@ -212,7 +218,8 @@ fun ConnectScreen(
                 singleLine = true,
                 isError = portError != null,
                 supportingText = portError?.let { { Text(it) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = if (ssh) ImeAction.Next else ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { submit() }),
                 modifier = Modifier.fillMaxWidth().focusRequester(portFocus),
             )
 
@@ -224,7 +231,7 @@ fun ConnectScreen(
                     singleLine = true,
                     isError = userError != null,
                     supportingText = { Text(userError ?: "Opens the SSH connection. Your BBS may ask for its own login after that.") },
-                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Next),
                     // #11: hints for the user's password manager. It can fill the two SSH fields; Connect stays manual.
                     modifier = Modifier.fillMaxWidth().focusRequester(userFocus).contentType(ContentType.Username),
                 )
@@ -375,13 +382,13 @@ private fun ChoiceRow(label: String, selected: Boolean, onSelect: () -> Unit, mo
     }
 }
 
-/** The cleartext warning, shown before every Telnet connect (unchanged from rc3). */
+/** The cleartext warning, shown before a Telnet board's first call. */
 @Composable
 fun TelnetWarningDialog(onConnect: () -> Unit, onCancel: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text("Unencrypted connection") },
-        text = { Text("Telnet sends your login and all traffic without encryption. Continue?") },
+        text = { Text("Telnet sends your login and everything else without encryption. RIPley says this once for each board.") },
         confirmButton = { TextButton(onClick = onConnect) { Text("Connect") } },
         dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
     )

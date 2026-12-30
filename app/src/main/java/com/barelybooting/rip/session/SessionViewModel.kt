@@ -8,7 +8,9 @@ import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.barelybooting.rip.audio.AudioTrackSink
+import com.barelybooting.rip.audio.DialSound
 import com.barelybooting.rip.audio.SoundPlayer
+import com.barelybooting.rip.data.AppSettings
 import com.barelybooting.rip.data.AppSettingsStore
 import com.barelybooting.rip.data.ProfileStore
 import com.barelybooting.rip.data.QuickText
@@ -117,11 +119,12 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private var soundStream: SoundStream? = null
     private var rip2Order: Rip2Order? = null // RIP 2.0 only; guarded by [engine]
     @Volatile private var heldGeneration = 0
+    @Volatile private var settings = AppSettings()
     private val releaseHeld = Runnable { showHeldText() }
 
     init {
         // Silent until the setting has been read; an unreadable setting leaves it silent.
-        viewModelScope.launch { AppSettingsStore(application).settings.catch { }.collect { sound.enabled = it.sound } }
+        viewModelScope.launch { AppSettingsStore(application).settings.catch { }.collect { sound.enabled = it.sound; settings = it } }
     }
 
     private companion object {
@@ -188,6 +191,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         charset = profile.charset
         val ver = profile.graphics.probe
         var files: FileTransfer? = null // this connection's own; set and read under [engine]
+        val pace = ModemPace(settings.speed.bps, android.os.SystemClock::elapsedRealtime)
         val c = Connection(
             profile.ssh, profile.host, profile.port.toInt(), profile.user, password,
             File(getApplication<Application>().filesDir, "known_hosts"),
@@ -197,11 +201,13 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 }
 
                 override fun data(b: ByteArray) {
-                    synchronized(engine) {
-                        if (gen != generation) return
-                        // The terminal gets the bytes unless a file transfer the user agreed to is running.
-                        files?.receive(b)
-                        publishIfFed()
+                    pace.feed(b, live = { gen == generation }, hurry = ::transferBusy) { part ->
+                        synchronized(engine) {
+                            if (gen != generation) return@feed
+                            // The terminal gets the bytes unless a file transfer the user agreed to is running.
+                            files?.receive(part)
+                            publishIfFed()
+                        }
                     }
                 }
 
@@ -231,7 +237,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             },
             // Runs on the connection's reader thread, so waiting for the store blocks no UI.
             loginKey = if (profile.ssh && profile.appIdentity) ({ runBlocking { sshKeys.loginKey() } }) else null,
-            cols = profile.grid.cols, rows = profile.grid.rows,
+            cols = profile.grid.cols, rows = profile.grid.rows, smallBuffer = settings.speed.bps > 0,
         )
         conn = c
         SessionService.start(getApplication())
@@ -239,7 +245,14 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
             try {
                 init(gen, ver, profile.grid, profile.charset, profile.graphics.ripTwo)
                 synchronized(engine) { files = newTransfer(gen, c, "${if (profile.ssh) "ssh" else "telnet"}:${profile.host.trim()}:${profile.port}") }
-                if (gen == generation) c.start() else c.close()
+                if (gen != generation) {
+                    c.close()
+                } else if (settings.dialSound && sound.dial()) {
+                    _status.value = "Connecting… dialing"
+                    main.postDelayed({ if (gen == generation) { _status.value = "Connecting…"; c.start() } }, DialSound.MS)
+                } else {
+                    c.start()
+                }
             } catch (e: Exception) {
                 c.close()
                 failRenderer(gen, e)
@@ -263,7 +276,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 init(gen, GraphicsMode.RIP_154.probe)
                 synchronized(engine) {
                     if (gen != generation) return@execute
-                    val s = "\u001b[1;36mRIPley - offline demo\r\n!|*|c0F|R0A0AHA90|c0B|L0A0AHA90|c0E|@0K0KRIPley|\r\n"
+                    val s = DemoScene.all
                     val m = mux ?: return@execute
                     for (z in s.toByteArray(StandardCharsets.US_ASCII)) m.accept(z.toInt() and 255)
                     m.flush()

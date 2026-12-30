@@ -58,14 +58,14 @@ class ConnectFormTest {
 
     @Test
     fun untouched_isTrueOnlyForTheStartingForm() {
-        assertTrue(ConnectForm.isUntouched(true, "", "22", "", GraphicsMode.RIP_154))
-        assertFalse(ConnectForm.isUntouched(false, "", "22", "", GraphicsMode.RIP_154), "protocol changed")
-        assertFalse(ConnectForm.isUntouched(true, "x", "22", "", GraphicsMode.RIP_154), "host typed")
-        assertFalse(ConnectForm.isUntouched(true, "", "22", "u", GraphicsMode.RIP_154), "user typed")
-        assertFalse(ConnectForm.isUntouched(true, "", "2222", "", GraphicsMode.RIP_154), "port changed")
-        assertFalse(ConnectForm.isUntouched(true, "", "22", "", GraphicsMode.ANSI_ONLY), "graphics changed")
-        assertFalse(ConnectForm.isUntouched(true, "", "22", "", GraphicsMode.RIP_154, size = TermSize.S132X25), "size changed")
-        assertFalse(ConnectForm.isUntouched(true, "", "22", "", GraphicsMode.RIP_154, charset = Charset.UTF_8), "encoding changed")
+        assertTrue(ConnectForm.isUntouched(false, "", "23", "", GraphicsMode.RIP_154))
+        assertFalse(ConnectForm.isUntouched(true, "", "23", "", GraphicsMode.RIP_154), "protocol changed")
+        assertFalse(ConnectForm.isUntouched(false, "x", "23", "", GraphicsMode.RIP_154), "host typed")
+        assertFalse(ConnectForm.isUntouched(false, "", "23", "u", GraphicsMode.RIP_154), "user typed")
+        assertFalse(ConnectForm.isUntouched(false, "", "2323", "", GraphicsMode.RIP_154), "port changed")
+        assertFalse(ConnectForm.isUntouched(false, "", "23", "", GraphicsMode.ANSI_ONLY), "graphics changed")
+        assertFalse(ConnectForm.isUntouched(false, "", "23", "", GraphicsMode.RIP_154, size = TermSize.S132X25), "size changed")
+        assertFalse(ConnectForm.isUntouched(false, "", "23", "", GraphicsMode.RIP_154, charset = Charset.UTF_8), "encoding changed")
     }
 
     /** 0.9.0: switching protocol moves a default port, never a port the user chose (both directions). */

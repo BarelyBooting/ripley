@@ -1,5 +1,7 @@
 package com.barelybooting.rip.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,7 +36,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.imageResource
+import com.barelybooting.rip.R
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -81,7 +91,7 @@ internal fun homeRows(profiles: List<SavedBbs>): List<HomeRow> {
 /**
  * Home: the saved BBS list. One tap connects (SSH asks for the password in a masked, secure dialog, unless the board
  * is set to log in with the SSH key; Telnet shows
- * the cleartext warning every time, as rc3 did). Favorites are pinned on top, then recent, then the rest.
+ * the cleartext warning before a board's first call). Favorites are pinned on top, then recent, then the rest.
  */
 @Composable
 fun HomeScreen(
@@ -107,7 +117,8 @@ fun HomeScreen(
     fun tap(b: SavedBbs) {
         if (!canConnect(b)) return
         when {
-            !b.ssh -> askTelnet = b
+            b.asksAboutTelnet -> askTelnet = b
+            !b.ssh -> onConnect(b, "")
             b.appIdentity -> onConnect(b, "")
             else -> askPassword = b
         }
@@ -122,7 +133,19 @@ fun HomeScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "title") {
-                Text("RIPley", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+                // The name in ANSI-style block letters. On its own black, so it reads in every theme.
+                Box(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).background(Color.Black).padding(horizontal = 16.dp, vertical = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        ImageBitmap.imageResource(R.drawable.ripley_logo),
+                        contentDescription = "RIPley",
+                        filterQuality = FilterQuality.None,
+                        modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().semantics { heading() },
+                        contentScale = ContentScale.FillWidth,
+                    )
+                }
             }
             item(key = "tagline") {
                 Text(
@@ -250,7 +273,7 @@ private fun BbsCard(
                 Text(
                     listOf(proto, b.graphics.short(), who).filter { it.isNotEmpty() }.joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (b.ssh) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             TextButton(

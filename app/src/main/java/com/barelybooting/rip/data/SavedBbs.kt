@@ -42,6 +42,12 @@ data class SavedBbs(
     fun sameEndpoint(o: SavedBbs): Boolean =
         host.equals(o.host, ignoreCase = true) && port == o.port && ssh == o.ssh && (!ssh || sshUser == o.sshUser)
 
+    /** Same host, port and protocol, whoever logs in. */
+    fun sameLine(o: SavedBbs): Boolean = host.equals(o.host, ignoreCase = true) && port == o.port && ssh == o.ssh
+
+    /** Telnet is not private: RIPley says so once for each board, before its first call. */
+    val asksAboutTelnet: Boolean get() = !ssh && lastConnectedMs <= 0
+
     companion object {
         fun defaultPort(ssh: Boolean) = if (ssh) 22 else 23
     }

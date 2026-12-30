@@ -104,6 +104,6 @@ object ConnectForm {
         size: TermSize = TermSize.S80X25,
         charset: Charset = Charset.CP437,
     ): Boolean =
-        ssh && host.isEmpty() && user.isEmpty() && port == "22" && graphics == GraphicsMode.RIP_154 &&
+        !ssh && host.isEmpty() && user.isEmpty() && port == "23" && graphics == GraphicsMode.RIP_154 &&
             size == TermSize.S80X25 && charset == Charset.CP437
 }

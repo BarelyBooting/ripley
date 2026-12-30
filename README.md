@@ -6,7 +6,7 @@ RIPley: Retro BBS Terminal connects to BBSes over SSH or Telnet. It shows ANSI t
 
 It is free software. RIPley's own code is under the MIT License.
 
-**Status: 1.0.6 is in closed testing on Google Play.** The latest download on GitHub is the public beta 0.9.1. [CHANGELOG.md](CHANGELOG.md) lists what is new since then, and the user guide and known limitations describe 1.0.6. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
+**Status: 1.0.7 is in closed testing on Google Play.** The latest download on GitHub is the public beta 0.9.1. [CHANGELOG.md](CHANGELOG.md) lists what is new since then, and the user guide and known limitations describe 1.0.7. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
 
 | | |
 |---|---|
@@ -36,7 +36,7 @@ If you ran a private pre-release build, read the upgrade note in the release not
 ## First connection
 
 1. Open RIPley, read the short terms of use and tap **I agree**. Then tap **Add BBS**.
-2. Pick **SSH (encrypted)** or **Telnet (unencrypted)**. The port follows the protocol (22 or 23) unless you typed your own.
+2. Leave **Telnet (unencrypted)** selected, or pick **SSH (encrypted)** if the board offers it. The port follows the protocol (23 or 22) unless you typed your own.
 3. Enter the host name or IP address. For SSH, also enter the SSH username.
 4. Leave **Graphics compatibility** on RIP 1.54 unless you have a reason to change it.
 5. Tap **Connect**, or **Save** to keep the entry for later.
@@ -49,7 +49,7 @@ The [user guide](docs/USER-GUIDE.md) covers the terminal screen, the key bar and
 
 ## SSH, Telnet and host keys
 
-SSH is encrypted. Telnet is not: everything you type on a Telnet session, including your BBS password, crosses the network in clear text. RIPley warns you before every Telnet connection. Use SSH when the board offers it.
+SSH is encrypted. Telnet is not: everything you type on a Telnet session, including your BBS password, crosses the network in clear text. RIPley tells you so before your first call to a Telnet board. Use SSH when the board offers it.
 
 SSH host keys are checked strictly:
 

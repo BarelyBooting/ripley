@@ -1,6 +1,6 @@
 # RIPley user guide
 
-This guide covers RIPley 1.0.6. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
+This guide covers RIPley 1.0.7. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
 
 ## Terms of use
 
@@ -14,7 +14,7 @@ From the home screen you can also:
 
 - tap **Add BBS** to create a new entry;
 - open a board's menu (⋮) to edit or delete it, and tap the star to pin or unpin it;
-- open the **Offline graphics demo**, which draws a built-in RIP picture with no network use;
+- open the **Offline graphics demo**, which draws a built-in RIP 1.54 picture with no network use;
 - open **Settings** (below);
 - open **About and licenses**, which shows the RIPscrip attribution, a **Privacy policy** link, **Clear connection data** and every bundled license text.
 
@@ -23,8 +23,10 @@ Deleting a saved board also deletes RIPley's record of your most recent connecti
 ## Settings
 
 - **Sound** turns sound and music from boards on or off.
+- **Dialing sound** plays a modem dialing and connecting before each call, about six seconds. It is off to begin with, and needs **Sound** on.
+- **Modem speed** draws screens as slowly as a modem did, from 2400 to 28,800 bps. It starts at full speed. File transfers are never slowed down.
 - **App theme**: Standard, Green phosphor or Amber phosphor. It colors RIPley's own screens. ANSI and RIP content keeps the board's colors, and warnings stay red.
-- **Terminal font**: the phone's monospace font, or a classic 8x16 PC font that has every CP437 character. Characters it does not have, and Scrollback, use the phone's font.
+- **Terminal font**: a classic 8x16 PC font that has every CP437 character (the default), or the phone's monospace font. Characters it does not have, and Scrollback, use the phone's font.
 - **Edit quick texts**: see "Quick texts" below.
 - **Back up and restore**: see the next section.
 
@@ -58,7 +60,7 @@ The **Privacy policy** link opens <https://barelybooting.com/ripley/privacy/> in
 The form has these fields:
 
 - **Name** (optional). Shown in the list. If you leave it empty, the host name is shown instead.
-- **Connection protocol**: SSH (encrypted) or Telnet (unencrypted).
+- **Connection protocol**: Telnet (unencrypted), which most boards use, or SSH (encrypted).
 - **BBS host or IP** and **Port**. The port switches between 22 and 23 when you change protocol, unless you typed a different port yourself.
 - **SSH username** (SSH only). This is the name for the SSH server, which is often different from your BBS handle. The board's sysop usually says what to use.
 - **Log in with my SSH key** (SSH only) and **Manage SSH key**. See "Logging in with an SSH key" below.
@@ -79,7 +81,7 @@ SSH boards usually have two logins:
 
 A password manager can fill the SSH username and password in this form. You still press **Connect** yourself. RIPley does not offer the terminal or the hidden-entry dialogs to password managers.
 
-Telnet has no separate SSH step. You log in at the board's prompt, and everything you type, password included, is sent unencrypted. RIPley asks you to confirm before every Telnet connection.
+Telnet has no separate SSH step. You log in at the board's prompt, and everything you type, password included, is sent unencrypted. RIPley asks you to confirm before your first call to a Telnet board, and again if you change its host or port.
 
 ### Logging in with an SSH key
 

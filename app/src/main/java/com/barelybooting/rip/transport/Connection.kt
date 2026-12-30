@@ -35,6 +35,8 @@ class Connection(
     /** The text grid, told to the board (Telnet NAWS, SSH pty). Fixed for the life of the connection. */
     private val cols: Int = 80,
     private val rows: Int = 25,
+    /** Telnet only: a small receive buffer, for the modem speed setting. */
+    private val smallBuffer: Boolean = false,
 ) {
     interface Listener {
         fun status(s: String)
@@ -165,6 +167,8 @@ class Connection(
                 val s = Socket()
                 socket = s
                 if (closed) return
+                // Behind a slow "modem" little may pile up here, or a key pressed to stop a long text seems to do nothing.
+                if (smallBuffer) s.receiveBufferSize = 8192
                 s.connect(InetSocketAddress(host, port), 12000)
                 s.tcpNoDelay = true
                 s.keepAlive = true

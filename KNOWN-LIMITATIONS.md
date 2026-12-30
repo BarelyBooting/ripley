@@ -1,6 +1,6 @@
 # Known limitations
 
-These are the things we know about in RIPley 1.0.6. If you hit something that is not here, please [open an issue](https://github.com/BarelyBooting/ripley/issues).
+These are the things we know about in RIPley 1.0.7. If you hit something that is not here, please [open an issue](https://github.com/BarelyBooting/ripley/issues).
 
 ## Features that are not there yet
 
@@ -26,7 +26,7 @@ These are the things we know about in RIPley 1.0.6. If you hit something that is
 
 ## Security and connections
 
-- **Telnet is unencrypted.** Anything you type on a Telnet session, including passwords, can be read by anyone on the network path. RIPley warns before each Telnet connection. Prefer SSH.
+- **Telnet is unencrypted.** Anything you type on a Telnet session, including passwords, can be read by anyone on the network path. RIPley says so once for each Telnet board, before the first call. Prefer SSH.
 - **Password prompts are not always detected.** The hidden **Password** entry is there for you to use; RIPley cannot recognize every board's password prompt on its own.
 - **Trusted SSH host keys.** The list cannot show the host name of a hashed entry, and does not list revoked or certificate-authority lines.
 - **Blocking works by host name only.** A blocked board can still be reached under another name or its IP address. RIPley cannot filter what a board sends or block people inside a board.
