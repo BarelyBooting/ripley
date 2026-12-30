@@ -37,12 +37,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barelybooting.rip.data.AppTheme
+import com.barelybooting.rip.data.ModemSpeed
 import com.barelybooting.rip.data.SavedBbs
 import com.barelybooting.rip.data.TerminalFont
 import com.barelybooting.rip.session.SettingsViewModel
 
 const val SETTINGS_TAG = "settings-screen"
 const val SETTINGS_SOUND_TAG = "settings-sound"
+const val SETTINGS_DIAL_TAG = "settings-dial"
 const val SETTINGS_QUICK_TAG = "settings-quick-texts"
 
 /** Tag of one theme or font choice. */
@@ -64,17 +66,13 @@ fun SettingsScreen(boards: List<SavedBbs>, onBack: () -> Unit) {
                 TextButton(onClick = onBack, modifier = Modifier.heightIn(min = 48.dp)) { Text("\u2039 Back") }
                 Text(SettingsText.TITLE, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
             }
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(SETTINGS_SOUND_TAG)
-                    .toggleable(value = s.sound, role = Role.Switch, onValueChange = { on -> vm.change { it.copy(sound = on) } }),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(SettingsText.SOUND, style = MaterialTheme.typography.titleMedium)
-                    Note(SettingsText.SOUND_NOTE)
-                }
-                Switch(checked = s.sound, onCheckedChange = null)
+            Toggle(SettingsText.SOUND, SettingsText.SOUND_NOTE, s.sound, SETTINGS_SOUND_TAG) { on -> vm.change { it.copy(sound = on) } }
+            Toggle(SettingsText.DIAL, SettingsText.DIAL_NOTE, s.dialSound, SETTINGS_DIAL_TAG) { on -> vm.change { it.copy(dialSound = on) } }
+            Heading(SettingsText.SPEED)
+            Column(Modifier.selectableGroup()) {
+                ModemSpeed.entries.forEach { m -> Choice(m.label, m, s.speed == m) { vm.change { it.copy(speed = m) } } }
             }
+            Note(SettingsText.SPEED_NOTE)
             Heading(SettingsText.THEME)
             Column(Modifier.selectableGroup()) {
                 AppTheme.entries.forEach { t -> Choice(t.label, t, s.theme == t) { vm.change { it.copy(theme = t) } } }
@@ -104,6 +102,20 @@ internal fun Heading(text: String) =
 @Composable
 internal fun Note(text: String) =
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
+private fun Toggle(title: String, note: String, on: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(tag).toggleable(value = on, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Note(note)
+        }
+        Switch(checked = on, onCheckedChange = null)
+    }
+}
 
 @Composable
 private fun Choice(label: String, value: Enum<*>, selected: Boolean, onClick: () -> Unit) {

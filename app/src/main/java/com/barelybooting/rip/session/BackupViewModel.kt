@@ -112,7 +112,7 @@ class BackupViewModel(application: Application) : AndroidViewModel(application) 
         texts.update { now ->
             BoardBackup.planQuick(now, preview.file, done.ids, ::newId).also { quick = it.added.size }.texts
         }
-        settings.update { preview.file.settings }
+        settings.update { preview.file.settings.copy(rotateHintShown = it.rotateHintShown) }
         BackupState.Imported(done.added.size, done.updated.size, quick)
     }
 }

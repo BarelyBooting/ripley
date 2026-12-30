@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.7 (version code 1000799, closed test on Google Play)
+
+- The classic PC font is the default for terminal text. The phone's own font is still in Settings.
+- Add BBS starts on Telnet with a name and an address. SSH is one tap away.
+- RIPley says that Telnet is not encrypted once for each board, not before every call.
+- New Settings: **Modem speed**, from 2400 to 28,800 bps, and **Dialing sound**. Both are off to begin with.
+- The offline demo is a full RIP 1.54 scene.
+- The name on the home screen is in ANSI block letters.
+- Back closes the extra controls before it offers to disconnect.
+- The keyboard's Enter key moves through the Add BBS form and connects.
+- The first RIP picture on an upright phone comes with a hint to turn it sideways.
+
 ## 1.0.6 (version code 1000699, closed test on Google Play)
 
 - New icon: an ANSI letter R with a cursor.

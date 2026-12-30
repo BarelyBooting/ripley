@@ -311,13 +311,15 @@ internal fun ComposeTestRule.fillConnectForm(host: String, port: Int, user: Stri
     waitForIdle()
 }
 
-/** Since UX phase 1 the app opens on the saved-BBS list. Opens the editor (fresh, SSH) unless it is already open. */
+/** Since UX phase 1 the app opens on the saved-BBS list. Opens the editor unless it is already open, on SSH (1.0.7 starts on Telnet). */
 internal fun ComposeTestRule.openAddBbs() {
     if (onAllNodesWithText("BBS host or IP").fetchSemanticsNodes().isNotEmpty()) return
     awaitHome()
     onHomeNode(hasText(com.barelybooting.rip.ui.ADD_BBS_TEXT)).performClick()
     waitForIdle()
     awaitText("BBS host or IP")
+    onNodeWithText("SSH (encrypted)").performClick()
+    waitForIdle()
 }
 
 /**

@@ -72,6 +72,15 @@ class SoundPlayer(
         }
     }
 
+    /** The dialing sound. False when it will not be heard, so nobody waits for it. */
+    fun dial(): Boolean {
+        synchronized(lock) {
+            if (!enabled || !foreground) return false
+            add(DIAL)
+            return true
+        }
+    }
+
     /** Drops what waits and stops what plays. */
     fun silence() {
         synchronized(lock) {
@@ -143,7 +152,7 @@ class SoundPlayer(
 
     private fun write(out: PcmSink, tune: Tune, at: Int) {
         for (note in tune.notes) {
-            val pcm = Synth.render(note)
+            val pcm = if (tune === DIAL) DialSound.render() else Synth.render(note)
             var from = 0
             while (from < pcm.size) {
                 if (epoch != at) return
@@ -156,6 +165,9 @@ class SoundPlayer(
     }
 
     companion object {
+        /** Stands for [DialSound] in the queue. */
+        private val DIAL = Tune(listOf(Note(0.0, 0.0, DialSound.MS.toDouble())))
+
         const val BELL_HZ = 880.0
         const val BELL_MS = 120.0
         const val BELL_GAP_MS = 500L

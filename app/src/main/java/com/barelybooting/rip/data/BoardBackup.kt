@@ -43,6 +43,9 @@ object BoardBackup {
         lines += listOf("setting", "sound", flag(settings.sound))
         lines += listOf("setting", "theme", settings.theme.name)
         lines += listOf("setting", "font", settings.font.name)
+        // Only when they differ from the default: RIPley 1.0.6 and older refuse a file with settings they do not know.
+        if (settings.speed != ModemSpeed.FULL) lines += listOf("setting", "speed", settings.speed.name)
+        if (settings.dialSound) lines += listOf("setting", "dial", flag(true))
         for (b in boards) {
             val f = listOf(
                 "board", (number.size + 1).toString(), QuickTexts.clean(b.name.trim(), MAX_NAME), b.host, b.port.toString(),
@@ -121,8 +124,12 @@ object BoardBackup {
     private inline fun <reified T : Enum<T>> named(s: String): T? = enumValues<T>().firstOrNull { it.name == s }
 
     private fun settings(m: Map<String, String>): AppSettings? {
-        if (m.keys != setOf("sound", "theme", "font")) return null
-        return AppSettings(bool(m.getValue("sound")) ?: return null, named<AppTheme>(m.getValue("theme")) ?: return null, named<TerminalFont>(m.getValue("font")) ?: return null)
+        val always = setOf("sound", "theme", "font")
+        if (!m.keys.containsAll(always) || (m.keys - always - setOf("speed", "dial")).isNotEmpty()) return null
+        return AppSettings(bool(m.getValue("sound")) ?: return null, named<AppTheme>(m.getValue("theme")) ?: return null, named<TerminalFont>(m.getValue("font")) ?: return null,
+            speed = m["speed"]?.let { named<ModemSpeed>(it) ?: return null } ?: ModemSpeed.FULL,
+            dialSound = m["dial"]?.let { bool(it) ?: return null } ?: false,
+        )
     }
 
     private fun board(f: List<String>): SavedBbs? {

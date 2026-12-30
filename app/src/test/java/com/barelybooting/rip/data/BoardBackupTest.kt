@@ -58,7 +58,7 @@ class BoardBackupTest {
         fun secretStores(code: String) = listOf("SshKeyVault", "KnownHosts", "known_hosts", "TrustedKeys", "LoginKey", "SafetyStore", "password:").filter { it in code }
         for (f in listOf("data/BoardBackup.kt", "session/BackupViewModel.kt")) assertEquals(emptyList<String>(), secretStores(File(main, f).readText()), f)
         assertEquals(listOf("SshKeyVault"), secretStores("val v = SshKeyVault(app)"))
-        assertEquals(setOf("sound", "theme", "font"), AppSettings::class.java.declaredFields.map { it.name }.filterNot { '$' in it }.toSet())
+        assertEquals(setOf("sound", "theme", "font", "speed", "dialSound", "rotateHintShown"), AppSettings::class.java.declaredFields.map { it.name }.filterNot { '$' in it }.toSet())
     }
 
     /** Whatever the list holds, the app can read the file it wrote. */

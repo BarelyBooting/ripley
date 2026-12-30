@@ -68,6 +68,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -382,7 +383,9 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
     val onDisconnect: () -> Unit = {
         if (SessionControls.confirmsDisconnect(status)) askDisconnect = true else vm.disconnect()
     }
-    BackHandler(enabled = !askDisconnect) { onDisconnect() }
+    // 1.0.7: an open More panel closes first; it is part of the layout, so nothing else would take Back for it.
+    var toolsShown by remember { mutableStateOf(false) }
+    BackHandler(enabled = !askDisconnect) { if (toolsShown) toolsOpen = false else onDisconnect() }
     val onKey: (String) -> Unit = { vm.sendRaw(it) }
     val ctrlChip: @Composable (Modifier) -> Unit = { m ->
         // rc7: the one-shot latch is unmistakable when on: filled, bold and labelled "CTRL ON" (not colour alone).
@@ -457,6 +460,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
             LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
         )
         val wide = panel == SessionControls.Panel.RAIL
+        SideEffect { toolsShown = toolsOpen && !wide }
         val boxWidth = maxWidth
         val activity = view.context.findActivity()
         DisposableEffect(wide, activity) {
@@ -883,6 +887,7 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
                 Column(Modifier.fillMaxSize().background(Color.Black), verticalArrangement = arrangement) {
                     terminal(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = slot))
                     Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).testTag(SESSION_PANEL_TAG)) {
+                        if (panel == SessionControls.Panel.STACK) RotateHint(pictureShown && !imeVisible)
                         if (toolsOpen) toolsPanel()
                         if (panel == SessionControls.Panel.ONE_ROW) oneRowBar() else { sessionBar(); keyStrip() }
                         composer()
