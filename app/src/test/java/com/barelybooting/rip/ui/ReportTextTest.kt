@@ -64,7 +64,7 @@ class ReportTextTest {
             ReportText.BLOCK_EXPLAIN, ReportText.BLOCK_BUTTON, ReportText.BLOCKED_NOTE, ReportText.NO_BROWSER,
             ReportText.noMailApp("bbs.example.org", 23), ReportText.blockedBody("bbs.example.org"),
             ReportDraft.subject("h", 1), ReportDraft.body("h", 1),
-        ) + TermsText.paragraphs + listOf(TermsText.TITLE, TermsText.ACCEPT, TermsText.LATER)
+        ) + TermsText.paragraphs + TermsText.short + listOf(TermsText.TITLE, TermsText.ACCEPT, TermsText.FULL)
         all.forEach { assertFalse(it.contains('—'), "em dash in: $it") }
         assertTrue(ReportText.OPERATOR.contains("cannot see, filter or remove"))
         assertTrue(TermsText.paragraphs.first().contains("cannot filter"))
@@ -72,6 +72,7 @@ class ReportTextTest {
         assertTrue(TermsText.ADULTS in TermsText.paragraphs, "adults line missing from the terms")
         assertTrue(TermsText.ADULTS.startsWith("RIPley is meant for adults."))
         assertTrue(TermsText.ADULTS.contains("not suitable for minors"))
+        assertTrue(TermsText.short.any { it.startsWith("RIPley is meant for adults.") && it.contains("not suitable for minors") }, "adults line missing from the first screen")
         assertTrue(ReportText.HOTLINES_URL.startsWith("https://www.inhope.org/"))
     }
 }

@@ -114,7 +114,7 @@ class SafetyDeviceTest {
         compose.waitUntil(10_000) { compose.termsShown() }
         assertFalse("home list shown before the terms", compose.homeVisible())
         assertFalse(compose.textVisible("Offline graphics demo"))
-        assertTrue(compose.textVisible(TermsText.paragraphs.first()))
+        assertTrue(compose.textVisible(TermsText.short.first()))
         assertEquals(0, runBlocking { store.state.first().termsAccepted })
 
         compose.onNodeWithTag(TERMS_ACCEPT_TAG).performScrollTo().performClick()

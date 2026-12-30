@@ -65,8 +65,8 @@ class SavedBbsTest {
     /** The last connection is kept by position, the list and the backup by name: neither may change for an older record. */
     @Test
     fun graphicsModes_keepTheirPlacesAndNames() {
-        assertEquals(listOf("RIP_154", "RIP_20", "ANSI_ONLY", "RIP_20X"), GraphicsMode.entries.map { it.name })
-        assertEquals(listOf("RIPSCRIP015410", "RIPSCRIP020000", "", "RIPSCRIP020091"), GraphicsMode.entries.map { it.probe })
+        assertEquals(listOf("RIP_154", "RIP_20", "ANSI_ONLY", "RIP_20X", "SIXEL"), GraphicsMode.entries.map { it.name })
+        assertEquals(listOf("RIPSCRIP015410", "RIPSCRIP020000", "", "RIPSCRIP020091", ""), GraphicsMode.entries.map { it.probe })
         assertEquals(GraphicsMode.entries.toSet(), GraphicsMode.choices.toSet())
         for (g in GraphicsMode.entries) {
             val b = bbs("a").copy(graphics = g)

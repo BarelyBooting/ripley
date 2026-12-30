@@ -5,13 +5,23 @@ object TermsText {
     const val TITLE = "Before you connect"
     const val ABOUT_BUTTON = "Terms of use"
     const val ACCEPT = "I agree"
-    const val LATER = "You can read these terms again under About."
+    const val FULL = "Read the full terms"
 
     /** Owner ruling 2026-12-14: an adults-only line (the Play listing targets 18 and over). */
     const val ADULTS =
         "RIPley is meant for adults. Boards are run by independent operators, and some show content that is not " +
             "suitable for minors."
 
+    /** The first screen (owner's wording, 2026-12-30). The full terms are one tap away and under About. */
+    val short: List<String> = listOf(
+        "RIPley connects you to bulletin boards that other people run. We don't run them, and we can't check or " +
+            "remove what they show.",
+        "RIPley is meant for adults. Some boards show content that is not suitable for minors.",
+        "Don't use RIPley for anything illegal, or to harass, threaten or cheat anyone.",
+        "You can report or block a board from its menu.",
+    )
+
+    /** The full terms. */
     val paragraphs: List<String> = listOf(
         "RIPley is a terminal app for bulletin board systems (BBSes). It connects you to boards that other people " +
             "run. RIPley does not run, host or list any board, and it cannot filter, check or remove what a board sends.",

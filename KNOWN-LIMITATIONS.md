@@ -1,6 +1,6 @@
 # Known limitations
 
-These are the things we know about in RIPley 1.0.7. If you hit something that is not here, please [open an issue](https://github.com/BarelyBooting/ripley/issues).
+These are the things we know about in RIPley 1.0.8. If you hit something that is not here, please [open an issue](https://github.com/BarelyBooting/ripley/issues).
 
 ## Features that are not there yet
 
@@ -22,6 +22,7 @@ These are the things we know about in RIPley 1.0.7. If you hit something that is
 - **RIP 2.0 is incomplete.** It is based on a draft 2.0 text ("ALPHA 4") and on measured pictures of RIPterm 2.30. Outline fonts are drawn with our stroke fonts. Because the fonts are our own, a line of text in some of them, most of all fonts 8 and 9, is longer or shorter than in RIPterm. A button label can still be a pixel or two away from its place in RIPterm. Also, JPEG and BMP pictures and sound files are not supported.
 - **The RIP 2.0 extras are unofficial.** The rotated ovals, the polygon with holes and the point are RIPscrip 3.0 commands reconstructed by others from demo files, and have not been compared with the original program. Gradient, see-through fill and saved states come from RIPlib. Gradients show bands in the standard palette. See [RIP compatibility](docs/RIP-COMPATIBILITY.md).
 - **Coordinate sizes in RIP 1.54.** Streams that change the RIP coordinate size are converted to the default size. Commands that cannot be represented are dropped, not clamped: values above 1295, poly-bezier layouts, commands outside the RIP 2.0 table and base-64 numbers that are not coordinates. Such a picture draws without those commands, so it may be missing parts.
+- **Sixel pictures** are not kept in scrollback or in session copies, and a screen reader does not describe them. Pictures wider than the screen are cut off.
 - **No mouse hover.** RIP buttons and clickable areas respond to taps only.
 
 ## Security and connections

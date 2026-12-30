@@ -14,6 +14,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
@@ -22,6 +26,7 @@ import androidx.compose.ui.unit.dp
 
 const val TERMS_TAG = "terms-screen"
 const val TERMS_ACCEPT_TAG = "terms-accept"
+const val TERMS_FULL_TAG = "terms-full"
 
 /**
  * #22: the terms, shown in place of the home screen until they are accepted, so no connection (and no demo) can start
@@ -29,6 +34,8 @@ const val TERMS_ACCEPT_TAG = "terms-accept"
  */
 @Composable
 fun TermsScreen(onAccept: () -> Unit) {
+    var full by rememberSaveable { mutableStateOf(false) }
+    if (full) TermsDialog(onClose = { full = false })
     Column(
         Modifier
             .safeDrawingPadding()
@@ -38,8 +45,8 @@ fun TermsScreen(onAccept: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(TermsText.TITLE, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
-        TermsText.paragraphs.forEach { Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth()) }
-        Text(TermsText.LATER, style = MaterialTheme.typography.bodyMedium)
+        TermsText.short.forEach { Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth()) }
+        TextButton(onClick = { full = true }, modifier = Modifier.heightIn(min = 48.dp).testTag(TERMS_FULL_TAG)) { Text(TermsText.FULL) }
         Button(
             onClick = onAccept,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(TERMS_ACCEPT_TAG),
@@ -47,7 +54,7 @@ fun TermsScreen(onAccept: () -> Unit) {
     }
 }
 
-/** The same terms under About, read only. */
+/** The full terms, from the first screen and under About, read only. */
 @Composable
 fun TermsDialog(onClose: () -> Unit) {
     AlertDialog(

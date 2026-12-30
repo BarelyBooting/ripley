@@ -1,10 +1,10 @@
 # RIPley user guide
 
-This guide covers RIPley 1.0.7. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
+This guide covers RIPley 1.0.8. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
 
 ## Terms of use
 
-The first time you open RIPley it shows short terms of use: what RIPley is, that each board is run by its own operator, what is not acceptable and how to report. You tap **I agree** before you can reach the board list. RIPley remembers the answer on the phone. **Terms of use** under About shows them again.
+The first time you open RIPley it shows short terms of use: what RIPley is, who it is for, what is not acceptable and how to report. **Read the full terms** opens the long version. You tap **I agree** before you can reach the board list. RIPley remembers the answer on the phone. **Terms of use** under About shows them again.
 
 ## The home screen
 
@@ -65,8 +65,8 @@ The form has these fields:
 - **SSH username** (SSH only). This is the name for the SSH server, which is often different from your BBS handle. The board's sysop usually says what to use.
 - **Log in with my SSH key** (SSH only) and **Manage SSH key**. See "Logging in with an SSH key" below.
 - **BBS handle** (optional). A reminder of your login name on the board. RIPley shows it to you; it never types it for you.
-- **Graphics compatibility**: RIP 1.54 (the default), RIP 2.0, RIP 2.0 with extras (unofficial) or ANSI only. See below.
-- **Screen size**: 80 x 25 (the default), 80 x 50, 132 x 25 or 132 x 50. The board is told the size when you connect. The larger sizes need ANSI only, because RIP screens are made for 80 x 25. Pinch to zoom if the text is too small.
+- **Graphics compatibility**: RIP 1.54 (the default), RIP 2.0, RIP 2.0 with extras (unofficial), ANSI with Sixel pictures, or ANSI only. See below.
+- **Screen size**: 80 x 25 (the default), 80 x 50, 132 x 25 or 132 x 50. The board is told the size when you connect. The larger sizes need one of the two ANSI choices, because RIP screens are made for 80 x 25. Pinch to zoom if the text is too small.
 - **Text encoding**: Classic BBS (CP437, the default) or UTF-8. Choose UTF-8 if accents or line drawings show as odd letters.
 - **Pin to Favorites**.
 

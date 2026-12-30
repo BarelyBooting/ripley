@@ -1,6 +1,6 @@
 # Compatibility
 
-What RIPley 1.0.7 is built for, what it has been tested on, and how to tell us about a board that works or doesn't.
+What RIPley 1.0.8 is built for, what it has been tested on, and how to tell us about a board that works or doesn't.
 
 ## Android
 
@@ -11,7 +11,7 @@ What RIPley 1.0.7 is built for, what it has been tested on, and how to tell us a
 | CPU architectures | `arm64-v8a`, `x86_64` |
 | Permissions | Internet, and running a foreground service so an open session stays connected while you use another app |
 
-The build is one universal app, 1.0.7 (versionCode 1000799), with native code for both architectures. There is no 32-bit ARM build. Values are from `app/build.gradle.kts` and `app/src/main/AndroidManifest.xml`.
+The build is one universal app, 1.0.8 (versionCode 1000899), with native code for both architectures. There is no 32-bit ARM build. Values are from `app/build.gradle.kts` and `app/src/main/AndroidManifest.xml`.
 
 1.0.0 was tested on emulators with Android 10 (API 29) and Android 16 (API 36). Android 11 to 15 were not part of that test.
 
@@ -42,6 +42,7 @@ Emulator results and manual phone use are different kinds of evidence. Neither s
 | RIPscrip 1.54 | supported, with the font and icon differences in [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) |
 | RIPscrip 2.0 | incomplete, based on a draft specification and on RIPterm 2.30's pictures |
 | RIP 2.0 with extras | unofficial additions, see [RIP compatibility](docs/RIP-COMPATIBILITY.md) |
+| Sixel | pictures up to 1280 x 1024 and 256 colors in the text screen, when chosen for the board; a text cell counts as 8 x 16 |
 
 RIPley does not yet publish a per-command compatibility matrix for RIPscrip. If a picture draws wrongly, a compatibility report is the most useful thing you can send.
 
@@ -54,7 +55,7 @@ The on-screen keyboard and the app's key bar work everywhere. USB and Bluetooth 
 Use the **Compatibility report** form in [GitHub Issues](https://github.com/BarelyBooting/ripley/issues/new/choose). Reports of boards that work are as welcome as reports of ones that don't. Useful details:
 
 - the RIPley version, phone model and Android version;
-- SSH or Telnet, and the graphics setting (RIP 1.54, RIP 2.0, RIP 2.0 with extras or ANSI only);
+- SSH or Telnet, and the graphics setting (RIP 1.54, RIP 2.0, RIP 2.0 with extras, Sixel or ANSI only);
 - the BBS software, if you know it;
 - what happened and what you expected;
 - a screenshot with your handle and any private details blurred.

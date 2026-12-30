@@ -65,6 +65,7 @@ object ConnectForm {
             GraphicsMode.RIP_154 -> "RIP 1.54 graphics"
             GraphicsMode.RIP_20 -> "RIP 2.0 graphics"
             GraphicsMode.RIP_20X -> "RIP 2.0 graphics with extras (unofficial)"
+            GraphicsMode.SIXEL -> "ANSI with Sixel pictures"
             GraphicsMode.ANSI_ONLY -> "ANSI only"
         }
         val s = size.allowedWith(graphics)
