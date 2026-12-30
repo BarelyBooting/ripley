@@ -81,7 +81,7 @@ internal object SessionControls {
      */
     fun endButtonLabel(status: String): String = when {
         confirmsDisconnect(status) -> "Disconnect"
-        status.startsWith("Connecting") -> "Cancel"
+        status.startsWith("Connecting") || status.startsWith("Dialing") -> "Cancel"
         else -> "Close"
     }
 

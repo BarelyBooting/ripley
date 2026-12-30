@@ -168,6 +168,45 @@ class SoundStreamTest {
         assertEquals(1, bells)
     }
 
+    // ---- Sixel pictures that do not end in ESC \ ----
+
+    private fun sixel(s: String) {
+        fresh()
+        stream = SoundStream({ grid.write(it) }, { bells++ }, { tunes.add(it) }, sixel = true)
+        feed(s)
+        stream.release()
+    }
+
+    @Test
+    fun aSixelPictureEndsAsOnTheGrid() {
+        for (end in listOf("\u0018", "\u001a", "\u001b[0m", "\u001b\\", "\u001b\u001b\\")) {
+            val s = "\u001bP0;1q~~~${end}a\u0007"
+            sixel(s)
+            assertEquals(s, shown(), "every byte once")
+            assertEquals(1, bells, s)
+        }
+        sixel("\u001bPq~\u0007~")
+        assertEquals(0, bells, "BEL does not end a picture")
+        sixel("\u001bPq~\u001b[|C$so")
+        assertEquals("\u001bPq~", shown())
+        assertEquals(1, tunes.size)
+    }
+
+    @Test
+    fun otherStringsAndOtherModesEndAsBefore() {
+        for (s in listOf("\u001b]0;t\u0018\u0007\u0007", "\u001bPx\u0018\u0007\u0007", "\u001bP1\u0018\u0007\u0007")) {
+            sixel(s)
+            assertEquals(s, shown())
+            assertEquals(1, bells, s)
+        }
+        fresh()
+        feed("\u001bPq~\u0018\u0007\u0007")
+        assertEquals(1, bells, "without Sixel, CAN ends nothing")
+        fresh()
+        feed("\u001bPq~\u001b[0m\u0007\u0007")
+        assertEquals(1, bells, "without Sixel, another sequence ends nothing")
+    }
+
     // ---- packets ----
 
     @Test

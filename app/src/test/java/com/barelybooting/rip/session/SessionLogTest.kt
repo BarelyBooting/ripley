@@ -101,6 +101,22 @@ class SessionLogTest {
     }
 
     @Test
+    fun textForm_aSixelPictureCutOff_losesNoTextAfterIt() {
+        fun plain(s: String, sixel: Boolean): String {
+            val p = PlainText(Charset.CP437, sixel)
+            s.forEach { p.accept(it.code) }
+            return p.finish().trim()
+        }
+        for (end in listOf("\u0018", "\u001a", "\u001b[0m", "\u001b\\")) {
+            assertEquals("hello", plain("\u001bP0;1q~~~${end}hello", true), end)
+        }
+        assertEquals("", plain("\u001bPq~\u0007hello", true), "BEL does not end a picture")
+        assertEquals("world", plain("\u001bPq~\u0018hello\u0007world", false), "without Sixel, only BEL or ESC \\")
+        assertEquals("", plain("\u001bPq~\u001b[0mhello", false))
+        assertEquals("", plain("\u001b]0;t\u0018hello", true), "other strings are as before")
+    }
+
+    @Test
     fun textForm_readsUtf8Boards_alsoWhenACharacterIsSplit() {
         val s = Session(LogForm.TEXT, charset = Charset.UTF_8)
         val b = "na\u00efve \u4e2d\u6587 \uD83D\uDE80\r\n".toByteArray(Charsets.UTF_8)

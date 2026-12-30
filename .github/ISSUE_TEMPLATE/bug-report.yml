@@ -10,7 +10,7 @@ body:
     id: version
     attributes:
       label: RIPley version
-      description: Shown on the About screen, for example 1.0.9.
+      description: Shown on the About screen, for example 1.0.10.
     validations:
       required: true
   - type: input

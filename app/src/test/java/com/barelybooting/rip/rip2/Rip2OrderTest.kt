@@ -2,6 +2,7 @@ package com.barelybooting.rip.rip2
 
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
 /** Text behind a picture that is still being drawn stays behind it. */
@@ -58,6 +59,24 @@ class Rip2OrderTest {
         text(much)
         assertEquals(much.length, shown.count { it == 'x' })
         assertFalse(engine.waiting)
+    }
+
+    /** A turn can leave parts waiting with no wake time of the engine's own, so whoever drops the next turn must post one. */
+    @Test
+    fun partsCanWaitWhileTheEngineAsksForNoTurn() {
+        rip(pauseThenReset)
+        text("b")
+        rip("!|*")
+        text("c")
+        now += 1001
+        engine.tick(now)
+        engine.drainText()
+        assertTrue(order.resume())
+        assertFalse(engine.waiting)
+        assertEquals(-1L, engine.nextWakeMillis())
+        assertTrue(order.waits)
+        while (order.resume()) Unit
+        assertFalse(order.waits)
     }
 
     /** While the session is saved nothing waits, so a password question reaches the gate before the next byte. */

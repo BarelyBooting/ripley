@@ -79,6 +79,7 @@ class SessionControlsTest {
     @Test fun endButton_saysDisconnectOnlyWhileLive_thenClose() {
         assertEquals("Disconnect", SessionControls.endButtonLabel("Connected · bbs.example.org:22"))
         assertEquals("Cancel", SessionControls.endButtonLabel("Connecting…"))
+        assertEquals("Cancel", SessionControls.endButtonLabel("Dialing… Enter skips"))
         listOf("Remote disconnected", "", "Offline demo · no network", "Connection ended: refused. (x)").forEach {
             assertEquals("Close", SessionControls.endButtonLabel(it), it)
         }

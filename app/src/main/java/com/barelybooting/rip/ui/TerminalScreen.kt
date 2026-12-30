@@ -104,6 +104,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -274,9 +275,19 @@ fun TerminalScreen(vm: SessionViewModel, onReport: (() -> Unit)? = null, board: 
 
     // A BBS session should not sleep the screen. Scoped to this screen, so the home screen and About can sleep.
     val view = LocalView.current
+    val focusManager = LocalFocusManager.current
     DisposableEffect(view) {
         view.keepScreenOn = true
-        onDispose { view.keepScreenOn = false }
+        onDispose {
+            view.keepScreenOn = false
+            // Leaving by any route takes the keyboard along: Android 16 left it open over the home screen. Asked of
+            // the window, since the input views are already going away.
+            focusManager.clearFocus(force = true)
+            view.clearFocus()
+            view.context.findActivity()?.window?.let {
+                WindowCompat.getInsetsController(it, view).hide(WindowInsetsCompat.Type.ime())
+            }
+        }
     }
 
     // The system's own answer (the IME inset) is the only thing that says the keyboard is up.

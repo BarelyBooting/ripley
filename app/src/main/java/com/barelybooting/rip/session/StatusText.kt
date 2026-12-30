@@ -13,7 +13,7 @@ object StatusText {
 
     fun kind(status: String): StatusKind = when {
         status.startsWith("Connected ·") -> StatusKind.CONNECTED
-        status.startsWith("Connecting") -> StatusKind.CONNECTING
+        status.startsWith("Connecting") || status.startsWith("Dialing") -> StatusKind.CONNECTING
         status == "Remote disconnected" -> StatusKind.ENDED
         status.isEmpty() -> StatusKind.ENDED
         status.startsWith("Offline demo") -> StatusKind.CONNECTED

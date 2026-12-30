@@ -110,6 +110,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     /** Text encoding of the current session, for typed text. */
     @Volatile private var charset = Charset.CP437
     private val utf8 get() = charset == Charset.UTF_8
+    /** The current session reads Sixel pictures. */
+    @Volatile private var sixelSession = false
     private var ansi: Ansi? = null
     private var mux: RipMux? = null
     private var seenRip = false
@@ -192,6 +194,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         _view.value = ViewChoice()
         _status.value = "Connecting…"
         charset = profile.charset
+        sixelSession = profile.graphics == GraphicsMode.SIXEL
         val ver = profile.graphics.probe
         var files: FileTransfer? = null // this connection's own; set and read under [engine]
         val pace = ModemPace(settings.speed.bps, android.os.SystemClock::elapsedRealtime)
@@ -252,7 +255,11 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                     c.close()
                 } else {
                     val pcm = if (settings.dialSound) DialSound.load(getApplication<Application>().assets, settings.speed) else null
-                    if (pcm != null && sound.dial(pcm)) {
+                    val playing = pcm != null && sound.dial(pcm)
+                    if (gen != generation) {
+                        if (playing) sound.silence() // hung up while the sound was being read
+                        c.close()
+                    } else if (pcm != null && playing) {
                         _status.value = "Dialing… Enter skips"
                         val go = Runnable {
                             dialing = null
@@ -282,6 +289,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         _screen.value = Screen.TERMINAL
         _view.value = ViewChoice()
         _status.value = "Offline demo · no network"
+        sixelSession = false
         actions.execute {
             try {
                 init(gen, GraphicsMode.RIP_154.probe)
@@ -345,10 +353,14 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     /** The hidden entry opened or closed. */
     fun maskedEntry(open: Boolean) = stream.gate.maskedEntry(open)
 
-    /** Sends a quick text, unless the board is asking for a password. False when it was not sent. */
+    /**
+     * Sends a quick text, unless the board is asking for a password. False when it was not sent; during the dialing
+     * sound the tap only skips the sound.
+     */
     fun sendQuick(q: QuickText): Boolean {
         val g = stream.gate
         if (conn?.closed != false || !QuickTexts.maySend(g.masked, g.atPrompt, transferBusy())) return false
+        if (skipDial()) return false
         send(q.text, q.enter)
         return true
     }
@@ -365,7 +377,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         }
         // Slow storage can finish an earlier file late; only the newest file is shown.
         val turn = ++fileTurn
-        val log = SessionLog(sink, form, charset, t.gate, { if (turn == fileTurn) _saving.value = it })
+        val log = SessionLog(sink, form, charset, t.gate, { if (turn == fileTurn) _saving.value = it }, sixel = sixelSession)
         log.start()
         t.log = log
         if (c.closed) log.stop()
@@ -405,6 +417,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                             sendBytes(gen, two.tap(x, y))
                             ripRevision++ // a button may clear the screen
                             afterRip2(gen, two)
+                            if (rip2Order?.waits == true) main.post(rip2Wake) // afterRip2 may have taken the waiting turn away
                             publish()
                             return@execute
                         }
@@ -501,6 +514,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                         publishIfFed()
                         if (t.active && pumpFor != gen) {
                             pumpFor = gen
+                            c.fullSpeed()
                             Thread({ pumpTransfer(gen, t, c) }, "bbs-transfer").apply { isDaemon = true }.start()
                         }
                     }
@@ -647,6 +661,7 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 { s.text(it, a) },
                 { if (gen == generation) sound.bell() },
                 { if (gen == generation) sound.play(it) },
+                sixel,
             )
             soundStream = music
             textWindow = tw

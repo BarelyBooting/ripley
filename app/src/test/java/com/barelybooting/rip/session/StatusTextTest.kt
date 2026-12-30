@@ -9,6 +9,7 @@ class StatusTextTest {
     @Test
     fun kinds() {
         assertEquals(StatusKind.CONNECTING, StatusText.kind("Connecting…"))
+        assertEquals(StatusKind.CONNECTING, StatusText.kind("Dialing… Enter skips"))
         assertEquals(StatusKind.CONNECTED, StatusText.kind("Connected · h:22 · SSH"))
         assertEquals(StatusKind.ENDED, StatusText.kind("Remote disconnected"))
         assertEquals(StatusKind.FAILED, StatusText.kind("Connection ended: Auth fail"))

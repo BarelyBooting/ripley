@@ -29,7 +29,7 @@ sealed interface LogState {
  * the board draws. A jump to another row starts a new line and a move to the right becomes spaces, so a menu drawn
  * with cursor positions stays readable. It is a reading copy, not a picture of the screen.
  */
-class PlainText(private val charset: Charset) {
+class PlainText(private val charset: Charset, private val sixel: Boolean = false) {
     private var state = 0
     private val seq = StringBuilder()
     private val line = StringBuilder()
@@ -46,7 +46,8 @@ class PlainText(private val charset: Charset) {
             GROUND -> ground(b)
             ESCAPE -> state = when (b) {
                 '['.code -> { seq.setLength(0); CSI }
-                ']'.code, 'P'.code, '_'.code, '^'.code -> STRING
+                'P'.code -> { seq.setLength(0); if (sixel) STRING_HEAD else STRING }
+                ']'.code, '_'.code, '^'.code -> STRING
                 else -> GROUND
             }
             CSI -> when {
@@ -57,6 +58,15 @@ class PlainText(private val charset: Charset) {
             }
             STRING -> if (b == 7) state = GROUND else if (b == 27) state = STRING_ESCAPE
             STRING_ESCAPE -> state = if (b == 92) GROUND else STRING
+            // Sixel mode only, as the grid reads it: ESC P, numbers and "q" begin a picture.
+            STRING_HEAD -> when {
+                b == 27 -> state = STRING_ESCAPE
+                b == 'q'.code -> state = PICTURE
+                (b in 48..57 || b == ';'.code) && seq.length < 32 -> seq.append(b.toChar())
+                else -> state = STRING
+            }
+            // CAN, SUB or any escape sequence ends a picture.
+            PICTURE -> if (b == 24 || b == 26) state = GROUND else if (b == 27) state = ESCAPE
         }
     }
 
@@ -134,6 +144,8 @@ class PlainText(private val charset: Charset) {
         const val CSI = 2
         const val STRING = 3
         const val STRING_ESCAPE = 4
+        const val STRING_HEAD = 5
+        const val PICTURE = 6
         const val MAX_LINE = 1024
     }
 }
@@ -155,9 +167,10 @@ class SessionLog(
     private val show: (LogState) -> Unit,
     private val maxBytes: Long = MAX_BYTES,
     queued: Int = QUEUED,
+    sixel: Boolean = false,
 ) {
     private val queue = ArrayBlockingQueue<ByteArray>(queued)
-    private val plain = PlainText(charset)
+    private val plain = PlainText(charset, sixel)
     private val raw = ByteArrayOutputStream()
     private var taken = 0L
     private var gap = false

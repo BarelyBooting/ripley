@@ -14,6 +14,8 @@ class SoundStream(
     private val out: (Int) -> Unit,
     private val bell: () -> Unit,
     private val tune: (Tune) -> Unit,
+    /** As the grid's: a Sixel picture also ends at CAN, SUB or another escape sequence. */
+    private val sixel: Boolean = false,
 ) {
     private enum class State { GROUND, ESC, CSI, MUSIC }
 
@@ -23,8 +25,12 @@ class SoundStream(
     private var grammar = MusicGrammar(false)
     private val mml = Mml()
 
-    /** As [Ansi] reads an OSC, DCS, APC or PM string (1, or 2 after its ESC): the BEL that ends one is not a bell. */
+    /**
+     * As [Ansi] reads an OSC, DCS, APC or PM string (1, or 2 after its ESC): the BEL that ends one is not a bell.
+     * With [sixel], 3 is after ESC P and 4 is inside a picture.
+     */
     private var string = 0
+    private var numbers = 0 // characters between ESC P and the "q" of a picture
 
     /** True while bytes are held back. The owner calls [release] if nothing more arrives for a while. */
     val holding: Boolean get() = state != State.GROUND
@@ -37,7 +43,8 @@ class SoundStream(
                 b == '['.code -> state = State.CSI
                 b == ']'.code || b == 'P'.code || b == '_'.code || b == '^'.code -> {
                     release()
-                    string = 1
+                    string = if (sixel && b == 'P'.code) 3 else 1
+                    numbers = 0
                     out(b)
                 }
                 b == 27 -> { // the grid takes ESC ESC as one finished sequence
@@ -90,6 +97,25 @@ class SoundStream(
             if (b == 7) string = 0 else if (b == 27) string = 2
         } else if (string == 2) {
             string = if (b == 92) 0 else 1
+        } else if (string == 3) {
+            if (b == 27) {
+                string = 2
+            } else if (b == 'q'.code) {
+                string = 4
+            } else if ((b in 48..57 || b == ';'.code) && numbers < 32) {
+                numbers++
+            } else {
+                string = 1
+            }
+        } else if (string == 4) {
+            if (b == 24 || b == 26) {
+                string = 0
+            } else if (b == 27) {
+                // Any sequence ends the picture, ESC \ too. The ESC is held like any other, so it goes on only once.
+                string = 0
+                state = State.ESC
+                return
+            }
         } else if (b == 27) {
             state = State.ESC
             return
