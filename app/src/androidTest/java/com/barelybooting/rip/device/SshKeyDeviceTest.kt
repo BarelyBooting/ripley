@@ -90,6 +90,7 @@ class SshKeyDeviceTest {
     @Test
     fun autofill_isToldAboutTheTwoSshFields_only() {
         compose.openAddBbs()
+        compose.openAdvanced()
         assertEquals(ContentType.Username, field("SSH username").getOrNull(SemanticsProperties.ContentType))
         assertEquals(ContentType.Password, field("SSH password (not saved)").getOrNull(SemanticsProperties.ContentType))
         assertNull(field("BBS host or IP").getOrNull(SemanticsProperties.ContentType))

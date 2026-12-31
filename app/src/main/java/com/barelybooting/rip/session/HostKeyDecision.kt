@@ -8,6 +8,8 @@ import java.util.concurrent.TimeUnit
 
 /** How long a host-key question waits for the user before it is refused. Shared by the UI and the reader thread. */
 internal const val HOST_KEY_DECISION_MS = 60_000L
+/** How long the SSH password question waits. OpenSSH servers hang up on an unfinished login after 120 s. */
+internal const val PASSWORD_MS = 100_000L
 /** Extra wait for the UI to show the dialog before the reader thread gives up and refuses (fail closed). */
 internal const val SHOW_SLACK_MS = 10_000L
 
@@ -60,6 +62,35 @@ class TrustRequest(val message: String) {
     val prompt: HostKeyPrompt? = HostKeyPrompt.parse(message)
 
     fun decide(accept: Boolean): Boolean = decision.decide(accept)
+}
+
+/**
+ * The SSH server wants a password and the reader thread is waiting for it. [question] is the server's own wording, if
+ * any; [retry] says that it refused the last password. The answer is handed over once and not kept here.
+ */
+class PasswordRequest(val host: String, val user: String, val question: String?, val retry: Boolean) {
+    private val decision = HostKeyDecision()
+    private val lock = Any()
+    private var text: String? = null
+
+    fun isDecided(): Boolean = decision.isDecided()
+
+    /** The user's answer, or null for Cancel. Only the first answer counts. */
+    fun answer(password: String?) {
+        synchronized(lock) {
+            if (decision.isDecided()) return
+            text = password
+            decision.decide(password != null)
+        }
+    }
+
+    /** Blocks the reader thread. Null after Cancel or once [timeoutMs] has passed. */
+    fun await(timeoutMs: Long): String? {
+        val given = decision.await(timeoutMs)
+        synchronized(lock) {
+            return text.also { text = null }.takeIf { given }
+        }
+    }
 }
 
 /**

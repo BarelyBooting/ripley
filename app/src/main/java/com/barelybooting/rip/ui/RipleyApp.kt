@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -39,6 +40,7 @@ import com.barelybooting.rip.session.SessionViewModel
 fun RipleyApp(vm: SessionViewModel) {
     val screen by vm.screen.collectAsStateWithLifecycle()
     val trust by vm.trust.collectAsStateWithLifecycle()
+    val passwordAsked by vm.passwordAsked.collectAsStateWithLifecycle()
     val changed by vm.changedKey.collectAsStateWithLifecycle()
     val profilesVm: ProfilesViewModel = viewModel()
     viewModel<com.barelybooting.rip.session.RipFilesViewModel>() // #6: puts the user's own RIP fonts and icons to use
@@ -105,10 +107,10 @@ fun RipleyApp(vm: SessionViewModel) {
         }
         screen == Screen.CONNECT -> HomeScreen(
             profiles = profiles,
-            onConnect = { b, pw ->
+            onConnect = { b ->
                 if (mayConnect(b.host)) {
                     boardId = b.id
-                    vm.connect(profilesVm.saveConnected(b, isNew = false).toProfile(), pw)
+                    vm.connect(profilesVm.saveConnected(b, isNew = false).toProfile(), "")
                 }
             },
             onAdd = { editorFor = "" },
@@ -183,6 +185,20 @@ fun RipleyApp(vm: SessionViewModel) {
     }
 
     changed?.let { req -> ChangedKeyFlow(vm, req) }
+
+    passwordAsked?.let { req ->
+        key(req) {
+            MaskedEntryDialog(
+                title = SshPasswordText.TITLE,
+                label = SshPasswordText.LABEL,
+                explanation = SshPasswordText.explain(req),
+                sendLabel = "Connect",
+                allowNoEnter = false,
+                onSend = { pw, _ -> vm.answerPassword(req, pw) },
+                onCancel = { vm.answerPassword(req, null) },
+            )
+        }
+    }
 }
 
 @Composable

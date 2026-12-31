@@ -235,16 +235,6 @@ fun ConnectScreen(
                     // #11: hints for the user's password manager. It can fill the two SSH fields; Connect stays manual.
                     modifier = Modifier.fillMaxWidth().focusRequester(userFocus).contentType(ContentType.Username),
                 )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("SSH password (not saved)") },
-                    supportingText = { Text("Sent only after you trust the server's key. Leave it empty if the BBS does not use one.") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                    modifier = Modifier.fillMaxWidth().contentType(ContentType.Password),
-                )
                 SshKeyLogin(checked = appIdentity, onChange = { appIdentity = it })
             }
 
@@ -281,6 +271,18 @@ fun ConnectScreen(
                 Text(if (advanced) "▲" else "▼", modifier = Modifier.padding(horizontal = 8.dp))
             }
             if (advanced) {
+                if (ssh) {
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("SSH password (not saved)") },
+                        supportingText = { Text("Most boards need none. If the server wants one, RIPley asks when you connect.") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                        modifier = Modifier.fillMaxWidth().contentType(ContentType.Password),
+                    )
+                }
                 Text("Graphics compatibility", style = MaterialTheme.typography.labelLarge, modifier = Modifier.semantics { heading() })
                 GraphicsMode.choices.forEach { mode ->
                     Row(

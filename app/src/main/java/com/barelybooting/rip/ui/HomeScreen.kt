@@ -97,7 +97,7 @@ internal fun homeRows(profiles: List<SavedBbs>): List<HomeRow> {
 @Composable
 fun HomeScreen(
     profiles: List<SavedBbs>?,
-    onConnect: (SavedBbs, password: String) -> Unit,
+    onConnect: (SavedBbs) -> Unit,
     onAdd: () -> Unit,
     onEdit: (SavedBbs) -> Unit,
     onDelete: (SavedBbs) -> Unit,
@@ -111,18 +111,13 @@ fun HomeScreen(
     /** Held by the caller so the scroll position is still there on return. */
     listState: LazyListState = rememberLazyListState(),
 ) {
-    var askPassword by remember { mutableStateOf<SavedBbs?>(null) }
     var askTelnet by remember { mutableStateOf<SavedBbs?>(null) }
     var askDelete by remember { mutableStateOf<SavedBbs?>(null) }
 
     fun tap(b: SavedBbs) {
         if (!canConnect(b)) return
-        when {
-            b.asksAboutTelnet -> askTelnet = b
-            !b.ssh -> onConnect(b, "")
-            b.appIdentity -> onConnect(b, "")
-            else -> askPassword = b
-        }
+        // An SSH password is asked for later, and only if the server wants one.
+        if (b.asksAboutTelnet) askTelnet = b else onConnect(b)
     }
 
     Box(Modifier.fillMaxSize().safeDrawingPadding().testTag(HOME_TAG), contentAlignment = Alignment.TopCenter) {
@@ -206,20 +201,8 @@ fun HomeScreen(
         }
     }
 
-    askPassword?.let { b ->
-        MaskedEntryDialog(
-            title = "Connect to ${b.displayName}",
-            label = "SSH password (not saved)",
-            explanation = "Step 1 of 2, SSH: signs in to the server as ${b.sshUser}. Used for this connection only, " +
-                "never stored. Step 2 is the BBS's own login, which it asks for in the terminal.",
-            sendLabel = "Connect",
-            allowNoEnter = false,
-            onSend = { pw, _ -> askPassword = null; onConnect(b, pw) },
-            onCancel = { askPassword = null },
-        )
-    }
     askTelnet?.let { b ->
-        TelnetWarningDialog(onConnect = { askTelnet = null; onConnect(b, "") }, onCancel = { askTelnet = null })
+        TelnetWarningDialog(onConnect = { askTelnet = null; onConnect(b) }, onCancel = { askTelnet = null })
     }
     askDelete?.let { b ->
         AlertDialog(

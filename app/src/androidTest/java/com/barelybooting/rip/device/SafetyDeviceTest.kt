@@ -163,7 +163,7 @@ class SafetyDeviceTest {
 
         compose.onHomeNode(hasContentDescription("Connect to $name")).performClick()
         compose.awaitText(ReportText.BLOCKED_TITLE)
-        assertFalse("the password question opened for a blocked board", compose.textVisible("Connect to $name"))
+        assertFalse("a blocked board was called", compose.textVisible("Connecting", substring = true))
         compose.onNode(hasText(ReportText.CLOSE) and hasAnyAncestor(isDialog())).performClick()
 
         compose.onHomeNode(hasText("About and licenses")).performClick()

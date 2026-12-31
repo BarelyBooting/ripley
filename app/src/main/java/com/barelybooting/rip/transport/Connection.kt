@@ -6,6 +6,7 @@ import com.jcraft.jsch.HostKey
 import com.jcraft.jsch.HostKeyRepository
 import com.jcraft.jsch.JSch
 import com.jcraft.jsch.Session
+import com.jcraft.jsch.UIKeyboardInteractive
 import com.jcraft.jsch.UserInfo
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -48,6 +49,13 @@ class Connection(
          * Return true only for an explicit, confirmed replacement; the default refuses.
          */
         fun hostKeyChanged(host: String, newFingerprint: String, savedFingerprint: String): Boolean = false
+
+        /**
+         * SSH only, after the host key is accepted: the server wants a password and none was given with the connection,
+         * or it refused the last one ([retry]). [question] is the server's own wording, when it sent one. Blocks the
+         * reader thread. Null gives up, which is the default.
+         */
+        fun password(question: String?, retry: Boolean): String? = null
 
         /** The receive loop has ended (remote close, error or local close). No more [data] follows. */
         fun ended() {}
@@ -100,7 +108,8 @@ class Connection(
                 val key = loginKey?.let { it() ?: throw IOException(NO_LOGIN_KEY) }
                 val s = j.getSession(user, host, port)
                 session = s
-                s.setPassword(pw)
+                // Without one, the server is first asked to let us in as we are; only then does JSch ask for a password.
+                if (pw.isNotEmpty()) s.setPassword(pw)
                 s.setConfig("StrictHostKeyChecking", "ask")
                 s.setConfig("PreferredAuthentications", authMethods(key != null, pw))
                 applyHostKeyAlgorithms(s)
@@ -108,10 +117,31 @@ class Connection(
                 s.setTimeout(30_000)
                 s.setServerAliveInterval(30000)
                 s.setServerAliveCountMax(3)
-                s.setUserInfo(object : UserInfo {
+                s.setUserInfo(object : UserInfo, UIKeyboardInteractive {
+                    private var answer: String? = null
+                    private var tried = pw.isNotEmpty()
+                    private var gaveUp = false
+
+                    /** Asks once per attempt. After Cancel nothing more is asked, whatever other method JSch tries. */
+                    private fun ask(question: String?, retry: Boolean): String? {
+                        if (gaveUp || closed) return null
+                        return listener.password(question, retry).also { if (it == null) gaveUp = true }
+                    }
+
                     override fun getPassphrase(): String? = null
-                    override fun getPassword(): String = pw
-                    override fun promptPassword(message: String?): Boolean = true
+                    override fun getPassword(): String? = answer.also { answer = null }
+                    override fun promptPassword(message: String?): Boolean {
+                        answer = ask(null, tried)
+                        tried = true
+                        return answer != null
+                    }
+                    override fun promptKeyboardInteractive(
+                        destination: String?, name: String?, instruction: String?, prompt: Array<String>, echo: BooleanArray?,
+                    ): Array<String>? {
+                        // Returning null here would make JSch send empty answers, so Cancel ends the login instead.
+                        val given = prompt.map { ask(sanitizeStatus(it.trim()), false) ?: throw IllegalStateException("Auth cancel") }
+                        return given.toTypedArray()
+                    }
                     override fun promptPassphrase(message: String?): Boolean = false
                     override fun promptYesNo(message: String?): Boolean = !closed && listener.trust(message.orEmpty())
                     override fun showMessage(message: String?) {}

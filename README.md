@@ -6,7 +6,7 @@ RIPley: Retro BBS Terminal connects to BBSes over SSH or Telnet. It shows ANSI t
 
 It is free software. RIPley's own code is under the MIT License.
 
-**Status: 1.0.10 is on GitHub for anyone to download,** and in closed testing on Google Play. [CHANGELOG.md](CHANGELOG.md) lists what is new. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
+**Status: 1.0.10 is on GitHub for anyone to download,** and 1.0.11 is in closed testing on Google Play. [CHANGELOG.md](CHANGELOG.md) lists what is new. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
 
 | | |
 |---|---|
@@ -41,7 +41,7 @@ If you ran a private pre-release build, read the upgrade note in the release not
 4. Leave **Graphics compatibility** on RIP 1.54 unless you have a reason to change it.
 5. Tap **Connect**, or **Save** to keep the entry for later.
 
-For SSH, RIPley asks for the SSH password when you connect. It is used for that one connection and never saved. Most boards then show their own login screen in the terminal, where you log in with your BBS handle and password as usual.
+For SSH, RIPley connects first and asks for an SSH password only if the server wants one. It is used for that one connection and never saved. Most boards then show their own login screen in the terminal, where you log in with your BBS handle and password as usual.
 
 There is also an **Offline graphics demo** on the home screen that draws a built-in RIP picture without touching the network.
 
