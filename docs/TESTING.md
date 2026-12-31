@@ -49,8 +49,9 @@ offers an update when its build has a higher version code than the one on your p
 device are eligible for the test (Play signed in with the account that joined the test, on a supported phone).
 Android itself is less strict: it will also accept a reinstall of the same version over the top.
 
-The closed test has 1.0.11 (version code 1001199). GitHub has 1.0.10 (1001099), which is lower, so Play may offer
-**Update**. The same goes for the older GitHub versions, 0.9.0 (90099) and 0.9.1 (90199). If it does, tap it. Afterwards, check that About shows the new version and that your saved boards, favourites and trusted host
+GitHub and the closed test both have 1.0.11 (version code 1001199), so with that version from GitHub there is nothing to
+update yet. The older GitHub versions, 1.0.10 (1001099), 0.9.1 (90199) and 0.9.0 (90099), are lower, so Play may offer
+**Update**. If it does, tap it. Afterwards, check that About shows the new version and that your saved boards, favourites and trusted host
 keys are still there. Tell us what happened either way.
 
 If you have an older version and Play doesn't offer Update, please report that too. Include:
