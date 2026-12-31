@@ -156,6 +156,10 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
     private val _trust = MutableStateFlow<TrustRequest?>(null)
     val trust: StateFlow<TrustRequest?> = _trust.asStateFlow()
 
+    /** The SSH password question, only when the server asks for one. */
+    private val _passwordAsked = MutableStateFlow<PasswordRequest?>(null)
+    val passwordAsked: StateFlow<PasswordRequest?> = _passwordAsked.asStateFlow()
+
     private val _changedKey = MutableStateFlow<HostKeyChange?>(null)
     val changedKey: StateFlow<HostKeyChange?> = _changedKey.asStateFlow()
 
@@ -237,6 +241,9 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
                 }
 
                 override fun trust(message: String): Boolean = awaitTrust(gen, message)
+
+                override fun password(question: String?, retry: Boolean): String? =
+                    awaitPassword(gen, PasswordRequest(profile.host.trim(), profile.user, question, retry))
 
                 override fun hostKeyChanged(host: String, newFingerprint: String, savedFingerprint: String): Boolean =
                     awaitChangedKey(gen, HostKeyChange(host, newFingerprint, savedFingerprint))
@@ -843,6 +850,28 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         if (req.answer(replace) && _changedKey.value === req) _changedKey.value = null
     }
 
+    /** Blocks the reader thread until the user types the SSH password. Null on Cancel, timeout or a closed session. */
+    private fun awaitPassword(gen: Int, req: PasswordRequest): String? {
+        if (gen != generation || destroyed) return null
+        main.post {
+            if (gen == generation && !destroyed && !req.isDecided()) {
+                _passwordAsked.value = req
+                main.postDelayed({ answerPassword(req, null) }, PASSWORD_MS)
+            } else {
+                req.answer(null)
+            }
+        }
+        val given = req.await(PASSWORD_MS + SHOW_SLACK_MS)
+        _passwordAsked.compareAndSet(req, null)
+        return given.takeIf { gen == generation }
+    }
+
+    /** Called by the password dialog: what was typed, or null for Cancel. */
+    fun answerPassword(req: PasswordRequest, password: String?) {
+        req.answer(password)
+        _passwordAsked.compareAndSet(req, null)
+    }
+
     /** Called by the trust dialog. The first decision wins; a late answer after the timeout does nothing. */
     fun answerTrust(req: TrustRequest, accept: Boolean) {
         req.decide(accept)
@@ -871,6 +900,8 @@ class SessionViewModel(application: Application) : AndroidViewModel(application)
         _trust.value = null
         _changedKey.value?.answer(false)
         _changedKey.value = null
+        _passwordAsked.value?.answer(null)
+        _passwordAsked.value = null
         // What came in so far is still written; a new session gets a stream and a gate of its own.
         stream.log?.stop()
         stream = newStream()

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.11 (version code 1001199, closed test on Google Play)
+
+- SSH boards: RIPley connects first and asks for an SSH password only if the server wants one. A wrong password is asked for again.
+- The SSH password field in the board's form is now under **Advanced**.
+- SSH servers that ask for the password as a question of their own (keyboard-interactive) now work.
+
 ## 1.0.10 (version code 1001099, closed test on Google Play)
 
 - The keyboard closes when you leave the session screen.

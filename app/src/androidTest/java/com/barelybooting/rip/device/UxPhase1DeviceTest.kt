@@ -108,20 +108,21 @@ class UxPhase1DeviceTest {
     }
 
     @Test
-    fun oneTapConnect_asksForThePasswordInASecureWindow_thenConnects() {
+    fun oneTapConnect_asksForThePasswordOnlyWhenTheServerWantsIt_inASecureWindow() {
         val port = freePort()
         val server = DeviceSshServer(port, HostKeys.pair("A")).start().also { servers += it }
         saveProfile("127.0.0.1", port)
         compose.onHomeNode(hasContentDescription("Connect to $name")).performClick()
-        compose.awaitText("Connect to $name")
+        compose.awaitText("Verify SSH server identity")
+        assertEquals(0, server.passwordAttempts.get())
+        compose.onNodeWithText("Trust and continue").performClick()
+        compose.awaitText(com.barelybooting.rip.ui.SshPasswordText.TITLE)
         compose.onNodeWithTag(MASKED_FIELD_TAG).performTextInput(PASSWORD)
         // FLAG_SECURE on the dialog window while the masked field is up.
         val windows = shellOut("dumpsys window windows")
         log("secure windows: " + windows.lines().filter { "SECURE" in it }.joinToString(" | ") { it.trim() })
         assertTrue("no FLAG_SECURE window while the masked field is visible", windows.contains("SECURE"))
         compose.onNode(hasText("Connect") and hasAnyAncestor(isDialog())).performClick()
-        compose.awaitText("Verify SSH server identity")
-        compose.onNodeWithText("Trust and continue").performClick()
         compose.awaitText("Connected ·", substring = true)
         assertEquals(1, server.passwordAttempts.get())
     }

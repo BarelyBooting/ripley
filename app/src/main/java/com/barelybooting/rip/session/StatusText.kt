@@ -36,7 +36,9 @@ object StatusText {
             lower.contains("no usable ssh key") ->
                 "this board logs in with your SSH key, but RIPley has no key it can use. Edit the board to create or " +
                     "import one, or turn off key login."
-            lower.contains("auth fail") || lower.contains("auth cancel") ->
+            lower.contains("auth cancel") ->
+                "this server needs an SSH password, and none was given."
+            lower.contains("auth fail") ->
                 "the server rejected the username or password."
             lower.contains("unknownhost") || lower.contains("unknown host") || lower.contains("name or service not known") ||
                 lower.contains("unable to resolve") ->

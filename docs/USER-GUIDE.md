@@ -1,6 +1,6 @@
 # RIPley user guide
 
-This guide covers RIPley 1.0.10. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
+This guide covers RIPley 1.0.11. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
 
 ## Terms of use
 
@@ -76,10 +76,10 @@ The form has these fields:
 
 SSH boards usually have two logins:
 
-1. The SSH login. RIPley asks for the SSH password when you connect. It is used for that connection only and is never saved.
+1. The SSH login. Many boards let everyone through this step. If the server wants a password, RIPley asks for it when you connect, uses it for that connection only and never saves it.
 2. The BBS's own login, which the board asks for in the terminal once you are connected.
 
-A password manager can fill the SSH username and password in this form. You still press **Connect** yourself. RIPley does not offer the terminal or the hidden-entry dialogs to password managers.
+You can also type the SSH password before you connect, under **Advanced** in the board's form. A password manager can fill the SSH username and password there. You still press **Connect** yourself. RIPley does not offer the terminal or the hidden-entry dialogs to password managers.
 
 Telnet has no separate SSH step. You log in at the board's prompt, and everything you type, password included, is sent unencrypted. RIPley asks you to confirm before your first call to a Telnet board, and again if you change its host or port.
 
@@ -90,7 +90,7 @@ RIPley can keep one Ed25519 key and use it instead of the SSH password. Open **M
 - **Create a key**; or
 - **Import a key file**: an Ed25519 private key file made by ssh-keygen, with or without a passphrase. RIPley asks for the passphrase once and does not save it. The file you picked is not changed or deleted.
 
-Then use **Share public key** to send the public key line to the sysop, or add it to your account on the server, and tick **Log in with my SSH key** for that board. From then on one tap on the board connects without asking for a password. If the server wants the key and a password, edit the board, type the password there and press **Connect**.
+Then use **Share public key** to send the public key line to the sysop, or add it to your account on the server, and tick **Log in with my SSH key** for that board. From then on one tap on the board connects without asking for a password. If the server wants the key and a password, edit the board, type the password under **Advanced** and press **Connect**.
 
 The key is offered only after you trust the server's host key, only to boards where you ticked the box, and never over Telnet. Boards that get the same key can tell that it is the same person.
 

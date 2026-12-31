@@ -7,7 +7,7 @@ import com.barelybooting.rip.sshkey.SshKeyNotice
 object SshKeyText {
     const val TOGGLE = "Log in with my SSH key"
     const val TOGGLE_NOTE =
-        "The key is offered only after you trust the server's key. Type a password too only if the server asks for both."
+        "The key is offered only after you trust the server's key. If the server wants a password too, type it under Advanced."
     const val NO_KEY_YET = "There is no SSH key in RIPley yet. Create or import one first."
     const val MANAGE = "Manage SSH key"
 

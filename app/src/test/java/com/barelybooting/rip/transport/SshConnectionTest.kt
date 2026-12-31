@@ -41,9 +41,11 @@ class SshConnectionTest {
 
     private val servers = mutableListOf<SshServer>()
     private val passwordAttempts = AtomicInteger(0)
+    private val conns = mutableListOf<Connection>()
 
     @AfterEach
     fun stopServers() {
+        conns.forEach { it.close() }
         servers.forEach { runCatching { it.stop(true) } }
         servers.clear()
     }
@@ -134,6 +136,56 @@ class SshConnectionTest {
         conn.close()
     }
 
+    private fun ask(port: Int, vararg answers: String?): Listener {
+        val left = ArrayDeque(answers.toList())
+        val l = Listener(ByteArrayOutputStream(), CountDownLatch(1), trustAnswer = true) { left.removeFirstOrNull() }
+        conns += Connection(true, "127.0.0.1", port, "tony", "", File(dir, "known_hosts"), l).also { it.start() }
+        return l
+    }
+
+    @Test
+    fun aServerWithoutSshLogin_isEnteredWithoutAskingForAPassword() {
+        val port = freePort()
+        startServer(port, newKey()).userAuthFactories = listOf(org.apache.sshd.server.auth.UserAuthNoneFactory.INSTANCE)
+        val l = ask(port, "secret")
+        awaitStatus(l, "Connected")
+        assertEquals(emptyList<String>(), l.asked.toList())
+        assertEquals(0, passwordAttempts.get())
+    }
+
+    @Test
+    fun aServerThatWantsAPassword_isAskedForOnlyThen_andAWrongOneIsAskedAgain() {
+        val port = freePort()
+        startServer(port, newKey())
+        val l = ask(port, "wrong", "secret")
+        awaitStatus(l, "Connected")
+        assertEquals(listOf("null false", "null true"), l.asked.toList())
+        assertEquals(2, passwordAttempts.get())
+    }
+
+    @Test
+    fun cancel_asksOnce_sendsNothingAndSaysWhy() {
+        val port = freePort()
+        startServer(port, newKey())
+        val l = ask(port, null, "secret")
+        awaitStatus(l, "Connection ended")
+        assertEquals(1, l.asked.size)
+        assertEquals(0, passwordAttempts.get())
+        val said = com.barelybooting.rip.session.StatusText.friendly(l.statuses.last())
+        assertTrue(said.contains("needs an SSH password"), said)
+    }
+
+    @Test
+    fun keyboardInteractiveOnly_showsTheServersQuestion() {
+        val port = freePort()
+        val server = startServer(port, newKey())
+        server.userAuthFactories = listOf(org.apache.sshd.server.auth.keyboard.UserAuthKeyboardInteractiveFactory.INSTANCE)
+        val l = ask(port, "secret")
+        awaitStatus(l, "Connected")
+        assertEquals(1, l.asked.size, "${l.asked}")
+        assertTrue(l.asked.single().startsWith("Password"), "${l.asked}")
+    }
+
     /**
      * A key that changed must not be accepted, must not prompt the user, and must not receive a
      * password. The first connection learns the key; the second uses a new key on the same port.
@@ -191,7 +243,13 @@ class SshConnectionTest {
         val out: ByteArrayOutputStream,
         val gotData: CountDownLatch,
         val trustAnswer: Boolean,
+        val password: () -> String? = { null },
     ) : Connection.Listener {
+        val asked = CopyOnWriteArrayList<String>()
+        override fun password(question: String?, retry: Boolean): String? {
+            asked += "$question $retry"
+            return password()
+        }
         val statuses = CopyOnWriteArrayList<String>()
         val trustCalls = AtomicInteger(0)
         val trustMessages = CopyOnWriteArrayList<String>()

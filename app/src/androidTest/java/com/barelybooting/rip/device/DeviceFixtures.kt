@@ -304,10 +304,18 @@ internal fun ComposeTestRule.fillConnectForm(host: String, port: Int, user: Stri
     typeInto("BBS host or IP", host)
     typeInto("Port", port.toString())
     typeInto("SSH username", user)
+    openAdvanced()
     typeInto("SSH password (not saved)", password)
     // The soft keyboard covers the Connect button on the phone-sized screen. Done clears focus and hides it.
     onNode(hasSetTextAction() and hasAnyDescendant(hasText("SSH password (not saved)")), useUnmergedTree = true)
         .performImeAction()
+    waitForIdle()
+}
+
+/** The SSH password field is in the form's Advanced section (1.0.11). */
+internal fun ComposeTestRule.openAdvanced() {
+    if (onAllNodesWithText("Graphics compatibility").fetchSemanticsNodes().isNotEmpty()) return
+    onNodeWithTag(com.barelybooting.rip.ui.ADVANCED_TAG).performScrollTo().performClick()
     waitForIdle()
 }
 
