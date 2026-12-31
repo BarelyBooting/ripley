@@ -6,7 +6,7 @@ RIPley: Retro BBS Terminal connects to BBSes over SSH or Telnet. It shows ANSI t
 
 It is free software. RIPley's own code is under the MIT License.
 
-**Status: 1.0.10 is in closed testing on Google Play.** The latest download on GitHub is the public beta 0.9.1. [CHANGELOG.md](CHANGELOG.md) lists what is new since then, and the user guide and known limitations describe 1.0.10. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
+**Status: 1.0.10 is on GitHub for anyone to download,** and in closed testing on Google Play. [CHANGELOG.md](CHANGELOG.md) lists what is new. Read [KNOWN-LIMITATIONS.md](KNOWN-LIMITATIONS.md) before you rely on it.
 
 | | |
 |---|---|
@@ -26,12 +26,12 @@ You need:
 
 Steps:
 
-1. Download `RIPley-0.9.1.apk` and `SHA256SUMS` from the release.
+1. Download `RIPley-1.0.10.apk` and `SHA256SUMS` from the release.
 2. Check the file. On Linux or macOS run `sha256sum -c SHA256SUMS` (on Windows, `certutil -hashfile <file> SHA256` and compare by eye).
 3. Optionally, check the signature with the Android SDK's `apksigner verify --print-certs <file>`. The certificate SHA-256 digest must be `ef663a9d32cfba3711d0bfe97fefbf4e64b98b720acb1bdae196688a94856be6` (in colon form, `EF:66:3A:9D:32:CF:BA:37:11:D0:BF:E9:7F:EF:BF:4E:64:B9:8B:72:0A:CB:1B:DA:E1:96:68:8A:94:85:6B:E6`), from the certificate "CN=RIPley release signing key, O=RIPley".
 4. Copy the APK to the phone, open it from Files, and allow "Install unknown apps" for that app when Android asks. You can turn that permission off again afterwards.
 
-If you ran a private pre-release build, read the upgrade note in the release notes first. Since v0.9.0, releases are signed with a new, dedicated release key, so Android will not install them over those builds: you must uninstall the test build first, then install the release. 0.9.1 installs over 0.9.0 and keeps your data. Uninstalling RIPley deletes your saved BBS list and the SSH host keys you trusted. RIPley never stores passwords, so none are lost. After reinstalling, each SSH board asks you to verify its key again. Android backup does not bring the data back, so write down your BBS list before you uninstall.
+If you ran a private pre-release build, read the upgrade note in the release notes first. Since v0.9.0, releases are signed with a new, dedicated release key, so Android will not install them over those builds: you must uninstall the test build first, then install the release. 1.0.10 installs over 0.9.0 and 0.9.1 and keeps your data. Uninstalling RIPley deletes your saved BBS list and the SSH host keys you trusted. RIPley never stores passwords, so none are lost. After reinstalling, each SSH board asks you to verify its key again. Android backup does not bring the data back, so write down your BBS list before you uninstall.
 
 ## First connection
 
@@ -56,7 +56,7 @@ SSH host keys are checked strictly:
 - The first time you connect to a host, RIPley shows the server's key fingerprint and asks whether to trust it. No password is sent before you accept, and not answering within 60 seconds counts as a refusal.
 - If a host you trusted later presents a different key, RIPley refuses the connection and shows both fingerprints. A changed key can mean the board moved to a new server, or that someone is intercepting the connection. Ask the sysop through some other channel. Replacing the saved key takes a separate, explicit confirmation.
 
-SSH login is by password (or keyboard-interactive). Public-key login is not supported yet.
+SSH login is by password (or keyboard-interactive), or with an Ed25519 key that you create in RIPley or import.
 
 ## Graphics
 

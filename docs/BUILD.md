@@ -108,7 +108,7 @@ We have not yet measured whether two clean builds of the same commit produce ide
 
 RIPley ships on two channels, GitHub Releases and Google Play, and both use the same version code sequence.
 
-- **One build per release.** A release is one tagged, qualified commit. The GitHub APK and the Google Play bundle are built from that commit with the same version name and version code, and the release notes record their hashes and certificate fingerprints.
+- **One build per release.** A release is one tagged, qualified commit. The GitHub APK and the Google Play bundle are built from that commit with the same version name and version code, and the release notes record their hashes and certificate fingerprints. Since 1.0.10, the GitHub APK is the universal APK that Google Play makes and signs from that bundle.
 - **Codes only go up and are never reused**, even for a withdrawn release.
 - **Plain numbers since 1.0.0.** Every build that testers or users get has its own MAJOR.MINOR.PATCH number (1.0.1, 1.0.2, ...), whichever track it goes to first. There are no new release candidates.
 - **Release candidates** (up to 1.0.0-rc2) sit between the previous release and their own final release (0.9.2-rc1 is 90201: above 0.9.1 at 90199, below 0.9.2 at 90299). An rc may go to a Play testing track or a GitHub prerelease, but never after its final release, because Android would treat it as older.
