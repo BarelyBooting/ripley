@@ -29,6 +29,9 @@ class ProfilesViewModel(application: Application) : AndroidViewModel(application
 
     fun save(entry: SavedBbs) = viewModelScope.launch { store.update { SavedBbsList.upsert(it, entry) } }
 
+    /** Adds [entry] unless its host, port and protocol are saved already. */
+    fun add(entry: SavedBbs) = viewModelScope.launch { store.update { SavedBbsList.add(it, entry) } }
+
     /** Deletes the entry, and the last-connection record too when it is for this board (#19), and its quick texts. */
     fun delete(id: String) = viewModelScope.launch {
         ConnectionData.deleteBoard(store, lastConnection, id)

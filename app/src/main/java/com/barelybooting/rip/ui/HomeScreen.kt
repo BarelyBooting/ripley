@@ -110,6 +110,7 @@ fun HomeScreen(
     canConnect: (SavedBbs) -> Boolean = { true },
     /** Held by the caller so the scroll position is still there on return. */
     listState: LazyListState = rememberLazyListState(),
+    onList: () -> Unit = {},
 ) {
     var askTelnet by remember { mutableStateOf<SavedBbs?>(null) }
     var askDelete by remember { mutableStateOf<SavedBbs?>(null) }
@@ -152,6 +153,11 @@ fun HomeScreen(
             }
             item(key = "add") {
                 Button(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(ADD_BBS_TEXT) }
+            }
+            item(key = "bbs-list") {
+                OutlinedButton(onClick = onList, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(BBS_LIST_BUTTON_TAG)) {
+                    Text(BbsListText.TITLE)
+                }
             }
 
             when {
