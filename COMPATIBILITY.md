@@ -1,6 +1,6 @@
 # Compatibility
 
-What RIPley 1.0.11 is built for, what it has been tested on, and how to tell us about a board that works or doesn't.
+What RIPley 1.0.13 is built for, what it has been tested on, and how to tell us about a board that works or doesn't.
 
 ## Android
 
@@ -11,7 +11,7 @@ What RIPley 1.0.11 is built for, what it has been tested on, and how to tell us 
 | CPU architectures | `arm64-v8a`, `x86_64` |
 | Permissions | Internet, and running a foreground service so an open session stays connected while you use another app |
 
-The build is one universal app, 1.0.11 (versionCode 1001199), with native code for both architectures. There is no 32-bit ARM build. Values are from `app/build.gradle.kts` and `app/src/main/AndroidManifest.xml`.
+The build is one universal app, 1.0.13 (versionCode 1001399), with native code for both architectures. There is no 32-bit ARM build. Values are from `app/build.gradle.kts` and `app/src/main/AndroidManifest.xml`.
 
 1.0.0 was tested on emulators with Android 10 (API 29) and Android 16 (API 36). Android 11 to 15 were not part of that test.
 
