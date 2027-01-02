@@ -1,6 +1,6 @@
 # RIPley user guide
 
-This guide covers RIPley 1.0.12. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
+This guide covers RIPley 1.0.13. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
 
 ## Terms of use
 
@@ -25,11 +25,16 @@ Deleting a saved board also deletes RIPley's record of your most recent connecti
 
 RIPley can search a BBS list file that you have downloaded. It comes with no list and downloads none. Tap **Open list file** and choose the file. A long text list, a CSV table, a SyncTERM phone book (.lst) and a ZIP file holding any of these work.
 
-- **Search** looks for every word you type in the name, location, software and description.
-- **Software**, **Country**, **Region** and **SSH** filter by the list's own fields. **Region** appears after you choose a country that has regions in the list.
+- **Search** looks for every word you type in the name, address, location, software and description.
+- **Sort** orders the list by name, location (country first), software, number of nodes or last updated. The same menu turns the order around. Boards without the value, or with a number or date RIPley cannot read for certain, come last.
+- **Software**, **Country**, **Region**, **Telnet** and **SSH** filter by the list's own fields. **Region** appears after you choose a country that has regions in the list.
 - **Games**, **TradeWars**, **LORD**, **Files**, **Message networks**, **Amiga**, **Commodore**, **Atari** and **RIP** look for those words in an entry. A board that does not mention them is left out, even if it has them.
 
+RIPley shows only the filters and sort choices that are of use for the open list. They work together with **Search**, and **Clear** removes the search and the filters.
+
 Tap a board for its details. **Add** saves it to your boards, and **Add and edit** opens the form first. Neither connects. If the list has both Telnet and SSH for a board, choose one. SSH needs a username, so **Add** is off when the list does not give one.
+
+Tap the star, in the list or in the details, to pin a board to **Favorites** on the home screen. This adds the board if you do not have it yet. If it has both Telnet and SSH, the star in the list uses Telnet, and the star in the details uses the one you chose. Tap the star again to unpin it; the board stays saved. For an SSH board without a username, the star in the list opens the details, where **Add and edit** lets you enter one.
 
 RIPley keeps one list. Opening another file replaces it, and **Remove list** deletes it. Boards you added stay. Entries without a usable address are skipped and counted, and passwords in a file are not read.
 

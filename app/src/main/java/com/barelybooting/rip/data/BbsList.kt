@@ -12,6 +12,12 @@ import com.barelybooting.rip.session.GraphicsMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.text.Normalizer
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
+import java.time.format.DateTimeParseException
+import java.time.format.ResolverStyle
+import java.util.Locale
 
 /** One board of a list file. Plain text throughout, already cleaned by [BbsListFile]. There is no password field. */
 data class ListedBbs(
@@ -36,6 +42,9 @@ data class ListedBbs(
         id = id, name = QuickTexts.clean(name, BoardBackup.MAX_NAME), host = if (ssh) sshHost else host, port = if (ssh) sshPort else port,
         ssh = ssh, graphics = GraphicsMode.RIP_154, sshUser = if (ssh) sshUser else "",
     )
+
+    /** The entry for each way to connect, Telnet first. */
+    fun lines(id: String): List<SavedBbs> = listOfNotNull(if (port > 0) toSaved(false, id) else null, if (sshPort > 0) toSaved(true, id) else null)
 
     companion object {
         const val MAX_FIELD = 120
@@ -73,16 +82,29 @@ data class BbsListFilter(
     val country: String? = null,
     /** Within [country]. */
     val region: String? = null,
+    val telnet: Boolean = false,
     val ssh: Boolean = false,
     val topics: Set<BbsTopic> = emptySet(),
 )
+
+/** What the boards can be sorted by, with its two directions: the one it starts with, and the other. */
+enum class BbsSort(val label: String, val first: String, val reverse: String) {
+    NAME("Name", "A to Z", "Z to A"),
+    /** By country, then region, then city. */
+    LOCATION("Location", "A to Z", "Z to A"),
+    SOFTWARE("Software", "A to Z", "Z to A"),
+    NODES("Nodes", "Most first", "Fewest first"),
+    UPDATED("Last updated", "Newest first", "Oldest first"),
+}
+
+data class BbsListOrder(val by: BbsSort = BbsSort.NAME, val reversed: Boolean = false)
 
 /** A list made ready for searching once, so each key typed only compares text. */
 class BbsListIndex(val list: BbsList) {
     data class Choice(val key: String, val label: String, val count: Int)
 
     private class Row(val board: ListedBbs) {
-        val text = fold(listOf(board.name, board.location, board.software, board.description).joinToString("\n"))
+        val text = fold(listOf(board.name, board.host, board.sshHost, board.location, board.software, board.description).joinToString("\n"))
         val software = board.software.lowercase()
         private val place = board.location.split(',').map { it.trim() }.dropLastWhile { it.isEmpty() }
         // "City, Region, Country". With one part alone, nothing says which of the three it is.
@@ -91,9 +113,29 @@ class BbsListIndex(val list: BbsList) {
         val regionLabel = if (place.size < 3) "" else place[place.size - 2]
         val region = regionLabel.lowercase()
         val topics = BbsTopic.entries.filterTo(HashSet()) { it.matches(board) }
+
+        /** What it is sorted by. Null when the list does not say, or not clearly. */
+        private val keys: Map<BbsSort, Comparable<*>?> = mapOf(
+            BbsSort.NAME to fold(board.name),
+            BbsSort.LOCATION to place.asReversed().mapIndexed { i, p -> fold(if (i == 0) COUNTRIES[p.lowercase()] ?: p else p) }.joinToString("\n").ifEmpty { null },
+            BbsSort.SOFTWARE to fold(board.software).ifEmpty { null },
+            BbsSort.NODES to nodes(board.nodes),
+            BbsSort.UPDATED to date(board.updated),
+        )
+
+        fun key(s: BbsSort) = keys[s]
     }
 
-    private val rows = list.boards.map(::Row).sortedBy { fold(it.board.name) }
+    private val rows = list.boards.map(::Row).sortedWith(compareBy { it.key(BbsSort.NAME) })
+
+    /** Only what the list has values for. */
+    val sorts: List<BbsSort> = BbsSort.entries.filter { s -> rows.any { it.key(s) != null } }
+    /** These are offered when they leave something out and something in. */
+    val offersTelnet: Boolean = splits { it.board.port > 0 }
+    val offersSsh: Boolean = splits { it.board.sshPort > 0 }
+    val topics: List<BbsTopic> = BbsTopic.entries.filter { t -> splits { t in it.topics } }
+
+    private fun splits(has: (Row) -> Boolean) = rows.count(has) in 1 until rows.size
 
     val software: List<Choice> = choices(rows, { it.software }, { it.board.software })
     val countries: List<Choice> = choices(rows, { it.country }, { it.countryLabel })
@@ -101,13 +143,17 @@ class BbsListIndex(val list: BbsList) {
 
     fun regions(country: String?): List<Choice> = country?.let { regions[it] }.orEmpty()
 
-    /** Every word of the query has to be in the entry, and every filter has to hold. By name. */
-    fun find(f: BbsListFilter): List<ListedBbs> {
+    /** Every word of the query has to be in the entry, and every filter has to hold. Boards without the value [order] goes by come last, either way. */
+    fun find(f: BbsListFilter, order: BbsListOrder = BbsListOrder()): List<ListedBbs> {
         val words = fold(f.query).split(' ').filter { it.isNotEmpty() }
-        return rows.filter { r ->
-            (!f.ssh || r.board.sshPort > 0) && (f.software == null || r.software == f.software) && (f.country == null || r.country == f.country) &&
+        val (known, missing) = rows.filter { r ->
+            (!f.telnet || r.board.port > 0) && (!f.ssh || r.board.sshPort > 0) && (f.software == null || r.software == f.software) && (f.country == null || r.country == f.country) &&
                 (f.region == null || r.region == f.region) && r.topics.containsAll(f.topics) && words.all { it in r.text }
-        }.map { it.board }
+        }.partition { it.key(order.by) != null }
+        val down = order.reversed != (order.by == BbsSort.NODES || order.by == BbsSort.UPDATED)
+        // The sort is stable, so equal values stay in order of name.
+        val sorted = known.sortedWith(if (down) compareByDescending { it.key(order.by) } else compareBy { it.key(order.by) })
+        return (sorted + missing).map { it.board }
     }
 
     private companion object {
@@ -115,6 +161,18 @@ class BbsListIndex(val list: BbsList) {
 
         /** Small letters without accents, so "malmo" finds "Malmö". */
         fun fold(s: String) = MARKS.replace(Normalizer.normalize(s, Normalizer.Form.NFD), "").lowercase()
+
+        /** A plain number, and nothing else. */
+        fun nodes(s: String): Int? = s.trim().takeIf { t -> t.all { it in '0'..'9' } }?.toIntOrNull()
+
+        /** Whole dates with the month in letters or the year first. "3/4/2026" is two dates, so it is none. */
+        val DATES: List<DateTimeFormatter> = listOf("MMMM d, uuuu", "MMM d, uuuu", "d MMMM uuuu", "d MMM uuuu", "uuuu-MM-dd").map {
+            DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(it).toFormatter(Locale.ENGLISH).withResolverStyle(ResolverStyle.STRICT)
+        }
+
+        fun date(s: String): LocalDate? = s.trim().takeIf { it.isNotEmpty() }?.let { t ->
+            DATES.firstNotNullOfOrNull { f -> try { LocalDate.parse(t, f) } catch (e: DateTimeParseException) { null } }
+        }
 
         /** One country under several names, as lists write them. */
         val COUNTRIES = listOf(

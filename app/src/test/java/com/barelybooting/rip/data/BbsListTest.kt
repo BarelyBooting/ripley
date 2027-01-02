@@ -230,6 +230,62 @@ class BbsListTest {
         assertEquals(emptyList<String>(), topic(BbsTopic.ATARI) + topic(BbsTopic.AMIGA, BbsTopic.FILES))
     }
 
+    @Test
+    fun theSearch_looksAtTheAddressToo() {
+        assertEquals(listOf("Rip City"), names(BbsListFilter("ripcity.example")))
+        assertEquals(listOf("alpha"), names(BbsListFilter("s.example.org mystic")))
+    }
+
+    // ---- sort ----
+
+    private fun sorted(boards: List<ListedBbs>, by: BbsSort, reversed: Boolean = false, f: BbsListFilter = BbsListFilter()) =
+        BbsListIndex(BbsList("f.txt", 0, 0, boards)).find(f, BbsListOrder(by, reversed)).joinToString("") { it.name }
+
+    @Test
+    fun theSort_goesBothWays_andWhatIsMissingStaysLast() {
+        val boards = listOf(
+            board("E"), board("d", "Salem, OR, USA", "mystic").copy(nodes = "10", updated = "March 2, 2026"),
+            board("C", "Oslo, , Norway", "Synchronet").copy(nodes = "9", updated = "December 31, 2025"),
+            board("B", "Austin, TX, United States", "Mystic").copy(nodes = "9", updated = "3/4/2026"),
+            board("A", software = "\u00C9lan").copy(nodes = "about 4", updated = "February 30, 2026"),
+        )
+        assertEquals("ABCdE", sorted(boards, BbsSort.NAME))
+        assertEquals("EdCBA", sorted(boards, BbsSort.NAME, true))
+        assertEquals("CdBAE", sorted(boards, BbsSort.LOCATION), "country, region, city")
+        assertEquals("BdCAE", sorted(boards, BbsSort.LOCATION, true))
+        assertEquals("ABdCE", sorted(boards, BbsSort.SOFTWARE))
+        assertEquals("CBdAE", sorted(boards, BbsSort.SOFTWARE, true))
+        assertEquals("dBCAE", sorted(boards, BbsSort.NODES))
+        assertEquals("BCdAE", sorted(boards, BbsSort.NODES, true))
+        assertEquals("dCABE", sorted(boards, BbsSort.UPDATED))
+        assertEquals("CdABE", sorted(boards, BbsSort.UPDATED, true))
+        assertEquals("Bd", sorted(boards, BbsSort.NODES, true, BbsListFilter("mystic", country = "usa")))
+    }
+
+    @Test
+    fun numbersAndDates_areReadOnlyWhenClear() {
+        fun first(a: ListedBbs, by: BbsSort) = sorted(listOf(board("A"), a), by) != "A" + a.name
+        for (s in listOf("4", " 12 ", "0")) assertTrue(first(board("Z").copy(nodes = s), BbsSort.NODES), s)
+        for (s in listOf("", "4+", "-4", "2 or 3", "many", "99999999999", "\u0664")) assertFalse(first(board("Z").copy(nodes = s), BbsSort.NODES), s)
+        for (s in listOf("March 2, 2026", "mar 2, 2026", "2 March 2026", "2026-03-02")) assertTrue(first(board("Z").copy(updated = s), BbsSort.UPDATED), s)
+        for (s in listOf("", "2026", "March 2026", "03/25/2026", "2026-13-01", "last week", "March 2, 26")) assertFalse(first(board("Z").copy(updated = s), BbsSort.UPDATED), s)
+    }
+
+    @Test
+    fun onlyWhatTheListHas_isOffered() {
+        val bare = BbsListIndex(BbsList("f.csv", 0, 0, listOf(board("A"), board("B"))))
+        assertEquals(listOf(BbsSort.NAME), bare.sorts)
+        assertEquals(listOf(false, false, 0, 0, 0), bare.run { listOf(offersTelnet, offersSsh, topics.size, software.size, countries.size) })
+        assertEquals(listOf(BbsSort.NAME, BbsSort.LOCATION, BbsSort.SOFTWARE), index.sorts)
+        assertEquals(listOf(false, true), listOf(index.offersTelnet, index.offersSsh))
+        assertEquals(BbsTopic.entries - BbsTopic.ATARI - BbsTopic.GAMES, index.topics)
+        val mixed = BbsListIndex(BbsList("f.csv", 0, 0, listOf(board("A"), board("B", ssh = 22), board("C", ssh = 22).copy(port = 0), board("D").copy(nodes = "2"))))
+        assertEquals(listOf(true, true), listOf(mixed.offersTelnet, mixed.offersSsh))
+        assertEquals(listOf(BbsSort.NAME, BbsSort.NODES), mixed.sorts)
+        fun found(f: BbsListFilter) = mixed.find(f).joinToString("") { it.name }
+        assertEquals(listOf("ABD", "BC", "B"), listOf(found(BbsListFilter(telnet = true)), found(BbsListFilter(ssh = true)), found(BbsListFilter(telnet = true, ssh = true))))
+    }
+
     // ---- store and add ----
 
     private class MemoryStore : DataStore<Preferences> {
@@ -267,7 +323,38 @@ class BbsListTest {
     }
 
     @Test
+    fun theStar_addsPinnedOnce_andUnpinsWithoutDeleting() {
+        val b = ListedBbs("A", "a.example.org", 23, "a.example.org", 22, "guest")
+        fun tap(list: List<SavedBbs>, l: ListedBbs = b) = SavedBbsList.toggleFavourite(list, l.lines("new"))
+        val added = tap(emptyList())
+        assertEquals(listOf(b.toSaved(false, "new").copy(favourite = true)), added)
+        assertEquals(0L, added.single().lastConnectedMs)
+        val off = tap(added)
+        assertEquals(added.map { it.copy(favourite = false) }, off)
+        assertEquals(added, tap(off), "no second copy")
+        // Saved over SSH only, by another name and user: that one is pinned.
+        val mine = b.toSaved(true, "mine").copy(name = "Mine", host = "A.example.org", sshUser = "me")
+        val other = SavedBbs("o", "", "a.example.org", 2323, false, mine.graphics, favourite = true)
+        assertEquals(listOf(other, mine.copy(favourite = true)), tap(listOf(other, mine)))
+        // Pinned over both: one tap unpins the board.
+        assertEquals(listOf(other, mine, off.single()), tap(listOf(other, mine.copy(favourite = true), added.single())))
+    }
+
+    @Test
+    fun theStar_doesNotAddSshWithoutAUsername_butPinsItWhenSaved() {
+        val b = ListedBbs("A", "a.example.org", 0, "a.example.org", 22)
+        assertFalse(SavedBbsList.canAdd(b.lines("new").single()))
+        assertEquals(emptyList<SavedBbs>(), SavedBbsList.toggleFavourite(emptyList(), b.lines("new")))
+        val saved = b.toSaved(true, "1").copy(sshUser = "me")
+        assertEquals(listOf(saved.copy(favourite = true)), SavedBbsList.toggleFavourite(listOf(saved), b.lines("new")))
+    }
+
+    @Test
     fun theWords_countAndExplain() {
+        val sortedBy = ListedBbs("A", "a.example.org", 23, location = "Oslo, , Norway", nodes = "4", updated = "March 2, 2026")
+        assertEquals("4 nodes · Oslo, Norway", BbsListText.line(sortedBy, BbsSort.NODES))
+        assertEquals("1 node · Oslo, Norway", BbsListText.line(sortedBy.copy(nodes = "1"), BbsSort.NODES))
+        assertEquals("March 2, 2026 · Oslo, Norway", BbsListText.line(sortedBy, BbsSort.UPDATED))
         assertEquals("1 board", BbsListText.count(1, 1))
         assertEquals("3 of 20 boards", BbsListText.count(3, 20))
         assertEquals("Oslo, Norway · Mystic", BbsListText.line(ListedBbs("A", "a.example.org", 23, location = "Oslo, , Norway", software = "Mystic")))

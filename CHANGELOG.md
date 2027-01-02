@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.13 (version code 1001399, closed test on Google Play)
+
+- BBS list: **Sort** by name, location, software, nodes or last updated, in either direction.
+- BBS list: tap the star to add a board to your favorites. Search also looks at the address, and **Telnet** is a filter next to **SSH**. Filters that do nothing for the open list are hidden.
+- **Check this board** shows Sixel as found when the board asks about it.
+
 ## 1.0.12 (version code 1001299, closed test on Google Play)
 
 - **Check this board**, in the board's form: RIPley calls the address for a few seconds without logging in, shows which display modes it saw, and picks one for you.

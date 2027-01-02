@@ -26,6 +26,7 @@ class BoardProbe(reply: (ByteArray) -> Unit = {}) {
     private enum class At { TEXT, ESC, CSI, DCS }
 
     private var at = At.TEXT
+    private var params = ""
     private var asksRip = false
     private var sendsRip = false
     private var ripTwo = false
@@ -69,12 +70,14 @@ class BoardProbe(reply: (ByteArray) -> Unit = {}) {
         val c = b.toChar()
         at = when {
             b == 27 -> At.ESC
-            at == At.ESC && c == '[' -> At.CSI
+            at == At.ESC && c == '[' -> At.CSI.also { params = "" }
             at == At.ESC && c == 'P' -> At.DCS
-            (at == At.CSI || at == At.DCS) && (c in '0'..'9' || c == ';' || c == ':') -> at
+            (at == At.CSI || at == At.DCS) && (c in '0'..'9' || c == ';' || c == ':') -> at.also { if (params.length < 8) params += c }
             else -> {
                 if (at == At.CSI && c == 'm') color = true
                 if (at == At.DCS && c == 'q') sixel = true
+                // The size of a character in pixels: only a board that draws pictures asks for it.
+                if (at == At.CSI && c == 't' && params == "16") sixel = true
                 At.TEXT
             }
         }

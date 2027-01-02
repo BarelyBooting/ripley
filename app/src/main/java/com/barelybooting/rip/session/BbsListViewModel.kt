@@ -11,6 +11,7 @@ import com.barelybooting.rip.data.BbsList
 import com.barelybooting.rip.data.BbsListFile
 import com.barelybooting.rip.data.BbsListFilter
 import com.barelybooting.rip.data.BbsListIndex
+import com.barelybooting.rip.data.BbsListOrder
 import com.barelybooting.rip.data.BbsListStore
 import com.barelybooting.rip.data.ListedBbs
 import com.barelybooting.rip.data.QuickTexts
@@ -53,6 +54,9 @@ class BbsListViewModel(application: Application) : AndroidViewModel(application)
     val fault: StateFlow<BbsListFault?> = _fault.asStateFlow()
 
     var filter by mutableStateOf(BbsListFilter())
+    var order by mutableStateOf(BbsListOrder())
+    /** What was found last, and in which list. Kept here so that the screen has its rows, and its place in them, when it comes back. */
+    var found by mutableStateOf<Pair<BbsListIndex, List<ListedBbs>>?>(null)
     /** The entry whose details are open. */
     var shown by mutableStateOf<ListedBbs?>(null)
 
@@ -102,7 +106,10 @@ class BbsListViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             try {
                 _fault.value = withContext(Dispatchers.IO) { action() }
-                if (_fault.value == null) filter = BbsListFilter()
+                if (_fault.value == null) {
+                    filter = BbsListFilter()
+                    order = BbsListOrder()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -117,6 +117,7 @@ fun RipleyApp(vm: SessionViewModel) {
             saved = profiles.orEmpty(),
             newId = profilesVm::newId,
             onAdd = { profilesVm.add(it) },
+            onToggleFavourite = { profilesVm.toggleFavourite(it) },
             onEdit = { draft = it; editorFor = "" },
             onBack = { showBbsList = false },
             listState = bbsList,
