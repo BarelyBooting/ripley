@@ -13,12 +13,25 @@ The home screen lists your saved BBSes. Favorites are pinned at the top, then bo
 From the home screen you can also:
 
 - tap **Add BBS** to create a new entry;
+- open the **BBS list** (below) to find boards in a list file;
 - open a board's menu (⋮) to edit or delete it, and tap the star to pin or unpin it;
 - open the **Offline graphics demo**, which draws a built-in RIP 1.54 picture with no network use;
 - open **Settings** (below);
 - open **About and licenses**, which shows the RIPscrip attribution, a **Privacy policy** link, **Clear connection data** and every bundled license text.
 
 Deleting a saved board also deletes RIPley's record of your most recent connection if it was to that board. It does not delete the board's trusted SSH host key. If you add the same board again later, RIPley still checks that it presents the same key.
+
+## BBS list
+
+RIPley can search a BBS list file that you have downloaded. It comes with no list and downloads none. Tap **Open list file** and choose the file. A long text list, a CSV table, a SyncTERM phone book (.lst) and a ZIP file holding any of these work.
+
+- **Search** looks for every word you type in the name, location, software and description.
+- **Software**, **Country**, **Region** and **SSH** filter by the list's own fields. **Region** appears after you choose a country that has regions in the list.
+- **Games**, **TradeWars**, **LORD**, **Files**, **Message networks**, **Amiga**, **Commodore**, **Atari** and **RIP** look for those words in an entry. A board that does not mention them is left out, even if it has them.
+
+Tap a board for its details. **Add** saves it to your boards, and **Add and edit** opens the form first. Neither connects. If the list has both Telnet and SSH for a board, choose one. SSH needs a username, so **Add** is off when the list does not give one.
+
+RIPley keeps one list. Opening another file replaces it, and **Remove list** deletes it. Boards you added stay. Entries without a usable address are skipped and counted, and passwords in a file are not read.
 
 ## Settings
 
@@ -200,4 +213,4 @@ There is no YMODEM-g. [KNOWN-LIMITATIONS.md](../KNOWN-LIMITATIONS.md) has the fu
 
 ## Your data
 
-Saved on the phone: your BBS entries, the SSH host keys you chose to trust and, if you made or imported one, your SSH key (encrypted). Files you download go where you choose to save them; a part of a broken download is kept only if you say so. Settings, quick texts and any RIP fonts and icons you add are saved too. Not saved: passwords, and session contents unless you use **Save session**. Nothing is sent anywhere except to the board you connect to. Cloud backup and device transfer are turned off. To erase everything, clear the app's storage in Android settings, or uninstall.
+Saved on the phone: your BBS entries, the SSH host keys you chose to trust and, if you made or imported one, your SSH key (encrypted). Files you download go where you choose to save them; a part of a broken download is kept only if you say so. Settings, quick texts, the BBS list you opened and any RIP fonts and icons you add are saved too. Not saved: passwords, and session contents unless you use **Save session**. Nothing is sent anywhere except to the board you connect to. Cloud backup and device transfer are turned off. To erase everything, clear the app's storage in Android settings, or uninstall.

@@ -94,8 +94,9 @@ fun ConnectScreen(
     onConnect: (entry: SavedBbs, isNew: Boolean, password: String) -> Unit,
     onSave: (SavedBbs) -> Unit,
     onCancel: () -> Unit,
+    /** True for [editing] too when it is a filled-in form that is not saved yet. */
+    isNew: Boolean = editing == null,
 ) {
-    val isNew = editing == null
     var name by rememberSaveable { mutableStateOf(editing?.name.orEmpty()) }
     var ssh by rememberSaveable { mutableStateOf(editing?.ssh ?: false) }
     var host by rememberSaveable { mutableStateOf(editing?.host.orEmpty()) }

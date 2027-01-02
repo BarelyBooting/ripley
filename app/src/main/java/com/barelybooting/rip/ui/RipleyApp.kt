@@ -28,6 +28,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.barelybooting.rip.data.Safety
+import com.barelybooting.rip.data.SavedBbs
 import com.barelybooting.rip.session.HostKeyChange
 import com.barelybooting.rip.session.SafetyViewModel
 import com.barelybooting.rip.session.ProfilesViewModel
@@ -48,6 +49,10 @@ fun RipleyApp(vm: SessionViewModel) {
     var showAbout by rememberSaveable { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     val homeList = rememberLazyListState() // here, not in HomeScreen: kept while another screen is up
+    var showBbsList by rememberSaveable { mutableStateOf(false) }
+    val bbsList = rememberLazyListState()
+    // An entry of the BBS list on its way through the editor, not saved yet.
+    var draft by remember { mutableStateOf<SavedBbs?>(null) }
     // The saved entry of the current session, for its own quick texts.
     var boardId by rememberSaveable { mutableStateOf<String?>(null) }
     // #22: terms before the first connection, the local block list, and "Report this board".
@@ -91,13 +96,15 @@ fun RipleyApp(vm: SessionViewModel) {
             val editing = profiles?.firstOrNull { it.id == id }
             BackHandler { editorFor = null }
             ConnectScreen(
-                editing = editing,
+                editing = editing ?: draft,
+                isNew = editing == null,
                 newId = profilesVm::newId,
                 mayCheck = ::mayConnect,
                 onConnect = { entry, isNew, pw ->
                     if (mayConnect(entry.host)) {
                         val saved = profilesVm.saveConnected(entry, isNew)
                         editorFor = null
+                        showBbsList = false
                         boardId = saved.id
                         vm.connect(saved.toProfile(), pw)
                     }
@@ -106,6 +113,14 @@ fun RipleyApp(vm: SessionViewModel) {
                 onCancel = { editorFor = null },
             )
         }
+        showBbsList && screen == Screen.CONNECT -> BbsListScreen(
+            saved = profiles.orEmpty(),
+            newId = profilesVm::newId,
+            onAdd = { profilesVm.add(it) },
+            onEdit = { draft = it; editorFor = "" },
+            onBack = { showBbsList = false },
+            listState = bbsList,
+        )
         screen == Screen.CONNECT -> HomeScreen(
             profiles = profiles,
             onConnect = { b ->
@@ -114,7 +129,7 @@ fun RipleyApp(vm: SessionViewModel) {
                     vm.connect(profilesVm.saveConnected(b, isNew = false).toProfile(), "")
                 }
             },
-            onAdd = { editorFor = "" },
+            onAdd = { draft = null; editorFor = "" },
             onEdit = { editorFor = it.id },
             onDelete = { profilesVm.delete(it.id) },
             onToggleFavourite = { profilesVm.toggleFavourite(it.id) },
@@ -124,6 +139,7 @@ fun RipleyApp(vm: SessionViewModel) {
             onReport = { report = it.host to it.port },
             canConnect = { mayConnect(it.host) },
             listState = homeList,
+            onList = { showBbsList = true },
         )
         screen == Screen.TERMINAL -> TerminalScreen(
             vm,

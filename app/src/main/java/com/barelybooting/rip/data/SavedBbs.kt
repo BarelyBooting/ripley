@@ -72,6 +72,9 @@ object SavedBbsList {
     fun upsert(list: List<SavedBbs>, entry: SavedBbs): List<SavedBbs> =
         if (list.any { it.id == entry.id }) list.map { if (it.id == entry.id) entry else it } else list + entry
 
+    /** Adds [entry], unless an entry with its host, port and protocol is there. */
+    fun add(list: List<SavedBbs>, entry: SavedBbs): List<SavedBbs> = if (list.any { it.sameLine(entry) }) list else list + entry
+
     fun delete(list: List<SavedBbs>, id: String): List<SavedBbs> = list.filterNot { it.id == id }
 
     fun toggleFavourite(list: List<SavedBbs>, id: String): List<SavedBbs> =
