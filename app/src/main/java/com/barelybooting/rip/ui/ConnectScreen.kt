@@ -29,6 +29,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +41,8 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.autofill.contentType
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -52,8 +55,15 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barelybooting.rip.data.SavedBbs
+import com.barelybooting.rip.protocol.BoardSeen
+import com.barelybooting.rip.session.BoardCheckViewModel
+import com.barelybooting.rip.session.BoardMode
 import com.barelybooting.rip.session.Charset
+import com.barelybooting.rip.session.CheckReport
+import com.barelybooting.rip.session.CheckState
 import com.barelybooting.rip.session.ConnectForm
 import com.barelybooting.rip.session.FormField
 import com.barelybooting.rip.session.GraphicsMode
@@ -74,16 +84,19 @@ const val TELNET_NOTE = "Telnet is what most boards use. It is not encrypted, so
  * never part of the saved profile.
  *
  * [onConnect] receives the entry to save and connect, and the password; [onSave] saves without connecting.
+ * [mayCheck] is the last word before "Check this board" calls a host, as before any other call.
  */
 @Composable
 fun ConnectScreen(
     editing: SavedBbs?,
     newId: () -> String,
+    mayCheck: (host: String) -> Boolean,
     onConnect: (entry: SavedBbs, isNew: Boolean, password: String) -> Unit,
     onSave: (SavedBbs) -> Unit,
     onCancel: () -> Unit,
+    /** True for [editing] too when it is a filled-in form that is not saved yet. */
+    isNew: Boolean = editing == null,
 ) {
-    val isNew = editing == null
     var name by rememberSaveable { mutableStateOf(editing?.name.orEmpty()) }
     var ssh by rememberSaveable { mutableStateOf(editing?.ssh ?: false) }
     var host by rememberSaveable { mutableStateOf(editing?.host.orEmpty()) }
@@ -106,12 +119,57 @@ fun ConnectScreen(
     val hostFocus = remember { FocusRequester() }
     val portFocus = remember { FocusRequester() }
     val userFocus = remember { FocusRequester() }
+    val focus = LocalFocusManager.current
+    val checker: BoardCheckViewModel = viewModel()
+    val check by checker.state.collectAsStateWithLifecycle()
 
     // A typed password makes this a secure window (no screenshots or recording) until it is sent or cleared.
     if (password.isNotEmpty()) SecureWindow()
 
+    // A pasted "telnet://host:port" goes into its fields. A result for another address is no use, so it goes.
+    fun splitAddress() {
+        val a = ConnectForm.parseAddress(host) ?: return
+        if (a.host == host.trim() && a.port == null && a.ssh == null) return
+        checker.cancel()
+        host = a.host
+        if (a.ssh != null && a.ssh != ssh) {
+            ssh = a.ssh
+            port = ConnectForm.portAfterProtocolSwitch(port, a.ssh)
+        }
+        a.port?.let { port = it; portError = null }
+        hostError = null
+        formError = null
+    }
+
+    fun pick(mode: BoardMode, seen: BoardSeen) {
+        graphics = mode.graphics
+        charset = mode.charset(seen, charset)
+    }
+
+    fun checkBoard() {
+        splitAddress()
+        val r = ConnectForm.validate(host, port, "", false, graphics) // the SSH username is not needed for this
+        hostError = r.hostError
+        portError = r.portError
+        val p = r.profile
+        when {
+            r.firstInvalid == FormField.HOST -> runCatching { hostFocus.requestFocus() }
+            p == null -> runCatching { portFocus.requestFocus() }
+            mayCheck(p.host) -> {
+                focus.clearFocus() // the keyboard would cover the result
+                checker.start(p.host, p.port.toInt(), ssh)
+            }
+        }
+    }
+
+    LaunchedEffect(check) {
+        val seen = ((check as? CheckState.Done)?.report as? CheckReport.Seen)?.seen
+        if (seen != null && checker.takeFresh()) pick(BoardMode.best(seen), seen)
+    }
+
     // The first bad field takes focus (and scrolls into view) and a summary appears beside the button.
     fun validated(saving: Boolean = false): SavedBbs? {
+        splitAddress()
         val r = ConnectForm.validate(host, port, user, ssh, graphics, size, charset)
         hostError = r.hostError
         portError = r.portError
@@ -182,6 +240,7 @@ fun ConnectScreen(
                         selected = ssh == isSsh,
                         onClick = {
                             if (ssh != isSsh) {
+                                checker.cancel()
                                 ssh = isSsh
                                 // Follow the protocol's default port unless the user chose another one.
                                 port = ConnectForm.portAfterProtocolSwitch(port, isSsh)
@@ -203,24 +262,49 @@ fun ConnectScreen(
 
             OutlinedTextField(
                 value = host,
-                onValueChange = { host = it; hostError = null; formError = null },
+                onValueChange = {
+                    if (it != host) checker.cancel()
+                    val pasted = it.length > host.length + 1
+                    host = it
+                    hostError = null
+                    formError = null
+                    if (pasted) splitAddress() // typed by hand, it waits until the field is left
+                },
                 label = { Text("BBS host or IP") },
                 singleLine = true,
                 isError = hostError != null,
                 supportingText = hostError?.let { { Text(it) } },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, autoCorrectEnabled = false, imeAction = ImeAction.Next),
-                modifier = Modifier.fillMaxWidth().focusRequester(hostFocus),
+                modifier = Modifier.fillMaxWidth().focusRequester(hostFocus).onFocusChanged { if (!it.isFocused) splitAddress() },
             )
             OutlinedTextField(
                 value = port,
-                onValueChange = { port = it.filter(Char::isDigit).take(5); portError = null; formError = null },
+                onValueChange = {
+                    val digits = it.filter(Char::isDigit).take(5)
+                    if (digits != port) checker.cancel()
+                    port = digits
+                    portError = null
+                    formError = null
+                },
                 label = { Text("Port") },
                 singleLine = true,
                 isError = portError != null,
                 supportingText = portError?.let { { Text(it) } },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = if (ssh) ImeAction.Next else ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { submit() }),
+                // Past the check button, straight to the next field.
+                keyboardActions = KeyboardActions(onNext = { runCatching { userFocus.requestFocus() } }, onGo = { submit() }),
                 modifier = Modifier.fillMaxWidth().focusRequester(portFocus),
+            )
+            BoardCheckPanel(
+                state = check,
+                selected = BoardMode.of(graphics, charset),
+                onCheck = ::checkBoard,
+                onCancel = checker::cancel,
+                onPick = ::pick,
+                onSwitchToSsh = {
+                    checker.cancel()
+                    ssh = true // the port stays: it is the one that answered
+                },
             )
 
             if (ssh) {

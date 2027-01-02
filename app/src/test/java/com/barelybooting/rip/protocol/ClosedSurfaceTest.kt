@@ -162,8 +162,12 @@ class ClosedSurfaceTest {
     private val sessionFilePickerAllowed = "ui/SessionLogControls.kt"
     private val backupPickerAllowed = "ui/BackupScreen.kt"
 
+    /** 1.0.12: the BBS list file is only ever opened and read. */
+    private val listPickerAllowed = "ui/BbsListScreen.kt"
+    private val listReaderAllowed = "session/BbsListViewModel.kt"
+
     /** 1.0: the classes that may hold the one way to documents, [documentsAllowed]. */
-    private val documentUsers = setOf("session/SessionViewModel.kt", "session/BackupViewModel.kt", documentsAllowed)
+    private val documentUsers = setOf("session/SessionViewModel.kt", "session/BackupViewModel.kt", listReaderAllowed, documentsAllowed)
     private val folderPickerAllowed = "ui/FolderPicker.kt"
     private val pickerTokens = listOf("CreateDocument", "OpenDocument", "OpenMultipleDocuments", "ActivityResultContracts", "GetContent")
 
@@ -174,7 +178,7 @@ class ClosedSurfaceTest {
             pickerAllowed -> setOf("CreateDocument", "OpenDocument", "OpenMultipleDocuments")
             folderPickerAllowed -> setOf("OpenDocumentTree")
             backupPickerAllowed -> setOf("CreateDocument", "OpenDocument")
-            keyPickerAllowed -> setOf("OpenDocument")
+            keyPickerAllowed, listPickerAllowed -> setOf("OpenDocument")
             sessionFilePickerAllowed -> setOf("CreateDocument")
             ripPickerAllowed -> setOf("OpenMultipleDocuments")
             else -> null
@@ -184,6 +188,8 @@ class ClosedSurfaceTest {
         if (pickers != null) for (m in Regex("""ActivityResultContracts\.(\w+)""").findAll(code)) {
             if (m.groupValues[1] !in pickers) hits += "${m.value} in $rel"
         }
+        // The list view model reads through TransferFiles and never writes: no sink.
+        if (rel == listReaderAllowed && ".sink(" in code) hits += "a document written in $rel"
         // #11: the one openInputStream of the picked key file, counted in scanKeyFiles.
         val keyImport = if (rel == pickedFileAllowed || rel == ripFileAllowed) setOf("openInputStream") else emptySet()
         if (rel != documentsAllowed) {
@@ -307,6 +313,25 @@ class ClosedSurfaceTest {
         assertEquals(emptyList<String>(), scan("session/BackupViewModel.kt", use))
         assertTrue(scan("session/SessionLog.kt", use).isNotEmpty())
         assertTrue(scan("session/BackupViewModel.kt", "context.contentResolver.openInputStream(uri)").isNotEmpty())
+    }
+
+    /** 1.0.12: one file opens the picker, one reads the document, and nothing about it can write, launch or connect. */
+    @Test
+    fun theBbsListIsOnePickerAndOneReader() {
+        val open = "rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument())"
+        assertEquals(emptyList<String>(), scan(listPickerAllowed, open))
+        val use = "private val files = TransferFiles(application)\nval f = files.source(uri)"
+        assertEquals(emptyList<String>(), scan(listReaderAllowed, use))
+        for (bad in listOf("ActivityResultContracts.CreateDocument(t)", "ActivityResultContracts.OpenDocumentTree()", "startActivity(i)", "s.toUri(); Uri.parse(s)", "TransferFiles(app)")) {
+            assertTrue(scan(listPickerAllowed, "$open\n$bad").isNotEmpty(), bad)
+        }
+        for (bad in listOf("files.sink(uri)", open, "context.contentResolver", "File(p).writeBytes(b)", "URL(s)", "startActivity(i)")) {
+            assertTrue(scan(listReaderAllowed, "$use\n$bad").isNotEmpty(), bad)
+        }
+        for (f in listOf("data/BbsList.kt", "data/BbsListFile.kt", "ui/HomeScreen.kt")) {
+            assertTrue(scan(f, open).isNotEmpty(), f)
+            assertTrue(scan(f, use).isNotEmpty(), f)
+        }
     }
 
     /** 1.0: both ways for each of the three allowances of the file transfers. */
