@@ -1,6 +1,6 @@
 # RIPley user guide
 
-This guide covers RIPley 1.0.11. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
+This guide covers RIPley 1.0.12. It describes the app's screens as they are in the source; if a label in the app differs, the app is right and this file is out of date.
 
 ## Terms of use
 
@@ -75,7 +75,7 @@ The form has these fields:
 - **Name** (optional). Shown in the list. If you leave it empty, the host name is shown instead.
 - **Connection protocol**: Telnet (unencrypted), which most boards use, or SSH (encrypted).
 - **BBS host or IP** and **Port**. The port switches between 22 and 23 when you change protocol, unless you typed a different port yourself. You can paste `host:port`, `telnet://host:port` or `ssh://host:port` into the host field.
-- **Check this board**. Calls the address for a few seconds, without logging in or typing anything, and lists the display modes with the ones it saw marked **Found**. The best one found is already picked; pick another if you like. **Not seen** does not mean the board lacks a mode: many boards offer more after login. For SSH, RIPley only checks that an SSH server answers.
+- **Check this board**. Calls the address for a few seconds, without logging in or typing anything, and lists the display modes with the ones it saw marked **Found**. One is already picked for you: the best one found, or RIP 1.54 when only ANSI was seen, because it shows ANSI too. Pick another if you like. **Not seen** does not mean the board lacks a mode: many boards offer more after login. For SSH, RIPley only checks that an SSH server answers.
 - **SSH username** (SSH only). This is the name for the SSH server, which is often different from your BBS handle. The board's sysop usually says what to use.
 - **Log in with my SSH key** (SSH only) and **Manage SSH key**. See "Logging in with an SSH key" below.
 - **BBS handle** (optional). A reminder of your login name on the board. RIPley shows it to you; it never types it for you.

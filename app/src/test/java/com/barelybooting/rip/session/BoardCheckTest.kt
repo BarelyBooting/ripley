@@ -121,7 +121,7 @@ class BoardCheckTest {
         Board { it.getOutputStream().write(bytes("$esc[0mBusy")); it.shutdownOutput() }.use { b ->
             assertEquals(CheckReport.Seen(BoardSeen(color = true)), check(b.port, quiet = 4_000).run())
         }
-        Board { it.shutdownOutput() }.use { b -> assertEquals(CheckReport.Failed(BoardCheck.SILENT), check(b.port).run()) }
+        Board { it.shutdownOutput() }.use { b -> assertEquals(CheckReport.Failed(BoardCheck.HUNG_UP), check(b.port).run()) }
     }
 
     @Test

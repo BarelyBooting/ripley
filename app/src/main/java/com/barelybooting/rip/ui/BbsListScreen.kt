@@ -99,7 +99,10 @@ object BbsListText {
 
     private fun boards(n: Int) = if (n == 1) "1 board" else "$n boards"
 
-    fun line(b: ListedBbs): String = listOf(b.location, b.software).filter { it.isNotEmpty() }.joinToString(" · ")
+    /** Lists leave a part empty when there is no state: "Oslo, , Norway". */
+    fun place(b: ListedBbs): String = b.location.split(',').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
+
+    fun line(b: ListedBbs): String = listOf(place(b), b.software).filter { it.isNotEmpty() }.joinToString(" · ")
 
     fun fault(f: BbsListFault): String = when (f) {
         BbsListFault.CANNOT_READ -> "The file could not be read."
@@ -277,7 +280,7 @@ private fun Entry(b: ListedBbs, saved: List<SavedBbs>, onBack: () -> Unit, onAdd
         TitleRow(b.name, onBack)
         if (b.port > 0) Field("Telnet", "${b.host}:${b.port}")
         if (b.sshPort > 0) Field("SSH", "${b.sshHost}:${b.sshPort}" + if (b.sshUser.isEmpty()) "" else ", user ${b.sshUser}")
-        Field("Location", b.location)
+        Field("Location", BbsListText.place(b))
         Field("Software", b.software)
         Field("Nodes", b.nodes)
         Field("Last updated", b.updated)

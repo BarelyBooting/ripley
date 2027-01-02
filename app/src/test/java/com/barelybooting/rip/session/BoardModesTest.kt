@@ -9,24 +9,25 @@ import org.junit.jupiter.api.Test
 
 class BoardModesTest {
     @Test
-    fun best_isRip154WhenAskedFor_rip2OnlyWhenSeen_ansiOnlyWithoutRip() {
+    fun best_isRip154WhenAskedForOrWithoutAClue_rip2OnlyWhenSeen() {
         assertEquals(BoardMode.RIP_154, BoardMode.best(BoardSeen(rip = true, color = true, sixel = true, text = Text.UTF_8)))
         assertEquals(BoardMode.RIP_20, BoardMode.best(BoardSeen(rip = true, ripTwo = true)))
         assertEquals(BoardMode.SIXEL, BoardMode.best(BoardSeen(sixel = true, color = true)))
         assertEquals(BoardMode.UTF_8, BoardMode.best(BoardSeen(color = true, text = Text.UTF_8)))
-        assertEquals(BoardMode.ANSI, BoardMode.best(BoardSeen(color = true, text = Text.CLASSIC)))
-        assertEquals(BoardMode.ANSI, BoardMode.best(BoardSeen()))
+        // Many boards ask about RIP only after login: RIP 1.54 shows their ANSI and keeps that open.
+        assertEquals(BoardMode.RIP_154, BoardMode.best(BoardSeen(color = true, text = Text.CLASSIC)))
+        assertEquals(BoardMode.RIP_154, BoardMode.best(BoardSeen()))
     }
 
     @Test
-    fun found_marksWhatWasSeen_andTheBestIsFoundUnlessOnlyPlainTextWas() {
+    fun found_marksWhatWasSeen_andTheBestIsFoundOrTheSafeDefault() {
         fun found(s: BoardSeen) = BoardMode.entries.filter { it.found(s) }
         assertEquals(emptyList<BoardMode>(), found(BoardSeen()))
         assertEquals(listOf(BoardMode.RIP_154, BoardMode.ANSI), found(BoardSeen(rip = true, color = true)))
         assertEquals(listOf(BoardMode.UTF_8), found(BoardSeen(color = true, text = Text.UTF_8)))
         for (r in listOf(false, true)) for (c in listOf(false, true)) for (x in listOf(false, true)) for (t in Text.entries) {
             val s = BoardSeen(r, false, c, x, t)
-            if (s != BoardSeen()) assertTrue(BoardMode.best(s).found(s), "$s")
+            assertTrue(BoardMode.best(s).let { it.found(s) || it == BoardMode.RIP_154 }, "$s")
         }
     }
 

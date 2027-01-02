@@ -39,7 +39,7 @@ object BoardCheckText {
     const val SSH_ANSWERS = "An SSH server answers here. Display modes cannot be seen before login."
     const val SSH_PORT = "This is an SSH port, not Telnet."
     const val SWITCH = "Switch to SSH"
-    const val NOTE = "A board can offer more after login, or when asked differently. Pick what you want to use."
+    const val NOTE = "Many boards offer more after login. If you are not sure, keep the one picked for you."
     const val BY_HAND = "You can still add the board and choose the settings yourself."
 }
 

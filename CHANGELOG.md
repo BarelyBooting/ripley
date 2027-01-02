@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.12 (version code 1001299, closed test on Google Play)
+
+- **Check this board**, in the board's form: RIPley calls the address for a few seconds without logging in, shows which display modes it saw, and picks one for you.
+- **BBS list**, on the home screen: opens a BBS list file you have downloaded (.zip, .txt, .csv or SyncTERM .lst). Search it, filter it by software, country and topic, and add a board with one tap.
+- The address field takes a pasted `host:port`, `telnet://` or `ssh://` address.
+
 ## 1.0.11 (version code 1001199, closed test on Google Play)
 
 - SSH boards: RIPley connects first and asks for an SSH password only if the server wants one. A wrong password is asked for again.

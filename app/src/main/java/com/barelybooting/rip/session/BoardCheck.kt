@@ -33,6 +33,7 @@ class BoardCheck(private val host: String, private val port: Int, private val ss
     @Volatile private var socket: Socket? = null
     @Volatile private var cancelled = false
     @Volatile private var timeUp = false
+    private var hungUp = false
 
     /** From any thread. [run] then ends at once, except in a name lookup; after one of those it does not connect. */
     fun cancel() {
@@ -86,9 +87,11 @@ class BoardCheck(private val host: String, private val port: Int, private val ss
         return when {
             sshSoFar && at == SSH.length -> CheckReport.SshPort
             heard -> CheckReport.Seen(probe.finish())
-            else -> CheckReport.Failed(SILENT)
+            else -> CheckReport.Failed(silent())
         }
     }
+
+    private fun silent() = if (hungUp) HUNG_UP else SILENT
 
     /** An SSH server says "SSH-2.0-..." first, maybe after some other lines. Nothing is sent to it. */
     private fun banner(s: Socket): CheckReport {
@@ -105,7 +108,7 @@ class BoardCheck(private val host: String, private val port: Int, private val ss
             }
             !found
         }
-        return if (found) CheckReport.SshAnswers else CheckReport.Failed(if (heard) NOT_SSH else SILENT)
+        return if (found) CheckReport.SshAnswers else CheckReport.Failed(if (heard) NOT_SSH else silent())
     }
 
     /** Hands over byte after byte until [take] returns false, the board goes quiet or hangs up, or a limit is reached. */
@@ -117,7 +120,10 @@ class BoardCheck(private val host: String, private val port: Int, private val ss
             while (left > 0) {
                 s.soTimeout = if (heard()) limits.quietMs else 0
                 val n = input.read(buf, 0, minOf(buf.size, left))
-                if (n < 0) return
+                if (n < 0) {
+                    hungUp = true
+                    return
+                }
                 left -= n
                 for (i in 0 until n) if (!take(buf[i].toInt() and 255)) return
             }
@@ -137,6 +143,7 @@ class BoardCheck(private val host: String, private val port: Int, private val ss
         /** More questions than any board needs; the rest stay unanswered. */
         const val MAX_REPLIES = 64
         const val SILENT = "Something answered, but it sent no text."
+        const val HUNG_UP = "The board answered, then hung up without sending anything. It may be busy or down."
         const val NOT_SSH = "Something answered, but it is not an SSH server."
         private const val SSH = "SSH-"
     }

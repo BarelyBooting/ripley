@@ -4,7 +4,7 @@ import com.barelybooting.rip.protocol.BoardSeen
 
 /** The choices after "Check this board", in the order shown, with what each is like. */
 enum class BoardMode(val graphics: GraphicsMode, val label: String, val about: String) {
-    RIP_154(GraphicsMode.RIP_154, "RIP 1.54", "Drawn pictures, with buttons you can tap."),
+    RIP_154(GraphicsMode.RIP_154, "RIP 1.54", "Drawn pictures, with buttons you can tap. Shows ANSI too."),
     RIP_20(GraphicsMode.RIP_20, "RIP 2.0", "Newer RIP with more colors. Support is incomplete."),
     RIP_20X(GraphicsMode.RIP_20X, "RIP 2.0 with extras", "RIP 2.0 plus unofficial additions. Few boards use them."),
     SIXEL(GraphicsMode.SIXEL, "ANSI with Sixel pictures", "Color text with pictures in it."),
@@ -31,12 +31,16 @@ enum class BoardMode(val graphics: GraphicsMode, val label: String, val about: S
     }
 
     companion object {
+        /**
+         * The choice made for the user. RIP 1.54 also when only ANSI was seen: it shows ANSI just as well, and many
+         * boards ask about RIP only after login, when "Classic ANSI" would have turned it off.
+         */
         fun best(seen: BoardSeen): BoardMode = when {
             seen.ripTwo -> RIP_20
             seen.rip -> RIP_154
             seen.sixel -> SIXEL
             seen.text == BoardSeen.Text.UTF_8 -> UTF_8
-            else -> ANSI
+            else -> RIP_154
         }
 
         /** The choice that stands for the form's settings. */

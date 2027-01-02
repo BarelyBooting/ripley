@@ -270,6 +270,7 @@ class BbsListTest {
     fun theWords_countAndExplain() {
         assertEquals("1 board", BbsListText.count(1, 1))
         assertEquals("3 of 20 boards", BbsListText.count(3, 20))
+        assertEquals("Oslo, Norway · Mystic", BbsListText.line(ListedBbs("A", "a.example.org", 23, location = "Oslo, , Norway", software = "Mystic")))
         assertEquals("f.txt, opened today.", BbsListText.about(BbsList("f.txt", 0, 0, emptyList()), "today"))
         assertEquals("f.txt, opened today. 2 entries could not be used.", BbsListText.about(BbsList("f.txt", 0, 2, emptyList()), "today"))
         for (kind in listOf(".zip", ".txt", ".csv", ".lst")) assertTrue(kind in BbsListText.EMPTY)
