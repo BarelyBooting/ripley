@@ -45,9 +45,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,9 +59,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.barelybooting.rip.data.BbsList
 import com.barelybooting.rip.data.BbsListFilter
 import com.barelybooting.rip.data.BbsListIndex
-import com.barelybooting.rip.data.BbsTopic
+import com.barelybooting.rip.data.BbsListOrder
+import com.barelybooting.rip.data.BbsSort
 import com.barelybooting.rip.data.ListedBbs
 import com.barelybooting.rip.data.SavedBbs
+import com.barelybooting.rip.data.SavedBbsList
 import com.barelybooting.rip.session.BbsListFault
 import com.barelybooting.rip.session.BbsListViewModel
 import kotlinx.coroutines.Dispatchers
@@ -83,7 +88,7 @@ object BbsListText {
     const val LOADING = "Loading…"
     const val READING = "Reading the file…"
     const val SEARCH = "Search"
-    const val CLEAR = "Clear filters"
+    const val CLEAR = "Clear"
     const val NO_PICKER = "This phone has no app for choosing files."
     const val ADD = "Add"
     const val ADDED = "Added"
@@ -102,7 +107,15 @@ object BbsListText {
     /** Lists leave a part empty when there is no state: "Oslo, , Norway". */
     fun place(b: ListedBbs): String = b.location.split(',').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
 
-    fun line(b: ListedBbs): String = listOf(place(b), b.software).filter { it.isNotEmpty() }.joinToString(" · ")
+    /** Starts with what the list is sorted by, when that is not in the line anyway. */
+    fun line(b: ListedBbs, by: BbsSort = BbsSort.NAME): String = listOf(
+        when (by) {
+            BbsSort.NODES -> when (b.nodes) { "" -> ""; "1" -> "1 node"; else -> "${b.nodes} nodes" }
+            BbsSort.UPDATED -> b.updated
+            else -> ""
+        },
+        place(b), b.software,
+    ).filter { it.isNotEmpty() }.joinToString(" · ")
 
     fun fault(f: BbsListFault): String = when (f) {
         BbsListFault.CANNOT_READ -> "The file could not be read."
@@ -118,6 +131,8 @@ fun BbsListScreen(
     saved: List<SavedBbs>,
     newId: () -> String,
     onAdd: (SavedBbs) -> Unit,
+    /** The star, given the ways to connect to the board. */
+    onToggleFavourite: (List<SavedBbs>) -> Unit,
     /** Opens the editor on an entry that is not saved yet. */
     onEdit: (SavedBbs) -> Unit,
     onBack: () -> Unit,
@@ -129,9 +144,10 @@ fun BbsListScreen(
     BackHandler { if (shown != null) vm.shown = null else { vm.forgetFault(); onBack() } }
     Box(Modifier.fillMaxSize().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
         if (shown != null) {
-            Entry(shown, saved, onBack = { vm.shown = null }, onAdd = { onAdd(shown.toSaved(it, newId())) }, onEdit = { onEdit(shown.toSaved(it, newId())) })
+            Entry(shown, saved, onBack = { vm.shown = null }, onAdd = { onAdd(shown.toSaved(it, newId())) }, onEdit = { onEdit(shown.toSaved(it, newId())) },
+                onStar = { onToggleFavourite(listOf(shown.toSaved(it, newId()))) })
         } else {
-            Browser(vm, listState, onBack = { vm.forgetFault(); onBack() })
+            Browser(vm, saved, onStar = { onToggleFavourite(it.lines(newId())) }, listState, onBack = { vm.forgetFault(); onBack() })
         }
     }
 }
@@ -142,8 +158,9 @@ private fun TitleRow(title: String, onBack: () -> Unit) = Row(verticalAlignment 
     Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.semantics { heading() })
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Browser(vm: BbsListViewModel, listState: LazyListState, onBack: () -> Unit) {
+private fun Browser(vm: BbsListViewModel, saved: List<SavedBbs>, onStar: (ListedBbs) -> Unit, listState: LazyListState, onBack: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
     val fault by vm.fault.collectAsStateWithLifecycle()
@@ -161,8 +178,9 @@ private fun Browser(vm: BbsListViewModel, listState: LazyListState, onBack: () -
     }
     val index = state.index
     val filter = vm.filter
-    var found by remember(index) { mutableStateOf<List<ListedBbs>?>(null) }
-    LaunchedEffect(index, filter) { found = withContext(Dispatchers.Default) { index?.find(filter) } }
+    val order = vm.order
+    val found = vm.found?.takeIf { it.first === index }?.second
+    LaunchedEffect(index, filter, order) { vm.found = withContext(Dispatchers.Default) { index?.let { it to it.find(filter, order) } } }
 
     LazyColumn(
         state = listState,
@@ -208,29 +226,43 @@ private fun Browser(vm: BbsListViewModel, listState: LazyListState, onBack: () -
         }
         item(key = "filters") { Filters(index, filter) { vm.filter = it } }
         item(key = "count") {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
                     found?.let { BbsListText.count(it.size, index.list.boards.size) } ?: BbsListText.LOADING,
                     style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                    modifier = Modifier.align(Alignment.CenterVertically).semantics { liveRegion = LiveRegionMode.Polite },
                 )
-                if (filter != BbsListFilter()) TextButton(onClick = { vm.filter = BbsListFilter() }) { Text(BbsListText.CLEAR) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (filter != BbsListFilter()) {
+                        TextButton(onClick = { vm.filter = BbsListFilter() }, modifier = Modifier.heightIn(min = 48.dp)) { Text(BbsListText.CLEAR) }
+                    }
+                    SortChip(index.sorts, order) { vm.order = it }
+                }
             }
         }
         items(found.orEmpty(), contentType = { "board" }) { b ->
-            Column(
-                Modifier.fillMaxWidth().testTag(BBS_LIST_ROW_TAG).clickable(role = Role.Button, onClickLabel = "Details") { vm.shown = b }
-                    .heightIn(min = 48.dp).padding(vertical = 8.dp),
-                verticalArrangement = Arrangement.Center,
-            ) {
-                Text(b.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val line = BbsListText.line(b)
-                if (line.isNotEmpty()) {
-                    Text(
-                        line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(
+                    Modifier.weight(1f).testTag(BBS_LIST_ROW_TAG).clickable(role = Role.Button, onClickLabel = "Details") { vm.shown = b }
+                        .heightIn(min = 48.dp).padding(vertical = 8.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(b.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    val line = BbsListText.line(b, order.by)
+                    if (line.isNotEmpty()) {
+                        Text(
+                            line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
+                val lines = remember(b) { b.lines("") }
+                val here = remember(lines, saved) { SavedBbsList.on(saved, lines) }
+                // Without a username it cannot be added from here: the details say so.
+                FavouriteStar(
+                    b.name, here.any { it.favourite },
+                    onClick = { if (here.isEmpty() && !SavedBbsList.canAdd(lines.first())) vm.shown = b else onStar(b) },
+                )
             }
             HorizontalDivider()
         }
@@ -244,10 +276,34 @@ private fun Filters(index: BbsListIndex, f: BbsListFilter, onChange: (BbsListFil
         ChoiceChip("Software", index.software, f.software) { onChange(f.copy(software = it)) }
         ChoiceChip("Country", index.countries, f.country) { onChange(f.copy(country = it, region = null)) }
         ChoiceChip("Region", index.regions(f.country), f.region) { onChange(f.copy(region = it)) }
-        FilterChip(selected = f.ssh, onClick = { onChange(f.copy(ssh = !f.ssh)) }, label = { Text("SSH") })
-        for (t in BbsTopic.entries) {
+        if (index.offersTelnet) FilterChip(selected = f.telnet, onClick = { onChange(f.copy(telnet = !f.telnet)) }, label = { Text("Telnet") })
+        if (index.offersSsh) FilterChip(selected = f.ssh, onClick = { onChange(f.copy(ssh = !f.ssh)) }, label = { Text("SSH") })
+        for (t in index.topics) {
             val on = t in f.topics
             FilterChip(selected = on, onClick = { onChange(f.copy(topics = if (on) f.topics - t else f.topics + t)) }, label = { Text(t.label) })
+        }
+    }
+}
+
+/** What to sort by, and below it the two directions of that. */
+@Composable
+private fun SortChip(sorts: List<BbsSort>, order: BbsListOrder, onChange: (BbsListOrder) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    fun direction(reversed: Boolean) = if (reversed) order.by.reverse else order.by.first
+    Box {
+        FilterChip(
+            selected = false, onClick = { open = true }, label = { Text("Sort: ${order.by.label} ▾") },
+            modifier = Modifier.semantics { stateDescription = direction(order.reversed) },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            @Composable
+            fun Item(label: String, on: Boolean, to: BbsListOrder) = DropdownMenuItem(
+                text = { Text(label) }, onClick = { open = false; onChange(to) },
+                leadingIcon = { Text(if (on) "✓" else "", Modifier.clearAndSetSemantics { }) }, modifier = Modifier.semantics { selected = on },
+            )
+            for (s in sorts) Item(s.label, s == order.by, if (s == order.by) order else BbsListOrder(s))
+            HorizontalDivider()
+            for (r in listOf(false, true)) Item(direction(r), r == order.reversed, order.copy(reversed = r))
         }
     }
 }
@@ -271,8 +327,14 @@ private fun ChoiceChip(title: String, choices: List<BbsListIndex.Choice>, select
 }
 
 @Composable
-private fun Entry(b: ListedBbs, saved: List<SavedBbs>, onBack: () -> Unit, onAdd: (ssh: Boolean) -> Unit, onEdit: (ssh: Boolean) -> Unit) {
-    var ssh by remember(b) { mutableStateOf(b.port == 0) }
+private fun Entry(
+    b: ListedBbs, saved: List<SavedBbs>, onBack: () -> Unit, onAdd: (ssh: Boolean) -> Unit, onEdit: (ssh: Boolean) -> Unit, onStar: (ssh: Boolean) -> Unit,
+) {
+    // Starts at the line that is pinned, or else saved, so the star here is the one in the list.
+    var ssh by remember(b) {
+        val here = SavedBbsList.on(saved, b.lines(""))
+        mutableStateOf((here.firstOrNull { it.favourite } ?: here.firstOrNull())?.ssh ?: (b.port == 0))
+    }
     Column(
         Modifier.widthIn(max = 640.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -291,14 +353,16 @@ private fun Entry(b: ListedBbs, saved: List<SavedBbs>, onBack: () -> Unit, onAdd
             }
         }
         val entry = remember(b, ssh) { b.toSaved(ssh, "") }
-        val added = saved.any { it.sameLine(entry) }
-        val needsUser = ssh && b.sshUser.isEmpty()
+        val here = SavedBbsList.on(saved, listOf(entry))
+        val added = here.isNotEmpty()
+        val needsUser = !SavedBbsList.canAdd(entry)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = { onAdd(ssh) }, enabled = !added && !needsUser,
                 modifier = Modifier.heightIn(min = 48.dp).testTag(BBS_LIST_ADD_TAG).semantics { liveRegion = LiveRegionMode.Polite },
             ) { Text(if (added) BbsListText.ADDED else BbsListText.ADD) }
             if (!added) OutlinedButton(onClick = { onEdit(ssh) }, modifier = Modifier.heightIn(min = 48.dp)) { Text(BbsListText.ADD_AND_EDIT) }
+            FavouriteStar(b.name, here.any { it.favourite }, onClick = { onStar(ssh) }, enabled = added || !needsUser)
         }
         if (needsUser && !added) Note(BbsListText.NEEDS_USER)
         // Plain text: nothing in it can be tapped.

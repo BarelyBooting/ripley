@@ -232,6 +232,17 @@ fun HomeScreen(
     }
 }
 
+/** The star that pins a board, here and in the BBS list. */
+@Composable
+internal fun FavouriteStar(name: String, favourite: Boolean, onClick: () -> Unit, enabled: Boolean = true) = TextButton(
+    onClick = onClick,
+    enabled = enabled,
+    modifier = Modifier.heightIn(min = 48.dp).semantics {
+        contentDescription = if (favourite) "Unpin $name" else "Pin $name to Favorites"
+        stateDescription = if (favourite) "Pinned" else "Not pinned"
+    },
+) { Text(if (favourite) "★" else "☆", style = MaterialTheme.typography.titleLarge) }
+
 @Composable
 private fun BbsCard(
     b: SavedBbs,
@@ -266,13 +277,7 @@ private fun BbsCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            TextButton(
-                onClick = onToggleFavourite,
-                modifier = Modifier.heightIn(min = 48.dp).semantics {
-                    contentDescription = if (b.favourite) "Unpin ${b.displayName}" else "Pin ${b.displayName} to Favorites"
-                    stateDescription = if (b.favourite) "Pinned" else "Not pinned"
-                },
-            ) { Text(if (b.favourite) "★" else "☆", style = MaterialTheme.typography.titleLarge) }
+            FavouriteStar(b.displayName, b.favourite, onToggleFavourite)
             Box {
                 TextButton(
                     onClick = { menu = true },

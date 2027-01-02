@@ -40,6 +40,9 @@ class ProfilesViewModel(application: Application) : AndroidViewModel(application
 
     fun toggleFavourite(id: String) = viewModelScope.launch { store.update { SavedBbsList.toggleFavourite(it, id) } }
 
+    /** The star of a board in the BBS list, given the ways to connect to it. */
+    fun toggleFavourite(lines: List<SavedBbs>) = viewModelScope.launch { store.update { SavedBbsList.toggleFavourite(it, lines) } }
+
     /** Saves [entry] (reusing a saved entry with the same endpoint when [entry] is new) and stamps the connect time. */
     fun saveConnected(entry: SavedBbs, isNew: Boolean): SavedBbs {
         val list = profiles.value.orEmpty()

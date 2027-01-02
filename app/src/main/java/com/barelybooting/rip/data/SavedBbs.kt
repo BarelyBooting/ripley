@@ -75,6 +75,25 @@ object SavedBbsList {
     /** Adds [entry], unless an entry with its host, port and protocol is there. */
     fun add(list: List<SavedBbs>, entry: SavedBbs): List<SavedBbs> = if (list.any { it.sameLine(entry) }) list else list + entry
 
+    /** The saved entries on any of [lines], the ways to connect to one board of a list. */
+    fun on(list: List<SavedBbs>, lines: List<SavedBbs>): List<SavedBbs> = list.filter { s -> lines.any(s::sameLine) }
+
+    /** SSH needs a username, so such an entry goes through the editor. */
+    fun canAdd(entry: SavedBbs): Boolean = !entry.ssh || entry.sshUser.isNotEmpty()
+
+    /**
+     * The star of a board in a list. Unpins it when it is pinned, on all of its [lines]. Otherwise pins the saved
+     * entry, or adds the first line, pinned, when none is saved.
+     */
+    fun toggleFavourite(list: List<SavedBbs>, lines: List<SavedBbs>): List<SavedBbs> {
+        val saved = on(list, lines)
+        return when {
+            saved.any { it.favourite } -> list.map { if (it in saved) it.copy(favourite = false) else it }
+            saved.isNotEmpty() -> toggleFavourite(list, saved.first().id)
+            else -> list + lines.take(1).filter(::canAdd).map { it.copy(favourite = true) }
+        }
+    }
+
     fun delete(list: List<SavedBbs>, id: String): List<SavedBbs> = list.filterNot { it.id == id }
 
     fun toggleFavourite(list: List<SavedBbs>, id: String): List<SavedBbs> =
