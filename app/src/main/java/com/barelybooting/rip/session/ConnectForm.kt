@@ -20,6 +20,9 @@ data class ConnectFormResult(
         }
 }
 
+/** An address as people share it. Null means the text did not say. */
+data class BoardAddress(val host: String, val port: String?, val ssh: Boolean?)
+
 /** Pure form rules, so the Connect button's behaviour can be tested without a device. */
 object ConnectForm {
     const val HOST_ERROR = "Enter a hostname or IP address"
@@ -44,7 +47,7 @@ object ConnectForm {
         val p = port.toIntOrNull()
         val u = user.trim()
         val portError = if (p == null || p !in 1..65535) PORT_ERROR else null
-        val hostError = if (h.isEmpty() || h.length > 253 || h.any { it.isWhitespace() || it == '/' }) HOST_ERROR else null
+        val hostError = if (h.isEmpty() || h.length > 253 || h.any { it.isWhitespace() || it == '/' } || h.count { it == ':' } == 1) HOST_ERROR else null
         val userError = if (ssh && u.isEmpty()) USER_ERROR else null
         val profile = if (portError == null && hostError == null && userError == null && p != null) {
             Profile(h, p.toString(), u, ssh, graphics, size = size.allowedWith(graphics), charset = charset)
@@ -52,6 +55,39 @@ object ConnectForm {
             null
         }
         return ConnectFormResult(profile, hostError, portError, userError)
+    }
+
+    /**
+     * Reads "host:port", "telnet://host:port" and "ssh://host:port", the port being optional, into the form's fields.
+     * An IPv6 address needs brackets before a port. Null when the text is none of these; [validate] then says so.
+     */
+    fun parseAddress(text: String): BoardAddress? {
+        val t = text.trim()
+        val scheme = t.substringBefore("://", "").lowercase(java.util.Locale.ROOT)
+        val ssh = when {
+            "://" !in t -> null
+            scheme == "telnet" -> false
+            scheme == "ssh" -> true
+            else -> return null
+        }
+        val rest = if (ssh == null) t else t.substringAfter("://").removeSuffix("/")
+        val host: String
+        val port: String?
+        if (rest.startsWith("[")) {
+            host = rest.substring(1).substringBefore("]", "")
+            val after = rest.substringAfter("]")
+            if (':' !in host || (after.isNotEmpty() && !after.startsWith(":"))) return null
+            port = after.drop(1).ifEmpty { null }
+        } else if (rest.count { it == ':' } == 1) {
+            host = rest.substringBefore(":")
+            port = rest.substringAfter(":").ifEmpty { null }
+        } else {
+            host = rest // a name, or IPv6 with no port
+            port = null
+        }
+        if (host.isEmpty() || host.any { it.isWhitespace() || it in "/@[]" }) return null
+        if (port != null && (port.length > 5 || port.any { it !in '0'..'9' } || port.toInt() !in 1..65535)) return null
+        return BoardAddress(host, port, ssh)
     }
 
     /** One line under the closed Advanced header, so saved non-default settings stay visible. */

@@ -45,6 +45,36 @@ class ConnectFormTest {
     }
 
     @Test
+    fun parseAddress_readsWhatPeopleShare() {
+        val cases = mapOf(
+            "bbs.example.org" to BoardAddress("bbs.example.org", null, null),
+            " bbs.example.org:2323 " to BoardAddress("bbs.example.org", "2323", null),
+            "telnet://bbs.example.org:2323" to BoardAddress("bbs.example.org", "2323", false),
+            "TELNET://bbs.example.org/" to BoardAddress("bbs.example.org", null, false),
+            "ssh://192.0.2.7:2222/" to BoardAddress("192.0.2.7", "2222", true),
+            "2001:db8::1" to BoardAddress("2001:db8::1", null, null),
+            "[2001:db8::1]:2323" to BoardAddress("2001:db8::1", "2323", null),
+            "telnet://[2001:db8::1]" to BoardAddress("2001:db8::1", null, false),
+            "ssh://2001:db8::1" to BoardAddress("2001:db8::1", null, true),
+            "bbs.example.org:" to BoardAddress("bbs.example.org", null, null),
+        )
+        for ((text, address) in cases) assertEquals(address, ConnectForm.parseAddress(text), text)
+    }
+
+    @Test
+    fun parseAddress_leavesAnythingElseToTheFieldCheck() {
+        for (t in listOf(
+            "", ":23", "telnet://", "https://example.org", "bbs.example.org:0", "bbs.example.org:65536", "bbs.example.org:2a",
+            "bbs.example.org:999999999999", "telnet://example.org:23/path", "ssh://user@example.org", "a b:23",
+            "[2001:db8::1", "[2001:db8::1]23", "[example.org]:23",
+        )) {
+            assertNull(ConnectForm.parseAddress(t), t)
+        }
+        assertEquals(ConnectForm.HOST_ERROR, ConnectForm.validate("bbs.example.org:0", "23", "", false, g).hostError)
+        assertNotNull(ConnectForm.validate("2001:db8::1", "23", "", false, g).profile)
+    }
+
+    @Test
     fun userIsRequiredForSshOnly() {
         assertEquals(FormField.USER, ConnectForm.validate("h", "22", "  ", true, g).firstInvalid)
         assertNotNull(ConnectForm.validate("h", "23", "", false, g).profile)

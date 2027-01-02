@@ -93,6 +93,7 @@ fun RipleyApp(vm: SessionViewModel) {
             ConnectScreen(
                 editing = editing,
                 newId = profilesVm::newId,
+                mayCheck = ::mayConnect,
                 onConnect = { entry, isNew, pw ->
                     if (mayConnect(entry.host)) {
                         val saved = profilesVm.saveConnected(entry, isNew)

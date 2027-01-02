@@ -61,7 +61,8 @@ The form has these fields:
 
 - **Name** (optional). Shown in the list. If you leave it empty, the host name is shown instead.
 - **Connection protocol**: Telnet (unencrypted), which most boards use, or SSH (encrypted).
-- **BBS host or IP** and **Port**. The port switches between 22 and 23 when you change protocol, unless you typed a different port yourself.
+- **BBS host or IP** and **Port**. The port switches between 22 and 23 when you change protocol, unless you typed a different port yourself. You can paste `host:port`, `telnet://host:port` or `ssh://host:port` into the host field.
+- **Check this board**. Calls the address for a few seconds, without logging in or typing anything, and lists the display modes with the ones it saw marked **Found**. The best one found is already picked; pick another if you like. **Not seen** does not mean the board lacks a mode: many boards offer more after login. For SSH, RIPley only checks that an SSH server answers.
 - **SSH username** (SSH only). This is the name for the SSH server, which is often different from your BBS handle. The board's sysop usually says what to use.
 - **Log in with my SSH key** (SSH only) and **Manage SSH key**. See "Logging in with an SSH key" below.
 - **BBS handle** (optional). A reminder of your login name on the board. RIPley shows it to you; it never types it for you.
