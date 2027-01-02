@@ -58,6 +58,12 @@ class BoardProbeTest {
     }
 
     @Test
+    fun askingForTheCharacterSize_meansSixel() {
+        assertEquals(BoardSeen(rip = true, sixel = true), seen("$esc[!_\r$esc[K$esc[16t$esc[c"))
+        assertEquals(BoardSeen(), seen("$esc[c$esc[6n$esc[18t$esc[1;16t$esc[16m".replace("$esc[16m", "")), "other questions")
+    }
+
+    @Test
     fun highBytes_areUtf8OnlyWhenAllOfThemFit() {
         assertEquals(BoardSeen.Text.UTF_8, seen(utf8("Caf\u00e9 \u2500\u2500")).text)
         assertEquals(BoardSeen.Text.CLASSIC, seen("\u00c9\u00cd\u00cd\u00bb").text)
