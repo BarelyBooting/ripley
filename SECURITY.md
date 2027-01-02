@@ -33,7 +33,7 @@ If you want credit in the advisory, say so in your report.
 
 ## Supported versions
 
-Only the newest version gets security fixes. Right now that is 1.0.11, on GitHub and in the Google Play closed test. If you can, check that a problem still happens in the newest version before reporting it.
+Only the newest version gets security fixes. Right now that is 1.0.13, on GitHub and in the Google Play closed test. If you can, check that a problem still happens in the newest version before reporting it.
 
 ## Scope
 
